@@ -154,7 +154,7 @@ function parseYamlScalar(raw) {
     return v.slice(1, -1).replace(/\\(["\\/bfnrt])/g, (_, ch) => YAML_ESCAPES[ch] ?? ch);
   }
   if (v.startsWith("'") && v.endsWith("'") && v.length >= 2)
-    return v.slice(1, -1).replace(/''/g, "'");
+    return v.slice(1, -1).replaceAll("''", "'");
   if (v === 'true') return true;
   if (v === 'false') return false;
   if (v === 'null' || v === '~') return null;
@@ -289,21 +289,23 @@ function parseYamlLite(text) {
  * @param {string} text - File content.
  * @returns {{ frontmatter: Record<string, *>, rawFrontmatter: string, body: string }}
  */
+const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/;
+
 function splitFrontmatter(text) {
-  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+  const match = FRONTMATTER_RE.exec(text);
   if (!match) return { frontmatter: {}, rawFrontmatter: '', body: text };
   return { frontmatter: parseYamlLite(match[1]), rawFrontmatter: match[1], body: match[2] };
 }
 
 function escapeTomlString(value) {
   return value
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    .replace(/\n/g, '\\n')
-    .replace(/\r/g, '\\r')
-    .replace(/\t/g, '\\t')
+    .replaceAll('\\', '\\\\')
+    .replaceAll('"', '\\"')
+    .replaceAll('\n', '\\n')
+    .replaceAll('\r', '\\r')
+    .replaceAll('\t', '\\t')
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, (ch) => {
-      const hex = ch.charCodeAt(0).toString(16).padStart(4, '0');
+      const hex = ch.codePointAt(0).toString(16).padStart(4, '0');
       return `\\u${hex}`;
     });
 }
@@ -334,7 +336,7 @@ class TomlWriter {
   }
 
   blank() {
-    if (this.parts.length > 0 && this.parts[this.parts.length - 1] !== '') this.parts.push('');
+    if (this.parts.length > 0 && this.parts.at(-1) !== '') this.parts.push('');
   }
 
   kv(key, value) {
@@ -357,7 +359,7 @@ class TomlWriter {
 }
 
 function yamlDoubleQuoted(value) {
-  return `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
+  return `"${String(value).replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\n')}"`;
 }
 
 function mapModel(model, report, context) {
@@ -566,6 +568,12 @@ function titleCase(name) {
     .join(' ');
 }
 
+function compareStrings(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 function listFiles(dir, exts) {
   if (!existsSync(dir)) return [];
   const out = [];
@@ -574,7 +582,7 @@ function listFiles(dir, exts) {
     if (statSync(full).isDirectory()) out.push(...listFiles(full, exts));
     else if (exts.some((ext) => entry.endsWith(ext))) out.push(full);
   }
-  return out.sort();
+  return out.sort(compareStrings);
 }
 
 function copySkillDir(ctx, srcDir, skillName, destDir) {
