@@ -4,7 +4,7 @@ agent_type = "subagent"
 display_name = "Code Reviewer"
 description = "Reviews code for quality, standards adherence, and defects"
 safety = "safe"
-active_model = "zai-glm-5-3-flash"
+active_model = "mistral-large-4-0"
 system_prompt_id = "code-reviewer"
 # opencode steps: 100 (no Vibe equivalent; use --max-turns).
 

@@ -10,7 +10,7 @@ Source: `opencode.jsonc`, `.opencode/`. Target: `.vibe/`.
 - opencode `agents.title.model` -> `[utility_models] session_title` (session-title model).
 - Agent `action-plan-implementer` -> `.vibe/agents/action-plan-implementer.toml` (agent, model mistral-large-4-0, prompt in .vibe/prompts/action-plan-implementer.md).
 - Agent `agent-orchestrator` -> `.vibe/agents/agent-orchestrator.toml` (agent, model mistral-large-4-0, prompt in .vibe/prompts/agent-orchestrator.md).
-- Agent `code-reviewer` -> `.vibe/agents/code-reviewer.toml` (subagent, model zai-glm-5-3-flash, prompt in .vibe/prompts/code-reviewer.md).
+- Agent `code-reviewer` -> `.vibe/agents/code-reviewer.toml` (subagent, model mistral-large-4-0, prompt in .vibe/prompts/code-reviewer.md).
 - Agent `data-shapes-agent` -> `.vibe/agents/data-shapes-agent.toml` (agent, model zai-glm-5-3-flash, prompt in .vibe/prompts/data-shapes-agent.md).
 - Agent `de-sloppification` -> `.vibe/agents/de-sloppification.toml` (agent, model mistral-large-4-0, prompt in .vibe/prompts/de-sloppification.md).
 - Agent `docs` -> `.vibe/agents/docs.toml` (agent, model zai-glm-5-3-flash, prompt in .vibe/prompts/docs.md).
@@ -37,9 +37,18 @@ Source: `opencode.jsonc`, `.opencode/`. Target: `.vibe/`.
 
 - opencode action `compact_context` (deny) has no Vibe tool equivalent; not portable.
 - opencode asks before shell commands [`git reset*`, `git rebase*`, `git stash*`, `git reflog*`, `git clean*`, `git restore*`, `git checkout --*`, `git rm*`, `git push --force*`, `git push -f*`, `git revert*`, `git branch -D*`, `git cherry-pick*`, `git checkout -B*`, `git filter-branch*`, `git filter-repo*`, `git prune*`, `git gc*`, `git update-ref*`, `rmdir*`, `shred*`, `truncate*`, `rm *`, `rm`]; Vibe cannot ask per command prefix (bash sensitive_patterns match only the first token), so these are covered by the bash ask permission instead.
+- Model `opencode/mimo-v2.6-flash-free` (opencode "title" agent) has no exact Vibe catalog match; mapped to `zai-glm-5-3-flash` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
 - Agent `action-plan-implementer`: opencode action `compact_context` (allow) has no Vibe tool equivalent; not portable.
 - Agent `agent-orchestrator`: opencode action `compact_context` (allow) has no Vibe tool equivalent; not portable.
+- Model `opencode-go/step-5-preview-free` (agent code-reviewer) has no exact Vibe catalog match; mapped to `mistral-large-4-0` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
+- Model `opencode-go/hy4-flash-free` (agent data-shapes-agent) has no exact Vibe catalog match; mapped to `zai-glm-5-3-flash` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
+- Model `opencode-go/hy4-flash-free` (agent docs) has no exact Vibe catalog match; mapped to `zai-glm-5-3-flash` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
+- Model `opencode-go/hy4-flash-free` (agent implementation) has no exact Vibe catalog match; mapped to `zai-glm-5-3-flash` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
 - Agent `kif`: opencode asks before shell commands [`git push --force*`, `git push -f*`, `git revert*`, `git branch -D*`, `git cherry-pick*`, `git checkout -B*`, `rmdir*`, `rm *`, `rm`]; Vibe cannot ask per command prefix (bash sensitive_patterns match only the first token), so these are covered by the bash ask permission instead.
+- Model `opencode/mimo-v2.6-flash-free` (agent kif) has no exact Vibe catalog match; mapped to `zai-glm-5-3-flash` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
+- Model `opencode-go/hy4-flash-free` (agent playwright) has no exact Vibe catalog match; mapped to `zai-glm-5-3-flash` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
+- Model `opencode-go/hy4-flash-free` (agent testing-specialist) has no exact Vibe catalog match; mapped to `zai-glm-5-3-flash` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
+- Model `opencode/mimo-v2.6-flash-free` (agent explore) has no exact Vibe catalog match; mapped to `zai-glm-5-3-flash` (contains "flash" -> `zai-glm-5-3-flash`, otherwise Mistral Large `mistral-large-4-0`). Adjust in the generated agent file if needed.
 
 ## Not portable
 

@@ -27,11 +27,9 @@ const MODEL_MAP = {
   'mistral/mistral-large-4': 'mistral-large-4-0',
   'mistral/mistral-large-4#high': 'mistral-large-4-0',
   'mistral/zai-glm-5-3': 'zai-glm-5-3',
-  'opencode/mimo-v2.6-flash-free': 'zai-glm-5-3-flash',
-  'opencode-go/step-5-preview-free': 'zai-glm-5-3-flash',
-  'opencode-go/hy4-flash-free': 'zai-glm-5-3-flash',
 };
-const MODEL_FALLBACK = 'mistral-medium-3.5';
+const MODEL_FLASH = 'zai-glm-5-3-flash';
+const MODEL_FALLBACK = 'mistral-large-4-0';
 
 const PATH_REWRITES = [
   ['.opencode/scratchpad/', '.scratchpad/'],
@@ -40,6 +38,9 @@ const PATH_REWRITES = [
   ['.opencode/skills/', '.vibe/skills/'],
   ['.opencode/commands/', '.vibe/skills/'],
 ];
+
+const SKILL_COPY_EXTS = ['.md', '.mjs', '.js', '.ts', '.json', '.sh', '.txt'];
+const GENERATED_DIRS = ['agents', 'prompts', 'skills', 'hooks'];
 
 function rewritePaths(text) {
   let out = text;
@@ -60,59 +61,70 @@ function parseArgs(argv) {
   return args;
 }
 
+function skipLineComment(text, i) {
+  while (i < text.length && text[i] !== '\n') i += 1;
+  return i;
+}
+
+function skipBlockComment(text, i) {
+  i += 2;
+  while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1;
+  return i + 2;
+}
+
+function isTrailingComma(text, i) {
+  let j = i + 1;
+  while (j < text.length && /\s/.test(text[j])) j += 1;
+  return text[j] === '}' || text[j] === ']';
+}
+
 /**
  * Strip // and block comments plus trailing commas from JSONC text, respecting strings.
  * @param {string} text - Raw JSONC source.
  * @returns {string} Plain JSON text.
  */
+function handleStringChar(st, c, next) {
+  st.out += c;
+  if (c === '\\') {
+    st.out += next ?? '';
+    st.i += 2;
+    return;
+  }
+  if (c === st.stringChar) st.stringChar = null;
+  st.i += 1;
+}
+
 function stripJsonc(text) {
-  let out = '';
-  let i = 0;
-  let inString = false;
-  let stringChar = '';
-  while (i < text.length) {
-    const c = text[i];
-    const next = text[i + 1];
-    if (inString) {
-      out += c;
-      if (c === '\\') {
-        out += next ?? '';
-        i += 2;
-        continue;
-      }
-      if (c === stringChar) inString = false;
-      i += 1;
+  const st = { out: '', i: 0, stringChar: null };
+  while (st.i < text.length) {
+    const c = text[st.i];
+    const next = text[st.i + 1];
+    if (st.stringChar !== null) {
+      handleStringChar(st, c, next);
       continue;
     }
     if (c === '"' || c === "'") {
-      inString = true;
-      stringChar = c;
-      out += c;
-      i += 1;
+      st.stringChar = c;
+      st.out += c;
+      st.i += 1;
       continue;
     }
     if (c === '/' && next === '/') {
-      while (i < text.length && text[i] !== '\n') i += 1;
+      st.i = skipLineComment(text, st.i);
       continue;
     }
     if (c === '/' && next === '*') {
-      i += 2;
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1;
-      i += 2;
+      st.i = skipBlockComment(text, st.i);
       continue;
     }
-    if (c === ',') {
-      let j = i + 1;
-      while (j < text.length && /\s/.test(text[j])) j += 1;
-      if (text[j] === '}' || text[j] === ']') {
-        i += 1;
-        continue;
-      }
+    if (c === ',' && isTrailingComma(text, st.i)) {
+      st.i += 1;
+      continue;
     }
-    out += c;
-    i += 1;
+    st.out += c;
+    st.i += 1;
   }
-  return out;
+  return st.out;
 }
 
 function parseJsonc(text) {
@@ -150,123 +162,126 @@ function parseYamlScalar(raw) {
   return v;
 }
 
+function indentOfLine(line) {
+  return line.length - line.trimStart().length;
+}
+
+function splitYamlKeyValue(content) {
+  if (content.startsWith('"') || content.startsWith("'")) {
+    const quote = content[0];
+    let i = 1;
+    while (i < content.length) {
+      if (content[i] === '\\' && quote === '"') i += 2;
+      else if (content[i] === quote) break;
+      else i += 1;
+    }
+    if (content[i + 1] === ':') return [content.slice(0, i + 1), content.slice(i + 2)];
+    return null;
+  }
+  const m = content.match(/^([^:]+):(\s|$)/);
+  return m ? [m[1].trim(), content.slice(m[0].length)] : null;
+}
+
+function yamlPeek(p) {
+  const next = p.lines[p.pos];
+  return next !== undefined && next.trim() !== '' ? next : null;
+}
+
+function parseYamlValueAfterKey(p, keyIndent) {
+  const next = yamlPeek(p);
+  if (next === null) return null;
+  const nextIndent = indentOfLine(next);
+  if (nextIndent > keyIndent) return parseYamlBlock(p, nextIndent);
+  if (nextIndent === keyIndent && next.trimStart().startsWith('- '))
+    return parseYamlList(p, keyIndent);
+  return null;
+}
+
+function parseYamlBlock(p, indent) {
+  const first = yamlPeek(p);
+  if (first === null) return null;
+  if (first.trimStart().startsWith('- ')) return parseYamlList(p, indent);
+  return parseYamlMap(p, indent);
+}
+
+function parseYamlMap(p, indent) {
+  const obj = {};
+  while (p.pos < p.lines.length) {
+    const line = p.lines[p.pos];
+    if (line.trim() === '') {
+      p.pos += 1;
+      continue;
+    }
+    const ind = indentOfLine(line);
+    if (ind < indent) break;
+    const content = line.trim();
+    if (content.startsWith('- ')) break;
+    if (ind > indent) throw new Error(`Bad indentation in frontmatter: ${line}`);
+    const kv = splitYamlKeyValue(content);
+    if (!kv) throw new Error(`Cannot parse frontmatter line: ${line}`);
+    const [key, rest] = kv;
+    p.pos += 1;
+    obj[key] = rest.trim() === '' ? parseYamlValueAfterKey(p, ind) : parseYamlScalar(rest);
+  }
+  return obj;
+}
+
+function parseYamlListItemKeys(p, item, keyIndent) {
+  while (p.pos < p.lines.length) {
+    const next = p.lines[p.pos];
+    if (next.trim() === '') {
+      p.pos += 1;
+      continue;
+    }
+    const nextContent = next.trim();
+    if (indentOfLine(next) !== keyIndent || nextContent.startsWith('- ')) break;
+    const kv = splitYamlKeyValue(nextContent);
+    if (!kv) break;
+    p.pos += 1;
+    item[kv[0]] =
+      kv[1].trim() === '' ? parseYamlValueAfterKey(p, keyIndent) : parseYamlScalar(kv[1]);
+  }
+}
+
+function parseYamlList(p, indent) {
+  const arr = [];
+  while (p.pos < p.lines.length) {
+    const line = p.lines[p.pos];
+    if (line.trim() === '') {
+      p.pos += 1;
+      continue;
+    }
+    const ind = indentOfLine(line);
+    if (ind < indent) break;
+    const content = line.trim();
+    if (!content.startsWith('- ')) break;
+    if (ind > indent) throw new Error(`Bad indentation in frontmatter: ${line}`);
+    const itemContent = content.slice(2);
+    const kv = splitYamlKeyValue(itemContent);
+    if (kv) {
+      const item = {};
+      const keyIndent = ind + 2;
+      item[kv[0]] =
+        kv[1].trim() === '' ? parseYamlValueAfterKey(p, keyIndent) : parseYamlScalar(kv[1]);
+      p.pos += 1;
+      parseYamlListItemKeys(p, item, keyIndent);
+      arr.push(item);
+    } else {
+      arr.push(parseYamlScalar(itemContent));
+      p.pos += 1;
+    }
+  }
+  return arr;
+}
+
 /**
  * Minimal YAML-subset parser for agent/skill frontmatter: nested maps, lists, scalars.
  * @param {string} text - Frontmatter body between the --- fences.
  * @returns {Record<string, *>} Parsed mapping.
  */
 function parseYamlLite(text) {
-  const lines = text.split('\n');
-  let pos = 0;
-
-  function indentOf(line) {
-    return line.length - line.trimStart().length;
-  }
-
-  function splitKeyValue(content) {
-    if (content.startsWith('"') || content.startsWith("'")) {
-      const quote = content[0];
-      let i = 1;
-      while (i < content.length) {
-        if (content[i] === '\\' && quote === '"') i += 2;
-        else if (content[i] === quote) break;
-        else i += 1;
-      }
-      if (content[i + 1] === ':') return [content.slice(0, i + 1), content.slice(i + 2)];
-      return null;
-    }
-    const m = content.match(/^([^:]+):(\s|$)/);
-    return m ? [m[1].trim(), content.slice(m[0].length)] : null;
-  }
-
-  function peek() {
-    const next = lines[pos];
-    return next !== undefined && next.trim() !== '' ? next : null;
-  }
-
-  function parseValueAfterKey(keyIndent) {
-    const next = peek();
-    if (next === null) return null;
-    const nextIndent = indentOf(next);
-    if (nextIndent > keyIndent) return parseBlock(nextIndent);
-    if (nextIndent === keyIndent && next.trimStart().startsWith('- ')) return parseList(keyIndent);
-    return null;
-  }
-
-  function parseBlock(indent) {
-    const first = peek();
-    if (first === null) return null;
-    if (first.trimStart().startsWith('- ')) return parseList(indent);
-    return parseMap(indent);
-  }
-
-  function parseMap(indent) {
-    const obj = {};
-    while (pos < lines.length) {
-      const line = lines[pos];
-      if (line.trim() === '') {
-        pos += 1;
-        continue;
-      }
-      const ind = indentOf(line);
-      if (ind < indent) break;
-      const content = line.trim();
-      if (content.startsWith('- ')) break;
-      if (ind > indent) throw new Error(`Bad indentation in frontmatter: ${line}`);
-      const kv = splitKeyValue(content);
-      if (!kv) throw new Error(`Cannot parse frontmatter line: ${line}`);
-      const [key, rest] = kv;
-      pos += 1;
-      obj[key] = rest.trim() === '' ? parseValueAfterKey(ind) : parseYamlScalar(rest);
-    }
-    return obj;
-  }
-
-  function parseList(indent) {
-    const arr = [];
-    while (pos < lines.length) {
-      const line = lines[pos];
-      if (line.trim() === '') {
-        pos += 1;
-        continue;
-      }
-      const ind = indentOf(line);
-      if (ind < indent) break;
-      const content = line.trim();
-      if (!content.startsWith('- ')) break;
-      if (ind > indent) throw new Error(`Bad indentation in frontmatter: ${line}`);
-      const itemContent = content.slice(2);
-      const kv = splitKeyValue(itemContent);
-      if (kv) {
-        const item = {};
-        const keyIndent = ind + 2;
-        item[kv[0]] = kv[1].trim() === '' ? parseValueAfterKey(keyIndent) : parseYamlScalar(kv[1]);
-        pos += 1;
-        while (pos < lines.length) {
-          const next = lines[pos];
-          if (next.trim() === '') {
-            pos += 1;
-            continue;
-          }
-          const nextIndent = indentOf(next);
-          const nextContent = next.trim();
-          if (nextIndent !== keyIndent || nextContent.startsWith('- ')) break;
-          const kv2 = splitKeyValue(nextContent);
-          if (!kv2) break;
-          pos += 1;
-          item[kv2[0]] =
-            kv2[1].trim() === '' ? parseValueAfterKey(keyIndent) : parseYamlScalar(kv2[1]);
-        }
-        arr.push(item);
-      } else {
-        arr.push(parseYamlScalar(itemContent));
-        pos += 1;
-      }
-    }
-    return arr;
-  }
-
-  return parseBlock(0) ?? {};
+  const p = { lines: text.split('\n'), pos: 0 };
+  return parseYamlBlock(p, 0) ?? {};
 }
 
 /**
@@ -287,10 +302,10 @@ function escapeTomlString(value) {
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r')
     .replace(/\t/g, '\\t')
-    .replace(
-      /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,
-      (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
-    );
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, (ch) => {
+      const hex = ch.charCodeAt(0).toString(16).padStart(4, '0');
+      return `\\u${hex}`;
+    });
 }
 
 function tomlValue(value) {
@@ -348,65 +363,76 @@ function yamlDoubleQuoted(value) {
 function mapModel(model, report, context) {
   if (!model) return null;
   if (MODEL_MAP[model]) return MODEL_MAP[model];
+  const mapped = model.toLowerCase().includes('flash') ? MODEL_FLASH : MODEL_FALLBACK;
+  const rule = `contains "flash" -> \`${MODEL_FLASH}\`, otherwise Mistral Large \`${MODEL_FALLBACK}\``;
   report.push({
     section: 'approximated',
-    text: `Model \`${model}\` (${context}) has no Vibe equivalent; mapped to \`${MODEL_FALLBACK}\`. Adjust in the generated agent file if needed.`,
+    text: `Model \`${model}\` (${context}) has no exact Vibe catalog match; mapped to \`${mapped}\` (${rule}). Adjust in the generated agent file if needed.`,
   });
-  return MODEL_FALLBACK;
+  return mapped;
+}
+
+function toolBlockOf(tools, name) {
+  if (!tools.has(name)) tools.set(name, { allowlist: [], denylist: [], sensitive_patterns: [] });
+  return tools.get(name);
+}
+
+function applyWildcardRule(rule, names, state) {
+  for (const name of names) {
+    const block = toolBlockOf(state.tools, name);
+    if (rule.effect === 'allow') block.permission = rule.action === 'shell' ? 'ask' : 'always';
+    else if (rule.effect === 'deny') {
+      if (ACTION_TO_TOOLS[rule.action]) block.permission = 'never';
+      else if (rule.action.includes('*')) state.disabledTools.push(rule.action);
+    } else block.permission = 'ask';
+  }
+  if (!ACTION_TO_TOOLS[rule.action] && !rule.action.includes('*')) {
+    state.notes.add(
+      `opencode action \`${rule.action}\` (${rule.effect}) has no Vibe tool equivalent; not portable.`
+    );
+  }
+}
+
+function stripTrailingStars(pattern) {
+  let out = pattern;
+  while (out.endsWith('*')) out = out.slice(0, -1);
+  return out;
+}
+
+function applyResourceRule(rule, names, state) {
+  const isShell = rule.action === 'shell';
+  const pattern = isShell
+    ? stripTrailingStars(rewritePaths(rule.resource))
+    : rewritePaths(rule.resource);
+  for (const name of names) {
+    const block = toolBlockOf(state.tools, name);
+    if (rule.effect === 'allow') block.allowlist.push(pattern);
+    else if (rule.effect === 'deny') block.denylist.push(pattern);
+    else if (isShell) state.askShell.push(rule.resource);
+    else block.sensitive_patterns.push(pattern);
+  }
 }
 
 /**
  * Port an opencode permission list into Vibe disabled_tools and per-tool blocks.
  * @param {Array<{action: string, resource: string, effect: string}>} perms - opencode rules.
- * @param {string[]} notes - Collected approximation notes.
+ * @param {Set<string>} notes - Collected approximation notes.
  * @returns {{ disabledTools: string[], tools: Map<string, {permission?: string, allowlist: string[], denylist: string[], sensitive_patterns: string[]}> }}
  */
 function portPermissions(perms, notes) {
-  const disabledTools = [];
-  const tools = new Map();
-  const askShell = [];
-  const toolBlock = (name) => {
-    if (!tools.has(name)) tools.set(name, { allowlist: [], denylist: [], sensitive_patterns: [] });
-    return tools.get(name);
-  };
+  const state = { disabledTools: [], tools: new Map(), askShell: [], notes };
   for (const rule of perms ?? []) {
     const names = ACTION_TO_TOOLS[rule.action] ?? [rule.action];
-    if (rule.resource === '*') {
-      for (const name of names) {
-        if (rule.effect === 'allow') {
-          if (rule.action === 'shell') toolBlock(name).permission = 'ask';
-          else toolBlock(name).permission = 'always';
-        } else if (rule.effect === 'deny') {
-          if (ACTION_TO_TOOLS[rule.action]) toolBlock(name).permission = 'never';
-          else if (rule.action.includes('*')) disabledTools.push(rule.action);
-        } else {
-          toolBlock(name).permission = 'ask';
-        }
-      }
-      if (!ACTION_TO_TOOLS[rule.action] && !rule.action.includes('*')) {
-        notes.add(
-          `opencode action \`${rule.action}\` (${rule.effect}) has no Vibe tool equivalent; not portable.`
-        );
-      }
-    } else {
-      const isShell = rule.action === 'shell';
-      const pattern = isShell
-        ? rewritePaths(rule.resource).replace(/\*+$/, '')
-        : rewritePaths(rule.resource);
-      for (const name of names) {
-        if (rule.effect === 'allow') toolBlock(name).allowlist.push(pattern);
-        else if (rule.effect === 'deny') toolBlock(name).denylist.push(pattern);
-        else if (isShell) askShell.push(rule.resource);
-        else toolBlock(name).sensitive_patterns.push(pattern);
-      }
-    }
+    if (rule.resource === '*') applyWildcardRule(rule, names, state);
+    else applyResourceRule(rule, names, state);
   }
-  if (askShell.length) {
+  if (state.askShell.length) {
+    const cmdList = state.askShell.map((c) => `\`${c}\``).join(', ');
     notes.add(
-      `opencode asks before shell commands [${askShell.map((c) => `\`${c}\``).join(', ')}]; Vibe cannot ask per command prefix (bash sensitive_patterns match only the first token), so these are covered by the bash ask permission instead.`
+      `opencode asks before shell commands [${cmdList}]; Vibe cannot ask per command prefix (bash sensitive_patterns match only the first token), so these are covered by the bash ask permission instead.`
     );
   }
-  return { disabledTools, tools };
+  return { disabledTools: state.disabledTools, tools: state.tools };
 }
 
 function emitToolBlocks(writer, tools) {
@@ -503,7 +529,7 @@ if (match) {
 }
 `;
 
-const HOOKS_TOML = (formatterEnabled, guardEnabled) => {
+function hooksToml(formatterEnabled, guardEnabled) {
   const w = new TomlWriter();
   w.comment(`${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\`.`);
   w.comment(
@@ -531,7 +557,7 @@ const HOOKS_TOML = (formatterEnabled, guardEnabled) => {
     );
   }
   return w.render();
-};
+}
 
 function titleCase(name) {
   return name
@@ -551,9 +577,9 @@ function listFiles(dir, exts) {
   return out.sort();
 }
 
-function copySkillDir(srcDir, skillName, destDir, outputs, report, root) {
+function copySkillDir(ctx, srcDir, skillName, destDir) {
   mkdirSync(destDir, { recursive: true });
-  for (const file of listFiles(srcDir, ['.md', '.mjs', '.js', '.ts', '.json', '.sh', '.txt'])) {
+  for (const file of listFiles(srcDir, SKILL_COPY_EXTS)) {
     const relPath = relative(srcDir, file);
     const dest = join(destDir, relPath);
     mkdirSync(dirname(dest), { recursive: true });
@@ -561,15 +587,325 @@ function copySkillDir(srcDir, skillName, destDir, outputs, report, root) {
     if (file.endsWith('SKILL.md')) {
       content = rewritePaths(content).replace(/^compatibility:.*\n/gm, '');
       content += `\n<!-- ${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\`. -->\n`;
-      report.push({
+      ctx.report.push({
         section: 'ported',
         text: `Skill \`${skillName}\` copied to \`.vibe/skills/${skillName}/\` (frontmatter \`compatibility: opencode\` dropped; \`.opencode/\` paths rewritten to \`.vibe/\` and \`.scratchpad/\`).`,
       });
     } else {
       content = rewritePaths(content);
     }
-    outputs.set(relative(root, dest), content);
+    ctx.outputs.set(relative(ctx.root, dest), content);
   }
+}
+
+function writeStdioServer(configWriter, server) {
+  configWriter.kv('transport', 'stdio');
+  const command = server.command ?? [];
+  if (typeof command === 'string') configWriter.kv('command', command);
+  else {
+    configWriter.kv('command', command[0]);
+    if (command.length > 1) configWriter.kv('args', command.slice(1));
+  }
+  if (server.env) configWriter.kv('env', server.env);
+}
+
+function writeHttpServer(configWriter, server) {
+  configWriter.kv('transport', server.type === 'http' ? 'http' : 'streamable-http');
+  configWriter.kv('url', server.url);
+  if (server.env) configWriter.kv('env', server.env);
+}
+
+function portMcpServer(ctx, configWriter, name, server) {
+  configWriter.arrayTable('mcp_servers');
+  configWriter.kv('name', name);
+  if (server.type === 'local' || server.type === 'stdio') writeStdioServer(configWriter, server);
+  else writeHttpServer(configWriter, server);
+  if (server.disabled || server.enabled === false) configWriter.kv('disabled', true);
+  const transport = server.type === 'local' ? 'stdio' : server.type;
+  ctx.report.push({
+    section: 'ported',
+    text: `MCP server \`${name}\` -> \`[[mcp_servers]]\` entry (${server.type ?? 'local'} -> ${transport}).`,
+  });
+}
+
+function portMcpServers(ctx, configWriter) {
+  for (const [name, server] of Object.entries(ctx.oc.mcp?.servers ?? {})) {
+    portMcpServer(ctx, configWriter, name, server);
+  }
+}
+
+function portTitleAgent(ctx, configWriter) {
+  const titleModel = ctx.oc.agents?.title?.model;
+  if (!titleModel) return;
+  configWriter.table('utility_models');
+  configWriter.kv('session_title', mapModel(titleModel, ctx.report, 'opencode "title" agent'));
+  ctx.report.push({
+    section: 'ported',
+    text: 'opencode `agents.title.model` -> `[utility_models] session_title` (session-title model).',
+  });
+}
+
+function collectAgents(ctx) {
+  const agents = new Map();
+  for (const file of listFiles(join(ctx.opencodeDir, 'agents'), ['.md'])) {
+    const name = file.split('/').pop().replace(/\.md$/, '');
+    const { frontmatter, body } = splitFrontmatter(readFileSync(file, 'utf8'));
+    agents.set(name, { name, ...frontmatter, body, source: ctx.rel(file) });
+  }
+  for (const [name, override] of Object.entries(ctx.oc.agents ?? {})) {
+    if (name === 'title') continue;
+    const existing = agents.get(name) ?? { name, body: '', source: ctx.rel(ctx.configPath) };
+    agents.set(name, { ...existing, ...override, name });
+  }
+  return agents;
+}
+
+function agentTypeOf(agent) {
+  if (agent.mode === 'subagent') return 'subagent';
+  if (agent.mode === undefined && agent.name === 'explore') return 'subagent';
+  return 'agent';
+}
+
+function writeAgentMeta(writer, agent, agentType, perms) {
+  writer.kv('agent_type', agentType);
+  writer.kv('display_name', titleCase(agent.name));
+  writer.kv('description', agent.description ?? `Custom agent ${agent.name}.`);
+  const deniedEdit = [...perms.tools.entries()].some(
+    ([name, block]) => ACTION_TO_TOOLS.edit.includes(name) && block.permission === 'never'
+  );
+  writer.kv('safety', deniedEdit ? 'safe' : 'neutral');
+}
+
+function writeAgentModel(writer, ctx, agent) {
+  const model = mapModel(agent.model, ctx.report, `agent ${agent.name}`);
+  if (model) writer.kv('active_model', model);
+  else {
+    writer.comment(
+      `No model in opencode config for agent ${agent.name}; Vibe uses the session model.`
+    );
+  }
+  return model;
+}
+
+function writeAgentPrompt(ctx, writer, agent) {
+  if (!agent.body.trim()) return;
+  writer.kv('system_prompt_id', agent.name);
+  const promptPath = ctx.rel(join(ctx.outDir, 'prompts', `${agent.name}.md`));
+  ctx.outputs.set(promptPath, `${rewritePaths(agent.body)}\n<!-- ${GENERATED_MARKER} -->\n`);
+}
+
+function writeAgentCaveats(writer, agent, perms) {
+  if (agent.steps) {
+    writer.comment(`opencode steps: ${agent.steps} (no Vibe equivalent; use --max-turns).`);
+  }
+  if (perms.disabledTools.length) writer.kv('disabled_tools', [...new Set(perms.disabledTools)]);
+  const allowsPlaywright = (agent.permissions ?? []).some(
+    (p) => p.action === 'playwright_*' && p.effect === 'allow'
+  );
+  if (allowsPlaywright) {
+    writer.comment(
+      'NOTE: opencode allows playwright_* for this agent, but Vibe per-agent rules can only restrict.'
+    );
+    writer.comment(
+      'Remove "playwright_*" from disabled_tools in .vibe/config.toml to enable it here.'
+    );
+  }
+}
+
+function portAgent(ctx, agent) {
+  const notes = new Set();
+  const perms = portPermissions(agent.permissions, notes);
+  for (const note of notes) {
+    ctx.report.push({ section: 'approximated', text: `Agent \`${agent.name}\`: ${note}` });
+  }
+  const writer = new TomlWriter();
+  writer.comment(`${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\`.`);
+  writer.comment(`Ported from ${agent.source}.`);
+  const agentType = agentTypeOf(agent);
+  writeAgentMeta(writer, agent, agentType, perms);
+  const model = writeAgentModel(writer, ctx, agent);
+  writeAgentPrompt(ctx, writer, agent);
+  writeAgentCaveats(writer, agent, perms);
+  emitToolBlocks(writer, perms.tools);
+  ctx.outputs.set(ctx.rel(join(ctx.outDir, 'agents', `${agent.name}.toml`)), writer.render());
+  const modelPart = model ? `, model ${model}` : '';
+  const promptPart = agent.body.trim() ? `, prompt in .vibe/prompts/${agent.name}.md` : '';
+  ctx.report.push({
+    section: 'ported',
+    text: `Agent \`${agent.name}\` -> \`.vibe/agents/${agent.name}.toml\` (${agentType}${modelPart}${promptPart}).`,
+  });
+}
+
+function portCommands(ctx) {
+  for (const file of listFiles(join(ctx.opencodeDir, 'commands'), ['.md'])) {
+    const name = file.split('/').pop().replace(/\.md$/, '');
+    const { frontmatter, body } = splitFrontmatter(readFileSync(file, 'utf8'));
+    const description = yamlDoubleQuoted(frontmatter.description ?? titleCase(name));
+    const skill = [
+      '---',
+      `name: ${name}`,
+      `description: ${description}`,
+      'user-invocable: true',
+      'disable-model-invocation: true',
+      '---',
+      '',
+      rewritePaths(body).trimEnd(),
+      '',
+      `<!-- ${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\`. -->`,
+      '',
+    ].join('\n');
+    ctx.outputs.set(ctx.rel(join(ctx.outDir, 'skills', name, 'SKILL.md')), skill);
+    ctx.report.push({
+      section: 'ported',
+      text: `Command \`/${name}\` -> skill \`.vibe/skills/${name}/SKILL.md\` (user-invocable slash command; \`$ARGUMENTS\` kept).`,
+    });
+  }
+}
+
+function portSkills(ctx) {
+  for (const skillDir of readdirSync(join(ctx.opencodeDir, 'skills'))) {
+    const src = join(ctx.opencodeDir, 'skills', skillDir);
+    if (!statSync(src).isDirectory()) continue;
+    copySkillDir(ctx, src, skillDir, join(ctx.outDir, 'skills', skillDir));
+  }
+}
+
+function portHooks(ctx) {
+  const formatterEnabled = ctx.oc.formatter === true || typeof ctx.oc.formatter === 'object';
+  if (!formatterEnabled) return;
+  const guardEnabled = existsSync(join(ctx.opencodeDir, 'plugins', 'no-eslint-silence.ts'));
+  ctx.outputs.set(ctx.rel(join(ctx.outDir, 'hooks.toml')), hooksToml(true, guardEnabled));
+  ctx.outputs.set(ctx.rel(join(ctx.outDir, 'hooks', 'format-file.mjs')), FORMAT_HOOK_SCRIPT);
+  if (guardEnabled) {
+    ctx.outputs.set(
+      ctx.rel(join(ctx.outDir, 'hooks', 'guard-eslint-silence.mjs')),
+      GUARD_HOOK_SCRIPT
+    );
+  }
+  ctx.report.push({
+    section: 'ported',
+    text: 'opencode `formatter: true` -> `.vibe/hooks.toml` post_tool hook running Prettier (`.vibe/hooks/format-file.mjs`).',
+  });
+  if (guardEnabled) {
+    ctx.report.push({
+      section: 'ported',
+      text: '.opencode/plugins/no-eslint-silence.ts -> `.vibe/hooks.toml` pre_tool guard (`.vibe/hooks/guard-eslint-silence.mjs`).',
+    });
+  }
+}
+
+function addNotPortableNotes(ctx) {
+  ctx.report.push({
+    section: 'not-portable',
+    text: '`.opencode/plugins/*.ts` (opencode plugin API: at-mention-inject, compact-context, no-task-resume) have no direct Vibe equivalent. Vibe has native @-file mentions and a built-in /compact; no-task-resume is already disabled in opencode.jsonc.',
+  });
+  if (ctx.oc.lsp !== undefined) {
+    ctx.report.push({
+      section: 'not-portable',
+      text: 'opencode `lsp` has no Vibe config key; Vibe manages language-server tooling internally.',
+    });
+  }
+  if (ctx.oc.plugins) {
+    ctx.report.push({
+      section: 'not-portable',
+      text: `opencode \`plugins\` (${JSON.stringify(ctx.oc.plugins)}) reference the opencode plugin loader; see note on .opencode/plugins above.`,
+    });
+  }
+  ctx.report.push({
+    section: 'not-portable',
+    text: 'AGENTS.md is loaded natively by Vibe, but its contents still reference `.opencode/` paths and opencode behaviour; review it separately.',
+  });
+}
+
+function buildReportMd(ctx) {
+  const sections = {
+    ported: '## Ported',
+    approximated: '## Ported with approximations',
+    'not-portable': '## Not portable',
+  };
+  const lines = [
+    '# Vibe port report',
+    '',
+    `${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\`.`,
+    '',
+    `Source: \`${ctx.rel(ctx.configPath)}\`, \`${ctx.rel(ctx.opencodeDir)}/\`. Target: \`${ctx.rel(ctx.outDir)}/\`.`,
+    '',
+  ];
+  for (const [section, heading] of Object.entries(sections)) {
+    lines.push(heading, '');
+    for (const r of ctx.report.filter((entry) => entry.section === section))
+      lines.push(`- ${r.text}`);
+    lines.push('');
+  }
+  lines.push(
+    'Vibe loads project config from `.vibe/` only in trusted folders; run `vibe` once in the repo root and choose "Trust full repo" (or `vibe --trust`).',
+    ''
+  );
+  return lines.join('\n');
+}
+
+function formatMarkdownOutputs(ctx) {
+  const prettierBin = join(ctx.root, 'node_modules', '.bin', 'prettier');
+  if (!existsSync(prettierBin)) return;
+  for (const [path, content] of ctx.outputs) {
+    if (!path.endsWith('.md')) continue;
+    const result = spawnSync(prettierBin, ['--stdin-filepath', path], {
+      input: content,
+      encoding: 'utf8',
+    });
+    if (result.status === 0 && result.stdout) ctx.outputs.set(path, result.stdout);
+  }
+}
+
+function removeStaleGenerated(ctx) {
+  for (const dir of GENERATED_DIRS) {
+    const absDir = join(ctx.outDir, dir);
+    if (!existsSync(absDir)) continue;
+    for (const file of listFiles(absDir, ['.toml', ...SKILL_COPY_EXTS])) {
+      const content = readFileSync(file, 'utf8');
+      if (content.includes(GENERATED_MARKER) && !ctx.outputs.has(ctx.rel(file))) {
+        rmSync(file);
+        process.stdout.write(`Removed stale generated file: ${ctx.rel(file)}\n`);
+      }
+    }
+  }
+}
+
+function writeOutputs(ctx, check) {
+  let drift = false;
+  for (const [path, content] of ctx.outputs) {
+    const abs = join(ctx.root, path);
+    if (check) {
+      if (!existsSync(abs) || readFileSync(abs, 'utf8') !== content) {
+        drift = true;
+        process.stdout.write(`DRIFT: ${path}\n`);
+      }
+      continue;
+    }
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, content);
+  }
+  if (!check) removeStaleGenerated(ctx);
+  return drift;
+}
+
+function printSummary(ctx, drift, check) {
+  let statusLine;
+  if (!check) statusLine = `Wrote ${ctx.outputs.size} files under ${ctx.rel(ctx.outDir)}/.\n`;
+  else if (drift)
+    statusLine = 'Check FAILED: generated .vibe/ is out of date. Re-run `npm run port:vibe`.\n';
+  else statusLine = 'Check OK: .vibe/ matches the opencode config.\n';
+  const counts = { ported: 0, approximated: 0, notPortable: 0 };
+  for (const r of ctx.report) {
+    if (r.section === 'ported') counts.ported += 1;
+    else if (r.section === 'approximated') counts.approximated += 1;
+    else counts.notPortable += 1;
+  }
+  const reportPath = ctx.rel(join(ctx.outDir, 'port-report.md'));
+  process.stdout.write(
+    `${statusLine}Ported: ${counts.ported}, approximated: ${counts.approximated}, not portable: ${counts.notPortable}. See ${reportPath}.\n`
+  );
+  if (check && drift) process.exit(1);
 }
 
 function main() {
@@ -581,285 +917,45 @@ function main() {
     return;
   }
   const root = args.root;
-  const outDir = args.out;
-  const opencodeDir = join(root, '.opencode');
   const configPath = existsSync(join(root, 'opencode.jsonc'))
     ? join(root, 'opencode.jsonc')
     : join(root, 'opencode.json');
-  const oc = parseJsonc(readFileSync(configPath, 'utf8'));
-
-  const report = [];
-  const outputs = new Map();
-  const rel = (abs) => relative(root, abs);
+  const ctx = {
+    root,
+    outDir: args.out,
+    opencodeDir: join(root, '.opencode'),
+    configPath,
+    oc: parseJsonc(readFileSync(configPath, 'utf8')),
+    report: [],
+    outputs: new Map(),
+    rel: (abs) => relative(root, abs),
+  };
 
   const rootNotes = new Set();
-  const { disabledTools, tools } = portPermissions(oc.permissions, rootNotes);
-  for (const note of rootNotes) report.push({ section: 'approximated', text: note });
+  const { disabledTools, tools } = portPermissions(ctx.oc.permissions, rootNotes);
+  for (const note of rootNotes) ctx.report.push({ section: 'approximated', text: note });
 
   const configWriter = new TomlWriter();
   configWriter.comment(
     `${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\` after changing opencode.jsonc or .opencode/.`
   );
-  configWriter.comment(`Ported from ${rel(configPath)} and ${rel(opencodeDir)}/.`);
+  configWriter.comment(`Ported from ${ctx.rel(configPath)} and ${ctx.rel(ctx.opencodeDir)}/.`);
   if (disabledTools.length) configWriter.kv('disabled_tools', [...new Set(disabledTools)]);
   emitToolBlocks(configWriter, tools);
+  portMcpServers(ctx, configWriter);
+  portTitleAgent(ctx, configWriter);
+  ctx.outputs.set(ctx.rel(join(ctx.outDir, 'config.toml')), configWriter.render());
 
-  const mcpServers = oc.mcp?.servers ?? {};
-  for (const [name, server] of Object.entries(mcpServers)) {
-    configWriter.arrayTable('mcp_servers');
-    configWriter.kv('name', name);
-    if (server.type === 'local' || server.type === 'stdio') {
-      configWriter.kv('transport', 'stdio');
-      const command = server.command ?? [];
-      if (typeof command === 'string') configWriter.kv('command', command);
-      else {
-        configWriter.kv('command', command[0]);
-        if (command.length > 1) configWriter.kv('args', command.slice(1));
-      }
-      if (server.env) configWriter.kv('env', server.env);
-    } else {
-      configWriter.kv('transport', server.type === 'http' ? 'http' : 'streamable-http');
-      configWriter.kv('url', server.url);
-      if (server.env) configWriter.kv('env', server.env);
-    }
-    if (server.disabled) configWriter.kv('disabled', true);
-    if (server.enabled === false) configWriter.kv('disabled', true);
-    report.push({
-      section: 'ported',
-      text: `MCP server \`${name}\` -> \`[[mcp_servers]]\` entry (${server.type ?? 'local'} -> ${server.type === 'local' ? 'stdio' : server.type}).`,
-    });
-  }
+  for (const agent of collectAgents(ctx).values()) portAgent(ctx, agent);
+  portCommands(ctx);
+  portSkills(ctx);
+  portHooks(ctx);
+  addNotPortableNotes(ctx);
+  ctx.outputs.set(ctx.rel(join(ctx.outDir, 'port-report.md')), buildReportMd(ctx));
 
-  const jsoncAgents = oc.agents ?? {};
-  if (jsoncAgents.title?.model) {
-    configWriter.table('utility_models');
-    configWriter.kv(
-      'session_title',
-      mapModel(jsoncAgents.title.model, report, 'opencode "title" agent')
-    );
-    report.push({
-      section: 'ported',
-      text: 'opencode `agents.title.model` -> `[utility_models] session_title` (session-title model).',
-    });
-  }
-
-  const agents = new Map();
-  for (const file of listFiles(join(opencodeDir, 'agents'), ['.md'])) {
-    const name = file.split('/').pop().replace(/\.md$/, '');
-    const { frontmatter, body } = splitFrontmatter(readFileSync(file, 'utf8'));
-    agents.set(name, { name, ...frontmatter, body, source: rel(file) });
-  }
-  for (const [name, override] of Object.entries(jsoncAgents)) {
-    if (name === 'title') continue;
-    const existing = agents.get(name) ?? { name, body: '', source: rel(configPath) };
-    agents.set(name, { ...existing, ...override, name });
-  }
-
-  for (const agent of agents.values()) {
-    const notes = new Set();
-    const perms = portPermissions(agent.permissions, notes);
-    for (const note of notes)
-      report.push({ section: 'approximated', text: `Agent \`${agent.name}\`: ${note}` });
-    const writer = new TomlWriter();
-    writer.comment(`${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\`.`);
-    writer.comment(`Ported from ${agent.source}.`);
-    const agentType =
-      agent.mode === 'subagent' || (agent.mode === undefined && agent.name === 'explore')
-        ? 'subagent'
-        : 'agent';
-    writer.kv('agent_type', agentType);
-    writer.kv('display_name', titleCase(agent.name));
-    const description = agent.description ?? `Custom agent ${agent.name}.`;
-    writer.kv('description', description);
-    const deniedEdit = [...perms.tools.entries()].some(
-      ([name, block]) => ACTION_TO_TOOLS.edit.includes(name) && block.permission === 'never'
-    );
-    writer.kv('safety', deniedEdit ? 'safe' : 'neutral');
-    const model = mapModel(agent.model, report, `agent ${agent.name}`);
-    if (model) writer.kv('active_model', model);
-    else
-      writer.comment(
-        `No model in opencode config for agent ${agent.name}; Vibe uses the session model.`
-      );
-    if (agent.body.trim()) {
-      writer.kv('system_prompt_id', agent.name);
-      outputs.set(
-        rel(join(outDir, 'prompts', `${agent.name}.md`)),
-        `${rewritePaths(agent.body)}\n<!-- ${GENERATED_MARKER} -->\n`
-      );
-    }
-    if (agent.steps)
-      writer.comment(`opencode steps: ${agent.steps} (no Vibe equivalent; use --max-turns).`);
-    if (perms.disabledTools.length) writer.kv('disabled_tools', [...new Set(perms.disabledTools)]);
-    const allowsPlaywright = (agent.permissions ?? []).some(
-      (p) => p.action === 'playwright_*' && p.effect === 'allow'
-    );
-    if (allowsPlaywright) {
-      writer.comment(
-        'NOTE: opencode allows playwright_* for this agent, but Vibe per-agent rules can only restrict.'
-      );
-      writer.comment(
-        'Remove "playwright_*" from disabled_tools in .vibe/config.toml to enable it here.'
-      );
-    }
-    emitToolBlocks(writer, perms.tools);
-    outputs.set(rel(join(outDir, 'agents', `${agent.name}.toml`)), writer.render());
-    report.push({
-      section: 'ported',
-      text: `Agent \`${agent.name}\` -> \`.vibe/agents/${agent.name}.toml\` (${agentType}${model ? `, model ${model}` : ''}${agent.body.trim() ? ', prompt in .vibe/prompts/' + agent.name + '.md' : ''}).`,
-    });
-  }
-
-  for (const file of listFiles(join(opencodeDir, 'commands'), ['.md'])) {
-    const name = file.split('/').pop().replace(/\.md$/, '');
-    const { frontmatter, body } = splitFrontmatter(readFileSync(file, 'utf8'));
-    const skill = [
-      '---',
-      `name: ${name}`,
-      `description: ${yamlDoubleQuoted(frontmatter.description ?? titleCase(name))}`,
-      'user-invocable: true',
-      'disable-model-invocation: true',
-      '---',
-      '',
-      rewritePaths(body).trimEnd(),
-      '',
-      `<!-- ${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\`. -->`,
-      '',
-    ].join('\n');
-    outputs.set(rel(join(outDir, 'skills', name, 'SKILL.md')), skill);
-    report.push({
-      section: 'ported',
-      text: `Command \`/${name}\` -> skill \`.vibe/skills/${name}/SKILL.md\` (user-invocable slash command; \`$ARGUMENTS\` kept).`,
-    });
-  }
-
-  for (const skillDir of readdirSync(join(opencodeDir, 'skills'))) {
-    const src = join(opencodeDir, 'skills', skillDir);
-    if (!statSync(src).isDirectory()) continue;
-    copySkillDir(src, skillDir, join(outDir, 'skills', skillDir), outputs, report, root);
-  }
-
-  const formatterEnabled = oc.formatter === true || typeof oc.formatter === 'object';
-  const guardEnabled = existsSync(join(opencodeDir, 'plugins', 'no-eslint-silence.ts'));
-  if (formatterEnabled) {
-    outputs.set(rel(join(outDir, 'hooks.toml')), HOOKS_TOML(true, guardEnabled));
-    outputs.set(rel(join(outDir, 'hooks', 'format-file.mjs')), FORMAT_HOOK_SCRIPT);
-    if (guardEnabled)
-      outputs.set(rel(join(outDir, 'hooks', 'guard-eslint-silence.mjs')), GUARD_HOOK_SCRIPT);
-    report.push({
-      section: 'ported',
-      text: 'opencode `formatter: true` -> `.vibe/hooks.toml` post_tool hook running Prettier (`.vibe/hooks/format-file.mjs`).',
-    });
-    if (guardEnabled)
-      report.push({
-        section: 'ported',
-        text: '.opencode/plugins/no-eslint-silence.ts -> `.vibe/hooks.toml` pre_tool guard (`.vibe/hooks/guard-eslint-silence.mjs`).',
-      });
-  }
-
-  report.push({
-    section: 'not-portable',
-    text: '`.opencode/plugins/*.ts` (opencode plugin API: at-mention-inject, compact-context, no-task-resume) have no direct Vibe equivalent. Vibe has native @-file mentions and a built-in /compact; no-task-resume is already disabled in opencode.jsonc.',
-  });
-  if (oc.lsp !== undefined)
-    report.push({
-      section: 'not-portable',
-      text: 'opencode `lsp` has no Vibe config key; Vibe manages language-server tooling internally.',
-    });
-  if (oc.plugins)
-    report.push({
-      section: 'not-portable',
-      text: `opencode \`plugins\` (${JSON.stringify(oc.plugins)}) reference the opencode plugin loader; see note on .opencode/plugins above.`,
-    });
-  report.push({
-    section: 'not-portable',
-    text: 'AGENTS.md is loaded natively by Vibe, but its contents still reference `.opencode/` paths and opencode behaviour; review it separately.',
-  });
-
-  outputs.set(rel(join(outDir, 'config.toml')), configWriter.render());
-
-  const reportMd = [
-    `# Vibe port report`,
-    '',
-    `${GENERATED_MARKER} - do not edit; re-run \`npm run port:vibe\`.`,
-    '',
-    `Source: \`${rel(configPath)}\`, \`${rel(opencodeDir)}/\`. Target: \`${rel(outDir)}/\`.`,
-    '',
-    '## Ported',
-    '',
-    ...report.filter((r) => r.section === 'ported').map((r) => `- ${r.text}`),
-    '',
-    '## Ported with approximations',
-    '',
-    ...report.filter((r) => r.section === 'approximated').map((r) => `- ${r.text}`),
-    '',
-    '## Not portable',
-    '',
-    ...report.filter((r) => r.section === 'not-portable').map((r) => `- ${r.text}`),
-    '',
-    'Vibe loads project config from `.vibe/` only in trusted folders; run `vibe` once in the repo root and choose "Trust full repo" (or `vibe --trust`).',
-    '',
-  ].join('\n');
-  outputs.set(rel(join(outDir, 'port-report.md')), reportMd);
-
-  const prettierBin = join(root, 'node_modules', '.bin', 'prettier');
-  if (existsSync(prettierBin)) {
-    for (const [path, content] of outputs) {
-      if (!path.endsWith('.md')) continue;
-      const result = spawnSync(prettierBin, ['--stdin-filepath', path], {
-        input: content,
-        encoding: 'utf8',
-      });
-      if (result.status === 0 && result.stdout) outputs.set(path, result.stdout);
-    }
-  }
-
-  let drift = false;
-  for (const [path, content] of outputs) {
-    const abs = join(root, path);
-    if (args.check) {
-      if (!existsSync(abs) || readFileSync(abs, 'utf8') !== content) {
-        drift = true;
-        process.stdout.write(`DRIFT: ${path}\n`);
-      }
-      continue;
-    }
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, content);
-  }
-  if (!args.check) {
-    for (const dir of ['agents', 'prompts', 'skills', 'hooks']) {
-      const absDir = join(outDir, dir);
-      if (!existsSync(absDir)) continue;
-      for (const file of listFiles(absDir, [
-        '.toml',
-        '.md',
-        '.mjs',
-        '.js',
-        '.ts',
-        '.json',
-        '.sh',
-        '.txt',
-      ])) {
-        const content = readFileSync(file, 'utf8');
-        if (content.includes(GENERATED_MARKER) && !outputs.has(rel(file))) {
-          rmSync(file);
-          process.stdout.write(`Removed stale generated file: ${rel(file)}\n`);
-        }
-      }
-    }
-  }
-
-  const counts = { ported: 0, approximated: 0, notPortable: 0 };
-  for (const r of report) {
-    if (r.section === 'ported') counts.ported += 1;
-    else if (r.section === 'approximated') counts.approximated += 1;
-    else counts.notPortable += 1;
-  }
-  process.stdout.write(
-    `${args.check ? (drift ? 'Check FAILED: generated .vibe/ is out of date. Re-run `npm run port:vibe`.\n' : 'Check OK: .vibe/ matches the opencode config.\n') : `Wrote ${outputs.size} files under ${rel(outDir)}/.\n`}Ported: ${counts.ported}, approximated: ${counts.approximated}, not portable: ${counts.notPortable}. See ${rel(join(outDir, 'port-report.md'))}.\n`
-  );
-  if (args.check && drift) process.exit(1);
+  formatMarkdownOutputs(ctx);
+  const drift = writeOutputs(ctx, args.check);
+  printSummary(ctx, drift, args.check);
 }
 
 main();
