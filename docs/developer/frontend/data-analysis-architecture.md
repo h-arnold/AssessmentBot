@@ -265,6 +265,20 @@ full contract is in
    validation union permits only that zero-data shape without weakening the
    shared raw-`N` contract or reclassifying it as `excluded`.
 
+### Multi-class heatmap hook seams (planned)
+
+> **Not implemented.** Planned for the multi-class Heatmaps work. Remove these markers when the
+> modules land; the contract is in `SPEC.md` and the delivery order in `ACTION_PLAN.md`.
+
+The standalone Heatmaps page hook is split along its three seams so each stays below the
+500-line warn and can be tested alone:
+
+| Module                      | Responsibility                                                                                                                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useHeatmapsSelectionModel` | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs. |
+| `useHeatmapsClassQueries`   | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                            |
+| `useHeatmapsAnalysis`       | Owns per-class shaping, pipeline invocation, merge input and the analysed-class `{ classFull, averagingResult }` entries consumed by the page post-analysis wrapper.              |
+
 ## Analyser module boundaries
 
 The analyser package keeps each coherent responsibility in its own module:

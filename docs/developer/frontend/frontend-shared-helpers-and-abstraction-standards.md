@@ -44,6 +44,7 @@ Do not create a new helper only to move code out of a large file.
 - Post-analysis feedback: `hooks/postAnalysisFeedback.ts` owns mount/class-scoped notification identity and dismissal memory using the required `App.useApp().notification` host. See the [feedback contract](frontend-logging-and-error-handling.md#post-analysis-metadata-failures).
 - Post-analysis invalidation: `hooks/postAnalysisInvalidation.ts` completes confirmed metadata saves with both required query settlements inside the cached attempt. See the [query contract](frontend-react-query-and-prefetch.md#post-analysis-metadata-invalidation).
 - Task diagnostics: `services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts`.
+- Planned multi-class post-analysis extension (**Not implemented**): a new `usePostAnalysisTasksForClasses(contexts, committedClassIds, tasks)` shares one session with the unchanged single-context `usePostAnalysisTasks`; a new `usePagePostAnalysisTasksForClasses` builds one context per analysed class; `postAnalysisFeedback` keys notices by class ID and its `navigate` becomes set-aware. See the [multi-class page lifecycle](../data-shapes/frontend-data-analysis-response.md#multi-class-page-lifecycle-planned).
 
 ### 3.2 Error and transport helpers
 
@@ -78,6 +79,10 @@ Do not create a new helper only to move code out of a large file.
 - Cross-feature re-run entry contract: `src/frontend/src/features/shared/reRunAssessmentContext.ts` — `ReRunContext` lives in `features/shared` so `features/taskHeatmap/**` never imports `features/classPage/**`.
 - Cross-feature baseline-availability type: `src/frontend/src/features/shared/baselineAvailability.ts` — `BaselineAvailability` lives in `features/shared` (resolved by `classPage`, consumed by `taskHeatmap` and the shared control) under the same dependency rule.
 - Cross-feature averages-basis mode props: `src/frontend/src/features/shared/averagesBasisModeProps.ts` — `AveragesBasisModeProps` (optional `analysisMode`, `onAnalysisModeChange`, `baselineAvailability`) lives in `features/shared` (threaded by `classPage`, consumed by `taskHeatmap` and the shared control) under the same dependency rule.
+- Planned class display helper (**Not implemented**): `src/frontend/src/features/shared/classDisplay.ts` — `UNNAMED_CLASS_LABEL` (`(unnamed class)`) and `resolveClassDisplayName`, shared by the Heatmaps selection bar, merged rows and Class column ordering. It deliberately does not reuse `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL` (`Class Overview`), which is a different class-page fallback.
+- Planned Class column builder (**Not implemented**): `src/frontend/src/features/shared/classHeatmapColumns.tsx` — owns the Class column and its comparator, keeping construction out of `taskHeatmapTableColumns.tsx` (464 lines).
+- Planned multi-class selection reducer (**Not implemented**): `src/frontend/src/features/taskHeatmap/selectionCascade.ts` moves from `classId`/`assignmentIds` to `classIds`/`definitionKeys`, with actions `changeClassIds`, `changeTopics`, `pruneToAvailable` and `changeDefinitions`. The reducer stays pure; availability arrives as an `AvailableDefinitions` parameter.
+- Planned partial-class notice owner (**Not implemented**): `src/frontend/src/features/taskHeatmap/partialClassNotice.ts` — set-keyed sticky notification with mount-local dismissal memory and owned-key destruction, mirroring `PostAnalysisFeedback`'s mount contract without subclassing it.
 
 Feature-scoped helpers should stay feature-scoped unless there is proven cross-feature reuse.
 
@@ -96,6 +101,7 @@ Test helper placement rules remain governed by `docs/developer/frontend/frontend
 - `ImageRenderer`: shared presentational component at `src/frontend/src/components/ImageRenderer/ImageRenderer.tsx`. Renders a base64 data URL as a constrained `<img>` (maxWidth 100%, height auto, maxHeight 400, default alt "Student response image").
 - `MarkdownRenderer`: shared presentational component at `src/frontend/src/components/MarkdownRenderer/MarkdownRenderer.tsx`. Renders markdown text and tables via `react-markdown` + `remark-gfm` (no `rehype-raw`, for XSS safety), with co-located CSS for basic table styling.
 - `AveragesBasisControl`: shared presentational component at `src/frontend/src/components/AveragesBasisControl/AveragesBasisControl.tsx`, with `renderAveragesBasisControlExtra.tsx` guarding the host-card `extra`. Promoted to `components/` because two features host it — `classPage`'s Student Averages card and `taskHeatmap`'s table card. Its visible label is `sr-only`; the accessible name stays `Averages basis`.
+- `SelectAllDropdownHeader`: `src/frontend/src/features/taskHeatmap/SelectAllDropdownHeader.tsx` — controlled-search multi-select with a checkbox option renderer and select-all/select-none header. Planned reuse (**Not implemented**): the Heatmaps Classes control joins Topics and Assignments as a third consumer, passing `controlName="classes"`. Add no per-control prop for tag overflow; the component already sets `maxTagCount="responsive"`.
 
 ### 3.6 Student-name helpers
 

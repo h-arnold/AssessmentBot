@@ -331,6 +331,30 @@ the confirmed save, not query-refresh success.
 Helper discovery/status is owned by
 [Frontend shared helpers](../frontend/frontend-shared-helpers-and-abstraction-standards.md#928-frontend-abclass-metadata-and-post-analysis).
 
+#### Multi-class page lifecycle (planned)
+
+> **Not implemented.** Planned for the multi-class Heatmaps work. Remove this marker when the
+> implementation lands.
+
+The page-level lifecycle becomes multi-context; the single-context contract above is unchanged.
+
+- `usePostAnalysisTasks` keeps its current single-context signature and flat `{ outcomes }` return.
+- A new `usePostAnalysisTasksForClasses(contexts, committedClassIds, tasks)` returns
+  `{ outcomesByClassId: ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]> }` and acquires
+  `queryClient`/`notification` internally. Both hooks share one session; the single form delegates
+  with a one-element array.
+- The owner gains `attachAll(entries, tasks, queryClient, notification)`, processing entries
+  sequentially in array order.
+- `PostAnalysisFeedback.navigate(committedClassIds)` destroys notices and generations for classes
+  absent from the set and leaves the rest untouched; a notice key includes `classId`.
+- `usePagePostAnalysisTasks` keeps its single-class signature. A new
+  `usePagePostAnalysisTasksForClasses(status, analysedClasses, assignmentDefinitionPartials,
+selectedClassIds)` takes `ReadonlyArray<{ classFull; averagingResult }>` in selected-class order,
+  builds one context per entry when `status === 'ready'`, and delegates to the multi hook.
+  `useClassPageData` is unchanged.
+- A loaded class with no selected-definition instance forms no context and therefore triggers no
+  refresh.
+
 ### Shared post-analysis lifecycle
 
 #### Validated context
@@ -782,6 +806,61 @@ column is included. In merged heatmaps, a definition-scoped duplicate
 by `taskKey`, and every collapsed instance shares the same definition-scoped
 effective weighting.
 
+#### Multi-class merged view model (planned)
+
+> **Not implemented.** Planned for the multi-class Heatmaps work. Remove this marker when the
+> implementation lands.
+
+`MergedHeatmapResult` (owner `services/dataAnalysis/heatmapAdapter.merged.ts`) is replaced by:
+
+```ts
+type MergedHeatmapResult = Readonly<{
+  classIds: readonly string[];
+  sourceAssignments: ReadonlyArray<{
+    classId: string;
+    assignmentId: string;
+    definitionKey: string;
+    assignmentName: string;
+  }>;
+  taskColumns: ReadonlyArray<MergedHeatmapTaskColumn>;
+  selectedClassCount: number;
+  rows: ReadonlyArray<{
+    rowKey: string; // `${classId}::${studentId}`
+    classId: string;
+    className: string;
+    studentId: string;
+    studentName: string;
+    cells: ReadonlyArray<{
+      completeness: TaskDisplayMetric;
+      accuracy: TaskDisplayMetric;
+      spag: TaskDisplayMetric;
+    }>;
+  }>;
+}>;
+```
+
+Rules:
+
+- The top-level `classId` / `className` fields are removed; no production consumer reads them.
+- `sourceAssignments` stays instance level, one entry per contributing class assignment
+  instance, and is not deduplicated by definition. Ordering is selected-class order, then the
+  definition's position in the Assignments selection, then `ClassFull.assignments` order. This
+  keeps `buildAdaptiveTierGroups`' instance counts and first-appearance group order intact.
+- `rowKey` is the row identity; the table keys rows on `record.rowKey ?? record.studentId`, so
+  the embedded path keeps `studentId`.
+- `TaskHeatmapRow` gains optional `rowKey` and `classId`; `TaskHeatmapData` gains optional
+  `selectedClassCount`, the Class-column visibility signal (visible when it exceeds 1). The
+  student-name pre-sort becomes conditional on rows carrying `classId`.
+- `className` falls back to `(unnamed class)` through the planned shared
+  `features/shared/classDisplay.ts` helper; it deliberately does not reuse
+  `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL`.
+- `taskColumns` is deduplicated by `taskKey` across classes and ordered by first appearance; each
+  row's `cells` array is expanded to that list, with the shared not-attempted metric for columns
+  the row's class does not contribute.
+- `classIds` lists the classes that contributed rows, in selection order.
+- `selectedClassCount` is the number of classes selected when the result was built, including
+  excluded and zero-instance classes; the Class column is rendered when it exceeds 1.
+
 ### Task preview derived shapes
 
 > Both types below carry one required
@@ -833,6 +912,23 @@ contract.
 Each criterion's cause is derived from that criterion's own validated assessment, not
 from the artefact type. An assessment-only error therefore keeps its surviving source
 content beside the error.
+
+#### Row-keyed preview lookup (planned)
+
+> **Not implemented.** Planned for the multi-class Heatmaps work. Remove this marker when the
+> implementation lands.
+
+- `CellPreviewLookup` keeps its two-level map shape, but the outer key becomes a row key.
+  `buildCellPreviewLookup` gains a key selector: the embedded path passes `studentId`, the merged
+  path passes `rowKey`.
+- `buildTaskMetricSubColumns` resolves a row's preview with `record.rowKey ?? record.studentId`,
+  so the embedded path is unchanged and a student in two classes cannot collide.
+- `AssignmentPreviewInput` (owner `features/taskHeatmap/assembleMergedPreviewData.ts`) gains
+  `classId` and `definitionKey`, so a preview result pairs with the correct class row and visible
+  definition.
+- Column preview status aggregates over contributing instances with precedence
+  `error` > `loading` > ready. This changes the repeated-definition single-class case: a
+  ready-first, loading-second column now reports loading.
 
 ### `TaskPreviewData`
 
@@ -1356,3 +1452,8 @@ Task preview derived shapes:
 ├── `src/frontend/src/features/taskHeatmap/assembleMergedPreviewData.ts` → merged lookup/status
 ├── `src/frontend/src/features/taskHeatmap/TaskMetricPreviewContent.tsx` → pending/failed/ready popover body; supplies `loading`
 └── `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` → `TaskPreviewData` and `TaskPreviewSourceState` (owners)
+
+Planned multi-class additions (**Not implemented**):
+├── `src/frontend/src/features/shared/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
+├── multi-class merge and per-class result shaping modules under `src/frontend/src/services/dataAnalysis/` and `src/frontend/src/features/taskHeatmap/` (names fixed in `ACTION_PLAN.md`)
+└── `src/frontend/src/features/shared/classHeatmapColumns.tsx` → Class column construction, kept out of `taskHeatmapTableColumns.tsx`

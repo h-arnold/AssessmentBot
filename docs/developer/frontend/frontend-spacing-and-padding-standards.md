@@ -185,7 +185,21 @@ All inter-element gaps/spacings expressed in TSX must come from a single constan
 - **Rule:** Replace magic-number `gap`/`margin`/`padding` literals and implicit `<Space>` sizes with these constants. The `<Space size={0}>` zero-gap option list in `AssignmentDefinitionsTable.tsx` (the table filter dropdown) is a documented exception and need not use a constant.
 - **Relationship to CSS tokens:** These constants mirror the existing `--app-spacing-*` CSS custom properties defined in `src/frontend/src/index.css`. The TS module is the TypeScript-side source of truth for component code.
 
-### 4.8 Settings Form Section-to-Submit Spacing
+### 4.8 Column-width constants
+
+Table column widths also come from `src/frontend/src/theme/spacing.ts`, alongside the gap tokens:
+
+| Constant                    | Value | Consumer                                    |
+| --------------------------- | ----- | ------------------------------------------- |
+| `APP_COL_WIDTH_FORENAME`    | `104` | Student-name columns                        |
+| `APP_COL_WIDTH_SURNAME`     | `96`  | Student-name columns                        |
+| `APP_COL_WIDTH_METRIC`      | `40`  | Heatmap metric sub-columns                  |
+| `APP_COL_WIDTH_METRIC_PILL` | `72`  | Metric pill columns                         |
+| `APP_COL_WIDTH_CLASS`       | `160` | Heatmaps Class column (**Not implemented**) |
+
+`APP_COL_WIDTH_CLASS` is planned for the multi-class Heatmaps work and must be added beside the existing tokens rather than inlined.
+
+### 4.9 Settings Form Section-to-Submit Spacing
 
 In a settings layout that uses a single `Form` with a single submit `Form.Item`, the gap between the form body (the section cards) and the submit row is `APP_GAP_LG` (24px, `var(--app-spacing-lg)`). This matches the gap used between the section cards above, so the submit row reads as the next item in the same vertical stack.
 
