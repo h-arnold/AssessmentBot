@@ -116,80 +116,21 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 1 — Shared class display helper
 
-### Objective
+**Status: complete.** Section checks passed: focused Vitest spec 3/3 passing, `lint:frontend:check` clean, `typecheck:all` clean; red-phase and green-phase Code Reviewer passes returned PASS with no findings.
 
-Deliver `UNNAMED_CLASS_LABEL` / `resolveClassDisplayName` as a pure shared helper with tests, ahead of its three consumers.
+**Outcome (compacted):** Delivered the pure shared helper `src/frontend/src/features/shared/classDisplay.ts` (`UNNAMED_CLASS_LABEL` and `resolveClassDisplayName`) with `classDisplay.spec.ts` covering all three planned cases. No consumer wiring in this section. The section's planned `Not implemented` entry in `frontend-shared-helpers-and-abstraction-standards.md` is delivered; the doc-marker removal is owned by the separate docs sync.
 
-### Constraints
+**Retained for later sections:**
 
-- Pure module under `features/shared/`; no consumer wiring in this section.
-- `(unnamed class)` must match the merged-row fallback; do not reuse `DEFAULT_CLASS_NAME_LABEL`.
-- `features/taskHeatmap` may not import `features/classPage`; the helper is the shared seam.
-
-### Data-shape planning
-
-- No schema change. The planned `Not implemented` entry in `frontend-shared-helpers-and-abstraction-standards.md` is delivered here; remove the marker at section end.
-
-### Canonical fixtures
-
-- Inline `ClassFull`-shaped literals; no synthetic corpus needed.
-
-### Delegation mandatory reads
-
-Testing Specialist mandatory docs:
-
-- @SPEC.md
-- @src/frontend/src/services/dataAnalysis/heatmapAdapter.ts
-- @docs/developer/frontend/frontend-testing.md
-
-Implementation mandatory docs:
-
-- @SPEC.md
-- @docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md
-
-Code Reviewer mandatory docs:
-
-- @SPEC.md
-- @docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md
-
-### Shared helper plan
-
-1. Helper: `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
-   - Decision: `new`
-   - Owning path: `src/frontend/src/features/shared/classDisplay.ts`
-   - Call-site rationale: three consumers (selection control, merged rows, Class sorter) need one label rule and `features/taskHeatmap` may not import `features/classPage`.
-   - Canonical doc target: `frontend-shared-helpers-and-abstraction-standards.md`
-   - Planned doc status: `Not implemented`
-
-### Acceptance criteria
-
-- `resolveClassDisplayName` returns `(unnamed class)` for a null name and the name unchanged otherwise.
-- The literal is distinct from `DEFAULT_CLASS_NAME_LABEL` and exported once.
-
-### Required test cases (Red first)
-
-Frontend tests (`classDisplay.spec.ts`):
-
-1. Null name → `(unnamed class)`.
-2. Non-null name returned unchanged.
-3. The constant differs from `DEFAULT_CLASS_NAME_LABEL`, guarding against reuse of the adapter placeholder.
-
-### Section checks
-
-- `npm run test:frontend -- src/frontend/src/features/shared/classDisplay.spec.ts`
-- `npm run lint:frontend:check`
-- `npm run typecheck:all`
-- Planned helper entry reconciled (marker removed once delivered).
-
-### Optional `@remarks` JSDoc follow-through
-
-- Note why the class-name literal is separate from `DEFAULT_CLASS_NAME_LABEL`.
+- `resolveClassDisplayName(name: string | null): string` returns `(unnamed class)` for a null name and any non-null name unchanged; `UNNAMED_CLASS_LABEL` is exported once from `src/frontend/src/features/shared/classDisplay.ts`.
+- Do not reuse `DEFAULT_CLASS_NAME_LABEL` (`Class Overview`, the class-page title fallback in `services/dataAnalysis/heatmapAdapter.ts`); the two literals are deliberately separate, pinned in the helper's `@remarks` (the section's `@remarks` follow-through is done).
+- Consumers to wire later: selection bar class options (Section 2), merged rows and the Class sorter (Sections 5 and 7). `features/taskHeatmap` may not import `features/classPage`; this helper is the shared seam.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** Docs sync updated two existing documents, no new pages: `docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md` (the planned entry is now the delivered class display-name rule) and `docs/developer/data-shapes/frontend-data-analysis-response.md` (stale "planned" references reconciled; the shape's own `Not implemented` marker stays because Section 5 delivers it). Section regression gate: the first run reported one E2E failure (`classes-crud-bulk-progress.spec.ts` → "set cohort shows progress modal with correct verb and count updates"); the spec passed in isolation on re-run (3.6s, no code change), so it was a flaky outcome under parallel load, not a section regression. The superseding full re-run is GREEN: 8/8 checks passing, 0 regressions, 0 new failures (`.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-08T08-39-12.760Z/comparison.txt`).
+- **Deviations from plan:** Sub-agent delegations ran on `vibe-agent/zai-glm-5-3-flash` because the default sub-agent model was unavailable, and handoffs were trimmed of `@` file mentions because the provider caps mentions at 8 per prompt. Neither changed the delivered work.
+- **Follow-up implications for later sections:** When Section 5 wires the merged adapter, revisit the module docblock's placement rationale: it cites the `taskHeatmap` → `classPage` rule, while the services-side consumer is the stronger reason `features/shared` is the seam.
 
 ---
 

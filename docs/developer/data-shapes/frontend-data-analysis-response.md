@@ -851,7 +851,7 @@ Rules:
 - `TaskHeatmapRow` gains optional `rowKey` and `classId`; `TaskHeatmapData` gains optional
   `selectedClassCount`, the Class-column visibility signal (visible when it exceeds 1). The
   student-name pre-sort becomes conditional on rows carrying `classId`.
-- `className` falls back to `(unnamed class)` through the planned shared
+- `className` falls back to `(unnamed class)` through the shared
   `features/shared/classDisplay.ts` helper; it deliberately does not reuse
   `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL`.
 - `taskColumns` is deduplicated by `taskKey` across classes and ordered by first appearance; each
@@ -1422,6 +1422,7 @@ Analyser: `src/frontend/src/services/dataAnalysis/analysers/`
 Class summary analyser: `src/frontend/src/services/dataAnalysis/classSummaryAnalyser.ts` (single-owner `ClassSummaryAnalyser`), `src/frontend/src/services/dataAnalysis/classSummary.zod.ts` (strict in-memory `ClassSummarySchema`)
 
 Heatmap adapters: `src/frontend/src/services/dataAnalysis/heatmapAdapter.ts`, `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts`
+Class display-name helper: `src/frontend/src/features/shared/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
 Metric display: `src/frontend/src/services/dataAnalysis/metricDisplay/`
 Class-page adapter schema: `src/frontend/src/features/classPage/classPageAdapter.zod.ts`
 Class-page adapter card-rollup rule: `src/frontend/src/features/classPage/classPageAdapter.baselineCardRollup.ts` → `rollupCardCriteria` (baseline-mode card aggregates); `deriveBaselineTaskKeySet` (`src/frontend/src/services/dataAnalysis/analysers/attemptBaselineSelection.ts`)
@@ -1454,6 +1455,5 @@ Task preview derived shapes:
 └── `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` → `TaskPreviewData` and `TaskPreviewSourceState` (owners)
 
 Planned multi-class additions (**Not implemented**):
-├── `src/frontend/src/features/shared/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
 ├── multi-class merge and per-class result shaping modules under `src/frontend/src/services/dataAnalysis/` and `src/frontend/src/features/taskHeatmap/` (names fixed in `ACTION_PLAN.md`)
 └── `src/frontend/src/features/shared/classHeatmapColumns.tsx` → Class column construction, kept out of `taskHeatmapTableColumns.tsx`

@@ -1,0 +1,32 @@
+/**
+ * Shared class display-name rules for the multi-class heatmap.
+ *
+ * Lives in `features/shared` because three Heatmaps consumers need one label
+ * rule (the selection bar's class options, the merged rows and the Class
+ * column sorter) and `features/taskHeatmap` must not import
+ * `features/classPage`.
+ */
+
+/**
+ * Label shown in place of a missing class name.
+ *
+ * @remarks
+ * Deliberately separate from `DEFAULT_CLASS_NAME_LABEL` (`Class Overview`) in
+ * `services/dataAnalysis/heatmapAdapter.ts`: that constant is the class-page
+ * title fallback with a different meaning, whereas this label is the
+ * merged-row fallback for a class whose `className` is `null`. Sharing one
+ * literal across the two meanings would couple unrelated fallback copy, so
+ * each keeps its own constant.
+ */
+export const UNNAMED_CLASS_LABEL = '(unnamed class)';
+
+/**
+ * Resolves a class's display name, substituting {@link UNNAMED_CLASS_LABEL}
+ * when the stored name is `null` and returning any non-null name unchanged.
+ *
+ * @param {string | null} name - The stored class name, or `null` when the class has no name.
+ * @returns {string} The display name to show for the class.
+ */
+export function resolveClassDisplayName(name: string | null): string {
+  return name ?? UNNAMED_CLASS_LABEL;
+}
