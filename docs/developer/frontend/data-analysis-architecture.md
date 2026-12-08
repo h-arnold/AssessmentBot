@@ -270,31 +270,44 @@ full contract is in
 The standalone Heatmaps page hook is split along its seams so each stays below the
 500-line warn and can be tested alone:
 
-| Module                      | Responsibility                                                                                                                                                                    |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useHeatmapsSelectionModel` | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs. |
-| `useHeatmapsClassQueries`   | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                            |
-| `useHeatmapsAnalysis`       | Owns per-class shaping, pipeline invocation, merge input and the analysed-class `{ classFull, averagingResult }` entries consumed by the page post-analysis wrapper.              |
+| Module                        | Responsibility                                                                                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs. |
+| `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                            |
+| `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, merge input and the analysed-class `{ classFull, averagingResult }` entries consumed by the page post-analysis wrapper.              |
+| `useHeatmapsPageData.helpers` | Owns the first-selected-class surface-state unwrapping and the refresh-busy derivation over the owned query families and the deferral lag.                                        |
 
-> **Not implemented:** `useHeatmapsClassQueries` and `useHeatmapsAnalysis`. Until they
-> land, `useHeatmapsPageData` keeps the transitional rules below; the contract is in
-> `SPEC.md` and the delivery order in `ACTION_PLAN.md`.
+> **Not implemented:** `useHeatmapsAnalysis`. Until it lands, `useHeatmapsPageData` keeps
+> the interim single-class rules below; the contract is in `SPEC.md` and the delivery
+> order in `ACTION_PLAN.md`.
 
 The delivered selection seam derives everything the cascade needs at dispatch time:
 `deriveHeatmapsSelectionOptions` is the single derivation of the class, topic and
 definition option lists — the hook memoises it and the shared test harness calls it
 directly, so the bar receives the lists as props and no consumer re-derives them — and
 `expandDefinitionAssignmentIds` expands selected definitions into instance assignment IDs
-in definition click order, then `ClassFull.assignments` order within each loaded class.
+in definition click order, then selected-class order, then `ClassFull.assignments` order
+within each class.
 The `AvailableDefinitions` map (definitionKey → resolved primaryTopicKey) comes from the
 loaded selected classes; the reducer never reads class documents.
 
-Transitional single-class fetch: only the first selected class is queried, so
-`loadedClasses` holds at most one document, and the expanded instance IDs, the existing
-single-class pipeline, the preview queries and the refresh comparison cover the first
-selected class only; `mergedResult` is still the single-class merge. `pruneToAvailable`
-is exposed but not yet dispatched — wiring it to a loaded-set shrink lands with the
-per-class queries.
+Per-class query seam: `useHeatmapsClassQueries` runs one `getABClass` query per selected
+class, keyed `queryKeys.abClass(classId)`, so removing a class stops only that class's
+query. A class is loaded while its query currently holds a document — cached data
+retained across a rejected refetch included — and a still-selected class settling with no
+document fires the seam's loaded-set-shrink callback once, wired through the facade to
+`selectionModel.pruneToAvailable`, so topic and definition selections prune against the
+shrunken availability map (`isPending` — no document yet — gates the loaded set and the
+surface's loading state; `isFetching` is only the refresh-busy signal). The facade
+exposes `classDocuments`, `loadedClassIds`, `failedClassIds` and `deferredClassIds` in
+selected-class order, and `classFull` is a derivation of the first loaded document
+serving the one-class title and summary paths. Selected definitions and the per-instance
+`(classId, assignmentId)` preview queries expand across every loaded class, and the
+dependents' disabled reason switches to `No class data available` once every selected
+class has settled failed with no cached document. Until the failure-taxonomy work lands,
+a failed class other than the analysed one is simply absent from the rows and raises no
+notification or blocking state of its own; the first selected class's failure keeps
+today's single-class blocking mapping.
 
 ## Analyser module boundaries
 

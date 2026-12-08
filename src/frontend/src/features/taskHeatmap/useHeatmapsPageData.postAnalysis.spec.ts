@@ -175,17 +175,25 @@ async function selectClassAndDefinition(view: HeatmapsView): Promise<void> {
   });
 }
 
-/** Configures a ready class query with a stable null-data preview result.
+/**
+ * Configures a ready class query with a stable null-data preview result.
+ *
+ * @remarks
+ * Both query families run through `useQueries`, so the `useQuery` double routes
+ * by query key: the class read resolves the document while the assignment's
+ * full read settles with no payload.
+ *
  * @param {ClassFull} classFull - The complete unsliced class payload.
  * @returns {void} Nothing.
  */
 function mockReadyClassWithPreview(classFull: ClassFull): void {
   mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
   mockGetAssignmentQueryOptions.mockReturnValue({ queryKey: ['assignment', 'a1'] });
-  mockUseQuery.mockReturnValue(createMockQueryResult<ClassFull | null>({ data: classFull }));
-  mockUseQueries.mockReturnValue({
-    previewResults: [{ assignmentId: 'a1', isPending: false, isError: false, data: null }],
-    rawResults: [],
+  mockUseQuery.mockImplementation((options: { queryKey: ReadonlyArray<unknown> }) => {
+    if (options.queryKey[0] === 'abClass') {
+      return createMockQueryResult<ClassFull | null>({ data: classFull });
+    }
+    return createMockQueryResult<ClassFull | null>({ data: null });
   });
 }
 

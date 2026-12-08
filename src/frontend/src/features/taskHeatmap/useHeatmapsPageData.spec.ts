@@ -36,9 +36,6 @@ import {
 } from '@/test/dataAnalysis/heatmapFixtures';
 import { createReadyHeatmapsDatasetResult } from '@/test/taskHeatmap/hookMockFactories';
 
-/** A second class ID for the multi-class transitional fetch cases. */
-const SECOND_CLASS_ID = 'class-second-456';
-
 // ===========================================================================
 // Mock setup (hoisted)
 // ===========================================================================
@@ -253,30 +250,6 @@ describe('useHeatmapsPageData — class selection', () => {
 
     expect(result.current.classFull).not.toBeNull();
     expect(result.current.classFull?.classId).toBe(DEFAULT_CLASS_ID);
-  });
-});
-
-// Transitional single-class fetch cases; deleted once per-class queries land.
-
-describe('useHeatmapsPageData — multi-class selection (transitional fetch)', () => {
-  it('keeps both selected classes in state and fetches only the first class document', () => {
-    mockWarmupDatasetsReady();
-    mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
-    mockUseQuery.mockReturnValue(
-      createMockQueryResult<ClassFull | null>({ data: createClassFull() })
-    );
-
-    const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-
-    act(() => {
-      result.current.selectClasses([SECOND_CLASS_ID, DEFAULT_CLASS_ID]);
-    });
-
-    // Both classes stay selected in order, but the transitional single-class
-    // query fetches classIds[0] only.
-    expect(result.current.selection.classIds).toEqual([SECOND_CLASS_ID, DEFAULT_CLASS_ID]);
-    expect(mockGetABClassQueryOptions).toHaveBeenCalledWith(SECOND_CLASS_ID);
-    expect(mockGetABClassQueryOptions).not.toHaveBeenCalledWith(DEFAULT_CLASS_ID);
   });
 
   it('drives preview queries with expanded instance IDs, not definition keys', () => {

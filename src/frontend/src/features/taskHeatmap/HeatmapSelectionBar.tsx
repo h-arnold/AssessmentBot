@@ -21,8 +21,10 @@
  * the no-class copy (`Select at least one class first`) and is referenced while
  * no class is selected. `DEPENDENTS_REASON_ID` renders unconditionally: empty
  * and unreferenced while no class is selected, carrying the loading copy
- * (`Loading class data`) once a class is selected but no document has loaded.
- * An enabled control references neither node.
+ * (`Loading class data`) once a class is selected but no document has loaded,
+ * or the unavailable copy (`No class data available`) once every selected class
+ * has settled as failed with no cached document (via `allSelectedClassesFailed`,
+ * derived by the owning surface). An enabled control references neither node.
  *
  * **Assignments select definitions.** One option is shown per resolvable
  * assignment definition (labelled `primaryTitle`); the control binds
@@ -81,6 +83,11 @@ export type HeatmapSelectionBarProperties = Readonly<{
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse | null;
   /** Per-class query data; null until a class is selected / loaded. */
   classFull: ClassFull | null;
+  /**
+   * Whether every selected class has settled as failed with no cached document;
+   * switches the dependents' reason from the loading copy to the unavailable copy.
+   */
+  allSelectedClassesFailed: boolean;
   /** Select (or clear) the classes; cascades topics + definitions via the selection model. */
   selectClasses: (classIds: readonly string[]) => void;
   /** Change the active topic set (narrows the definitions via the selection model). */
@@ -108,24 +115,30 @@ type AssignmentPartialEntry = Readonly<{
  * @remarks
  * The dependents' reason lives in exactly one node: while no class is selected
  * the existing no-class node carries it; once a class is selected but no
- * document has loaded, the dependents node carries the loading copy. An
- * enabled control references neither node.
+ * document has loaded, the dependents node carries the loading copy — or the
+ * unavailable copy once every selected class has settled as failed with no
+ * cached document. An enabled control references neither node.
  *
  * @param {ClassFull | null} classFull - The loaded class document, null until loaded.
  * @param {boolean} hasSelectedClass - Whether at least one class is selected.
+ * @param {boolean} areAllSelectedClassesFailed - Whether every selected class has
+ *   settled as failed with no cached document.
  * @returns {Readonly<{reason: string | undefined, describedBy: string | undefined}>} The
  *   reason copy and node id, both undefined when the controls are enabled.
  */
 function deriveDependentsReasonState(
   classFull: ClassFull | null,
-  hasSelectedClass: boolean
+  hasSelectedClass: boolean,
+  areAllSelectedClassesFailed: boolean
 ): Readonly<{ reason: string | undefined; describedBy: string | undefined }> {
   if (classFull !== null) {
     return { reason: undefined, describedBy: undefined };
   }
   if (hasSelectedClass) {
     return {
-      reason: pageContent.heatmaps.selectionLoadingReason,
+      reason: areAllSelectedClassesFailed
+        ? pageContent.heatmaps.selectionUnavailableReason
+        : pageContent.heatmaps.selectionLoadingReason,
       describedBy: DEPENDENTS_REASON_ID,
     };
   }
@@ -148,6 +161,7 @@ export function HeatmapSelectionBar({
   definitionOptions,
   assignmentDefinitionPartials,
   classFull,
+  allSelectedClassesFailed: areAllSelectedClassesFailed,
   selectClasses,
   changeTopics,
   changeDefinitions,
@@ -202,7 +216,7 @@ export function HeatmapSelectionBar({
   const hasSelectedClass = selection.classIds.length > 0;
   const areDependentsDisabled = classFull === null;
   const { reason: dependentsReason, describedBy: dependentsDescribedBy } =
-    deriveDependentsReasonState(classFull, hasSelectedClass);
+    deriveDependentsReasonState(classFull, hasSelectedClass, areAllSelectedClassesFailed);
 
   return (
     <Flex vertical gap={APP_GAP_MD}>
@@ -214,9 +228,7 @@ export function HeatmapSelectionBar({
         {pageContent.heatmaps.selectionDisabledReason}
       </span>
       <span id={DEPENDENTS_REASON_ID} className="sr-only">
-        {areDependentsDisabled && hasSelectedClass
-          ? pageContent.heatmaps.selectionLoadingReason
-          : ''}
+        {areDependentsDisabled && hasSelectedClass ? dependentsReason : ''}
       </span>
       <Flex wrap gap={APP_GAP_MD} align="end">
         <Flex vertical gap={APP_GAP_SM} style={{ flex: 1, minWidth: 0 }}>

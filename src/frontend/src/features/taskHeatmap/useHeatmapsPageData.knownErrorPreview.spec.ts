@@ -26,7 +26,6 @@ import { createSubmission, createSubmissionItem } from '@/test/dataAnalysis/fixt
 
 const {
   mockUseQuery,
-  mockUseQueries,
   mockGetABClassQueryOptions,
   mockGetAssignmentQueryOptions,
   mockAnalyse,
@@ -81,6 +80,11 @@ function createClassWithPartialError(): ClassFull {
 /**
  * Install the class query, one selected assignment, and the merged adapter output.
  *
+ * @remarks
+ * Both query families run through `useQueries`, so the `useQuery` double routes
+ * by query key: the class read settles with the class document while the
+ * assignment read carries the scenario's preview state.
+ *
  * @param {ClassFull | null} classFull - Class payload the class query returns.
  * @param {Object} preview - Projected state of the selected assignment's full read.
  * @param {boolean} preview.isPending - Whether the full read is still pending.
@@ -96,18 +100,21 @@ function installKnownErrorScenario(
   mockWarmupDatasetsReady();
   mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
   mockGetAssignmentQueryOptions.mockReturnValue({ queryKey: ['assignment', 'a1'] });
-  mockUseQuery.mockReturnValue(
-    createMockQueryResult<ClassFull | null>({
-      data: classFull,
-      isPending: isPending,
-    })
-  );
+  mockUseQuery.mockImplementation((options: { queryKey: ReadonlyArray<unknown> }) => {
+    if (options.queryKey[0] === 'abClass') {
+      return createMockQueryResult<ClassFull | null>({
+        data: classFull,
+        isPending: isPending,
+      });
+    }
+    return createMockQueryResult<ClassFull | null>({
+      data: preview.data,
+      isPending: preview.isPending,
+      isError: preview.isError,
+    });
+  });
   mockAnalyse.mockReturnValue([createAveragingResult()]);
   mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
-  mockUseQueries.mockReturnValue({
-    previewResults: [{ assignmentId: 'a1', ...preview }],
-    rawResults: [],
-  });
 }
 
 const PENDING_FULL_READ = { isPending: true, isError: false, data: null };

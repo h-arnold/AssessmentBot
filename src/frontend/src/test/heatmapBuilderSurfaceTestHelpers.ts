@@ -21,7 +21,6 @@ import type { MergedHeatmapResult } from '../services/dataAnalysis/heatmapAdapte
 import type { AssignmentDefinitionPartialsResponse } from '../services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { ClassFull } from '../services/googleClassrooms/classDetail/classDetailService.zod';
 import type { ClassPartial } from '../services/googleClassrooms/classPartialsService';
-import type { UseQueryResult } from '@tanstack/react-query';
 import mediumClassPartialsRaw from '@synthetic/medium/classPartials.json?raw';
 import mediumDefinitionPartialsRaw from '@synthetic/medium/assignmentDefinitionPartials.json?raw';
 import mediumClassesByIdRaw from '@synthetic/medium/classesById.json?raw';
@@ -60,22 +59,6 @@ export function buildMergedResult(): MergedHeatmapResult {
   });
 }
 
-const MOCK_CLASS_QUERY = {
-  data: null,
-  isPending: false,
-  isError: false,
-  error: null,
-  isFetching: false,
-  isSuccess: false,
-  refetch: vi.fn(),
-} as unknown as UseQueryResult<ClassFull | null, Error>;
-
-/** Query result indicating that the class-full data is ready. */
-export const READY_CLASS_QUERY = {
-  ...MOCK_CLASS_QUERY,
-  isSuccess: true,
-} as unknown as UseQueryResult<ClassFull | null, Error>;
-
 /** Definition partials used to provide realistic assignment labels in selectors. */
 export const ASSIGNMENT_DEFINITION_PARTIALS: AssignmentDefinitionPartialsResponse = [
   createHeatmapDefinitionPartial({
@@ -98,20 +81,85 @@ export const CLASS_FULL: ClassFull = createHeatmapClassFull({
 });
 
 /**
+ * Per-class query fixture fields mirrored from the real hook's page data,
+ * where `classFull` is a derivation of the first loaded document.
+ */
+type HeatmapsClassQueryFields = Readonly<{
+  classFull: ClassFull | null;
+  classDocuments: ReadonlyArray<{ classId: string; classFull: ClassFull }>;
+  loadedClassIds: readonly string[];
+  failedClassIds: readonly string[];
+  deferredClassIds: readonly string[];
+}>;
+
+/**
+ * Derive the fixture's `classFull` from the first loaded document, mirroring
+ * the real hook: the caller's explicit document wins, then the first loaded
+ * entry, else null.
+ *
+ * @param {Partial<HeatmapsPageData>} overrides - The caller's fixture overrides.
+ * @param {HeatmapsClassQueryFields['classDocuments']} classDocuments - The loaded documents.
+ * @returns {ClassFull | null} The derived class document.
+ */
+function deriveFixtureClassFull(
+  overrides: Partial<HeatmapsPageData>,
+  classDocuments: HeatmapsClassQueryFields['classDocuments']
+): ClassFull | null {
+  return overrides.classFull ?? classDocuments[0]?.classFull ?? null;
+}
+
+/**
+ * Derive the per-class query fixture fields the way the real hook would, from
+ * the caller's overrides, keeping every field overridable. `classFull` stays a
+ * derivation of the first loaded document, never a second source of truth.
+ *
+ * @param {Partial<HeatmapsPageData>} overrides - The caller's fixture overrides.
+ * @param {ClassFull | null} classFull - The caller's seed for `classDocuments`, null when none.
+ * @param {readonly string[]} selectionClassIds - The selected class ids.
+ * @returns {HeatmapsClassQueryFields} The per-class query fields.
+ */
+function makeClassQueryFields(
+  overrides: Partial<HeatmapsPageData>,
+  classFull: ClassFull | null,
+  selectionClassIds: readonly string[]
+): HeatmapsClassQueryFields {
+  const classDocuments =
+    overrides.classDocuments ??
+    (classFull === null ? [] : [{ classId: classFull.classId, classFull }]);
+  return {
+    classFull: deriveFixtureClassFull(overrides, classDocuments),
+    classDocuments,
+    loadedClassIds: overrides.loadedClassIds ?? classDocuments.map((entry) => entry.classId),
+    failedClassIds: overrides.failedClassIds ?? [],
+    deferredClassIds: overrides.deferredClassIds ?? selectionClassIds,
+  };
+}
+
+/**
  * Create a complete page-data fixture with the supplied field overrides.
+ *
+ * @remarks
+ * The per-class query fields mirror the real hook: `classDocuments` holds one
+ * entry per loaded class and `classFull` derives from its first document (the
+ * caller's `classFull` seeds `classDocuments` unless overridden);
+ * `loadedClassIds` lists the loaded document ids, `failedClassIds` starts empty
+ * and `deferredClassIds` follows the selected class ids. Failure, partial-load
+ * and deferral states pass those lists explicitly.
  *
  * @param {Partial<HeatmapsPageData>} [overrides] Fields to override in the fixture.
  * @returns {HeatmapsPageData} A complete page-data fixture for the surface.
  */
 function makePageData(overrides: Partial<HeatmapsPageData> = {}): HeatmapsPageData {
-  const base: HeatmapsPageData = {
+  const base: Omit<
+    HeatmapsPageData,
+    'classDocuments' | 'loadedClassIds' | 'failedClassIds' | 'deferredClassIds'
+  > = {
     selection: INITIAL_SELECTION_STATE,
     classOptions: [],
     topicOptions: [],
     definitionOptions: [],
     assignmentDefinitionPartials: null,
     classFull: null,
-    classFullQuery: MOCK_CLASS_QUERY,
     analyserResult: null,
     mergedResult: null,
     mergedPreview: null,
@@ -124,17 +172,23 @@ function makePageData(overrides: Partial<HeatmapsPageData> = {}): HeatmapsPageDa
     refetch: vi.fn(),
   };
   const merged = { ...base, ...overrides };
+  const classQueryFields = makeClassQueryFields(
+    overrides,
+    merged.classFull,
+    merged.selection.classIds
+  );
   // Mirror the real hook: the option lists derive from the fixture's datasets
   // and selection, through the production derivation, unless the caller
   // supplied a list explicitly.
   const derived = deriveHeatmapsSelectionOptions(
     null,
     merged.assignmentDefinitionPartials,
-    merged.classFull === null ? [] : [merged.classFull],
+    classQueryFields.classDocuments.map((entry) => entry.classFull),
     merged.selection.topicKeys
   );
   return {
     ...merged,
+    ...classQueryFields,
     classOptions: overrides.classOptions ?? derived.classOptions,
     topicOptions: overrides.topicOptions ?? derived.topicOptions,
     definitionOptions: overrides.definitionOptions ?? derived.definitionOptions,
@@ -368,6 +422,13 @@ export type HeatmapsSelectionBarHarnessProperties = Readonly<{
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse;
   /** Loaded class document; null while no document has loaded. */
   classFull: ClassFull | null;
+  /**
+   * Whether every selected class has settled as failed with no cached document.
+   * The owning surface derives this from its loaded, failed and deferred class
+   * id lists; the bar uses it to switch the dependents' reason from the
+   * loading copy to the unavailable copy.
+   */
+  allSelectedClassesFailed?: boolean;
 }>;
 
 /**
@@ -382,12 +443,7 @@ export function renderHeatmapsSelectionBarHarness(
   properties: HeatmapsSelectionBarHarnessProperties
 ): void {
   const availableDefinitions = new Map(
-    properties.assignmentDefinitionPartials.map((partial) => {
-      return [
-        partial.definitionKey,
-        partial.primaryTopicKey,
-      ];
-    })
+    properties.assignmentDefinitionPartials.map((partial) => [partial.definitionKey, partial.primaryTopicKey])
   );
 
   /**
@@ -415,6 +471,7 @@ export function renderHeatmapsSelectionBarHarness(
         definitionOptions,
         assignmentDefinitionPartials: properties.assignmentDefinitionPartials,
         classFull: properties.classFull,
+        allSelectedClassesFailed: properties.allSelectedClassesFailed ?? false,
         selectClasses: (classIds: readonly string[]) =>
           dispatch({ type: 'changeClassIds', classIds, availableDefinitions }),
         changeTopics: (topicKeys: readonly string[]) =>

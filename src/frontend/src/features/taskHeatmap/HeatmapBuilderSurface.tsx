@@ -45,6 +45,7 @@ import {
   type HeatmapSelectionSummaryResult,
 } from './useHeatmapSelectionSummary';
 import type { HeatmapsPageError } from './heatmapsSurfaceState';
+import type { SelectionState } from './selectionCascade';
 import type { BlockingConfig } from '@/errors/blockingConfig';
 import { resolveBlockingResultConfig } from '@/errors/blockingConfig';
 
@@ -159,6 +160,25 @@ function SelectionSummary({
 }
 
 /**
+ * Whether every selected class has settled as failed with no cached document:
+ * the dependents' reason switches from the loading copy to the unavailable copy.
+ *
+ * @param {SelectionState} selection - The current selection state.
+ * @param {readonly string[]} failedClassIds - IDs of the selected classes
+ *   settled with no document.
+ * @returns {boolean} `true` when classes are selected, none loaded and all failed.
+ */
+function areAllSelectedClassesFailed(
+  selection: SelectionState,
+  failedClassIds: readonly string[]
+): boolean {
+  return (
+    selection.classIds.length > 0 &&
+    selection.classIds.every((classId) => failedClassIds.includes(classId))
+  );
+}
+
+/**
  * Feature-owned entry component for the standalone Heatmaps builder surface.
  *
  * @returns {JSX.Element} The rendered builder surface.
@@ -171,6 +191,7 @@ export function HeatmapBuilderSurface(): JSX.Element {
     definitionOptions,
     assignmentDefinitionPartials,
     classFull,
+    failedClassIds,
     mergedResult,
     mergedPreview,
     surfaceState,
@@ -180,6 +201,11 @@ export function HeatmapBuilderSurface(): JSX.Element {
     changeTopics,
     changeDefinitions,
   } = useHeatmapsPageData();
+
+  const areAllSelectedClassesFailedNow = areAllSelectedClassesFailed(
+    selection,
+    failedClassIds
+  );
 
   const summaryResult = useHeatmapSelectionSummary(
     classFull,
@@ -263,6 +289,7 @@ export function HeatmapBuilderSurface(): JSX.Element {
           definitionOptions={definitionOptions}
           assignmentDefinitionPartials={assignmentDefinitionPartials}
           classFull={classFull}
+          allSelectedClassesFailed={areAllSelectedClassesFailedNow}
           selectClasses={selectClasses}
           changeTopics={changeTopics}
           changeDefinitions={changeDefinitions}

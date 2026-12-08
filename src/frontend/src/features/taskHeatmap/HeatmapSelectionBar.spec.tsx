@@ -9,9 +9,9 @@
  * - the Assignments control binds `definitionKeys` and renders one option per
  *   definition, so a definition with several instances in the loaded class
  *   appears once;
- * - the two dependent reason nodes carry the no-class and loading copy in the
- *   matching states and are referenced only while they apply;
- * - the controlled search-query outcomes for the dependent controls;
+ * - the controlled search-query outcomes for the dependent controls (the
+ *   dependent reason nodes' state matrix lives in the co-located sibling
+ *   `HeatmapSelectionBar.dependentsReason.spec.tsx`);
  * - an assignment whose `definitionKey` has no resolvable partial is omitted
  *   from the selectors and warned about via `logFrontendEvent` exactly once
  *   by this component (the option-list owner); the selection model omits
@@ -37,20 +37,19 @@ import {
   EXPECTED_DEFINITION_OPTIONS,
   EXPECTED_TOPIC_OPTIONS,
   LayoutResizeObserver,
-  LOADED_CLASS_FULL,
   LOADED_CLASS_ID,
   makeLoadedClassWithUnresolvableDefinition,
-  MEDIUM_CLASS_PARTIALS,
-  MEDIUM_DEFINITION_PARTIALS,
   readHeatmapsSelectionProbe,
-  renderHeatmapsSelectionBarHarness,
   REPEATED_DEFINITION,
   resolveClassOptionId,
   TOPICS_PLACEHOLDER,
 } from '@/test/heatmapBuilderSurfaceTestHelpers';
-import { pageContent } from '@/pages/pageContent';
+import {
+  combobox,
+  renderSelectionBar,
+  selectWrapper,
+} from '@/test/taskHeatmap/heatmapSelectionBarHarness';
 import { requireElement } from '@/test/shared/domGuards';
-import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { SelectionState } from './selectionCascade';
 
 const { mockLogFrontendEvent } = vi.hoisted(() => ({ mockLogFrontendEvent: vi.fn() }));
@@ -77,67 +76,6 @@ const [firstTopicOption] = EXPECTED_TOPIC_OPTIONS;
 
 /** The empty selection the selection-outcome suites start from. */
 const EMPTY_SELECTION: SelectionState = { classIds: [], topicKeys: [], definitionKeys: [] };
-
-type HarnessProperties = Readonly<{
-  initialSelection: SelectionState;
-  classFull?: ClassFull | null;
-}>;
-
-/**
- * Render the bar through the shared harness with the medium fixtures.
- * @param {HarnessProperties} properties - Initial selection and optional loaded document.
- * @returns {void}
- */
-function renderSelectionBar({ initialSelection, classFull }: HarnessProperties): void {
-  renderHeatmapsSelectionBarHarness({
-    initialSelection,
-    classPartials: MEDIUM_CLASS_PARTIALS,
-    assignmentDefinitionPartials: MEDIUM_DEFINITION_PARTIALS,
-    classFull: classFull === undefined ? LOADED_CLASS_FULL : classFull,
-  });
-}
-
-/**
- * Resolve a labelled combobox by exact accessible name.
- * @param {string} name - The control's accessible name.
- * @returns {HTMLElement} The combobox input.
- */
-function combobox(name: string): HTMLElement {
-  return screen.getByRole('combobox', { name });
-}
-
-/**
- * Resolve the Ant Design Select wrapper that owns a combobox.
- * @param {HTMLElement} comboboxElement - The labelled combobox input.
- * @returns {HTMLElement} The owning `.ant-select` element.
- */
-function selectWrapper(comboboxElement: HTMLElement): HTMLElement {
-  return requireElement(comboboxElement.closest('.ant-select'), 'Expected the Select wrapper.');
-}
-
-/**
- * Resolve the Tooltip anchor span wrapped around a dependent control.
- * @param {HTMLElement} comboboxElement - The labelled combobox input.
- * @returns {HTMLElement} The Tooltip's anchor span.
- */
-function tooltipAnchor(comboboxElement: HTMLElement): HTMLElement {
-  return requireElement(
-    selectWrapper(comboboxElement).parentElement,
-    'Expected the Tooltip anchor span.'
-  );
-}
-
-const DISABLED_REASON_SELECTOR = '#heatmap-selection-disabled-reason';
-const DEPENDENTS_REASON_SELECTOR = '#heatmap-selection-dependents-reason';
-
-/**
- * Resolve a reason node by its DOM id selector.
- * @param {string} selector - The node's id selector.
- * @returns {HTMLElement} The reason node.
- */
-function reasonNode(selector: string): HTMLElement {
-  return requireElement(document.querySelector(selector), `Expected the reason node ${selector}.`);
-}
 
 let user: ReturnType<typeof userEvent.setup>;
 
@@ -275,67 +213,6 @@ describe('HeatmapSelectionBar — assignments bind definitions', () => {
       firstDefinitionOption.value,
       secondDefinitionOption.value,
     ]);
-  });
-});
-
-describe('HeatmapSelectionBar — dependent disabled-reason states', () => {
-  it('carries the no-class reason in the disabled node while no class is selected', () => {
-    renderSelectionBar({ initialSelection: EMPTY_SELECTION, classFull: null });
-
-    const topics = combobox('Topics');
-    const assignments = combobox('Assignments');
-
-    expect(topics).toBeDisabled();
-    expect(assignments).toBeDisabled();
-    expect(topics).toHaveAttribute('aria-describedby', 'heatmap-selection-disabled-reason');
-    expect(assignments).toHaveAttribute('aria-describedby', 'heatmap-selection-disabled-reason');
-    expect(topics).toHaveAccessibleDescription(pageContent.heatmaps.selectionDisabledReason);
-    expect(assignments).toHaveAccessibleDescription(pageContent.heatmaps.selectionDisabledReason);
-    // The dependents node is present, empty and unreferenced in this state.
-    expect(reasonNode(DEPENDENTS_REASON_SELECTOR)).toHaveTextContent('');
-  });
-
-  it('carries the loading reason in the dependents node while a class is selected and no document has loaded', async () => {
-    renderSelectionBar({
-      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
-      classFull: null,
-    });
-
-    const topics = combobox('Topics');
-    const assignments = combobox('Assignments');
-
-    expect(topics).toBeDisabled();
-    expect(assignments).toBeDisabled();
-    expect(topics).toHaveAttribute('aria-describedby', 'heatmap-selection-dependents-reason');
-    expect(assignments).toHaveAttribute('aria-describedby', 'heatmap-selection-dependents-reason');
-    expect(topics).toHaveAccessibleDescription(pageContent.heatmaps.selectionLoadingReason);
-    expect(assignments).toHaveAccessibleDescription(pageContent.heatmaps.selectionLoadingReason);
-    // The no-class node keeps its copy but is unreferenced in this state.
-    expect(reasonNode(DISABLED_REASON_SELECTOR)).toHaveTextContent(
-      pageContent.heatmaps.selectionDisabledReason
-    );
-    // The wrapping Tooltip carries the same copy.
-    await user.hover(tooltipAnchor(topics));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      pageContent.heatmaps.selectionLoadingReason
-    );
-  });
-
-  it('references neither reason node once a class document has loaded', () => {
-    renderSelectionBar({
-      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
-    });
-
-    const topics = combobox('Topics');
-    const assignments = combobox('Assignments');
-
-    expect(topics).toBeEnabled();
-    expect(assignments).toBeEnabled();
-    expect(topics).not.toHaveAttribute('aria-describedby');
-    expect(assignments).not.toHaveAttribute('aria-describedby');
-    // Both nodes still render (unconditionally); the dependents node is empty.
-    expect(reasonNode(DISABLED_REASON_SELECTOR)).toBeInTheDocument();
-    expect(reasonNode(DEPENDENTS_REASON_SELECTOR)).toHaveTextContent('');
   });
 });
 

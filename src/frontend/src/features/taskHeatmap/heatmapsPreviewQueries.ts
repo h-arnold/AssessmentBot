@@ -1,10 +1,6 @@
-import {
-  skipToken,
-  type QueryKey,
-  type UseQueryOptions,
-  type UseQueryResult,
-} from '@tanstack/react-query';
+import { type UseQueryResult } from '@tanstack/react-query';
 import type { AssignmentFull } from '@/services/assignmentAssessment/assignmentAssessment.zod';
+import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { AssignmentPreviewInput } from './assembleMergedPreviewData';
 import { buildCellPreviewLookup, type CellPreviewLookup } from './buildCellPreviewLookup';
 
@@ -20,24 +16,6 @@ import { buildCellPreviewLookup, type CellPreviewLookup } from './buildCellPrevi
  * constant preserves referential stability for the no-preview branch.
  */
 const EMPTY_LOOKUP: CellPreviewLookup = new Map();
-
-/**
- * Build a disabled `UseQueryOptions` that never runs (uses `skipToken`).
- *
- * @param {QueryKey} queryKey - The stable query key for the disabled state.
- * @returns {UseQueryOptions<T, Error>} A query-options object pinned to `skipToken`.
- *
- * @remarks
- * Both the per-class and per-assignment query lists use this for their
- * no-selection / no-class disabled branch so the only `skipToken` widening lives
- * in one place.
- */
-export function buildDisabledQueryOptions<T>(queryKey: QueryKey): UseQueryOptions<T, Error> {
-  return {
-    queryKey,
-    queryFn: skipToken,
-  } satisfies UseQueryOptions<T, Error>;
-}
 
 /**
  * Minimal per-assignment query state consumed when assembling the merged preview.
@@ -72,6 +50,44 @@ export type AssignmentPreviewCombined = Readonly<{
   /** Raw per-assignment query results (for refetch / busy derivation). */
   rawResults: ReadonlyArray<UseQueryResult<AssignmentFull | null, Error>>;
 }>;
+
+/** One expanded assignment instance paired with its owning class. */
+export type AssignmentPreviewInstance = Readonly<{
+  /** The class document the instance belongs to. */
+  classId: string;
+  /** The assignment instance's ID. */
+  assignmentId: string;
+}>;
+
+/**
+ * Expand selected definition keys into their `(classId, assignmentId)` instances
+ * across the loaded class documents.
+ *
+ * @param {readonly string[]} definitionKeys - The selected definition keys, in click order.
+ * @param {ReadonlyArray<{ classId: string; classFull: ClassFull }>} classDocuments -
+ *   Loaded documents of the currently selected classes, in selected-class order.
+ * @returns {ReadonlyArray<AssignmentPreviewInstance>} One entry per matching
+ *   assignment instance, ordered by definition selection order first, then
+ *   selected-class order, then `ClassFull.assignments` order within each class.
+ *   A definition with no instance in a loaded class contributes nothing for
+ *   that class.
+ */
+export function expandDefinitionPreviewInstances(
+  definitionKeys: readonly string[],
+  classDocuments: ReadonlyArray<{ classId: string; classFull: ClassFull }>
+): ReadonlyArray<AssignmentPreviewInstance> {
+  const instances: AssignmentPreviewInstance[] = [];
+  for (const definitionKey of definitionKeys) {
+    for (const { classId, classFull } of classDocuments) {
+      for (const assignment of classFull.assignments) {
+        if (assignment.assignmentDefinitionKey === definitionKey) {
+          instances.push({ classId, assignmentId: assignment.assignmentId });
+        }
+      }
+    }
+  }
+  return instances;
+}
 
 /**
  * Build a per-assignment preview input from its projected query state.

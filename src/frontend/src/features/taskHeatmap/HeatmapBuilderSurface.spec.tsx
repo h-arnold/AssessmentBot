@@ -7,7 +7,9 @@
  * real `HeatmapsPageData` contract. antd v6.6.7's `optionRender` has no `selected`
  * flag, so checkbox `checked` must come from selected-value membership.
  * Empty-state copy comes from `pageContent.heatmaps`, not hard-coded strings. The
- * accessibility block pins the live status as a sibling of the busy region.
+ * live-status and dependents-reason blocks live in the co-located siblings
+ * `HeatmapBuilderSurface.liveStatus.spec.tsx` and
+ * `HeatmapBuilderSurface.dependentsReason.spec.tsx`.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +32,6 @@ import {
   NO_ASSIGNMENTS_EMPTY_COPY,
   NO_CLASS_EMPTY_COPY,
   PAGE_TITLE,
-  READY_CLASS_QUERY,
   SELECTOR_CONTROL_COUNT,
   TOPICS_PLACEHOLDER,
   buildMergedResult,
@@ -71,7 +72,6 @@ describe('HeatmapBuilderSurface — selection bar', () => {
     renderSurface({
       selection: SINGLE_CLASS_NO_DEFINITIONS,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
     });
 
     const comboboxes = screen.getAllByRole('combobox');
@@ -156,7 +156,6 @@ describe('HeatmapBuilderSurface — selection bar', () => {
     renderSurface({
       selection: SINGLE_CLASS_NO_DEFINITIONS,
       classFull: orderedClassFull,
-      classFullQuery: READY_CLASS_QUERY,
       assignmentDefinitionPartials: orderedPartials,
     });
 
@@ -178,7 +177,6 @@ describe('HeatmapBuilderSurface — checkbox options', () => {
     renderSurface({
       selection: SINGLE_CLASS_ONE_DEFINITION,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       assignmentDefinitionPartials: ASSIGNMENT_DEFINITION_PARTIALS,
     });
 
@@ -205,7 +203,6 @@ describe('HeatmapBuilderSurface — checkbox options', () => {
     renderSurface({
       selection: SINGLE_CLASS_NO_DEFINITIONS,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       assignmentDefinitionPartials: ASSIGNMENT_DEFINITION_PARTIALS,
     });
 
@@ -256,7 +253,6 @@ describe('HeatmapBuilderSurface — content-region precedence matrix', () => {
     renderSurface({
       selection: SINGLE_CLASS_NO_DEFINITIONS,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
     });
 
@@ -268,7 +264,6 @@ describe('HeatmapBuilderSurface — content-region precedence matrix', () => {
     renderSurface({
       selection: SINGLE_CLASS_ONE_DEFINITION,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       mergedResult: buildMergedResult(),
       surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
     });
@@ -298,7 +293,6 @@ describe('HeatmapBuilderSurface — refresh', () => {
     renderSurface({
       selection: SINGLE_CLASS_ONE_DEFINITION,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       mergedResult: buildMergedResult(),
       surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
       refetch,
@@ -314,7 +308,6 @@ describe('HeatmapBuilderSurface — refresh', () => {
     renderSurface({
       selection: SINGLE_CLASS_ONE_DEFINITION,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       mergedResult: buildMergedResult(),
       surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
       isRefreshing: true,
@@ -338,7 +331,6 @@ describe('HeatmapBuilderSurface — refresh', () => {
     renderSurface({
       selection: SINGLE_CLASS_ONE_DEFINITION,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       mergedResult: buildMergedResult(),
       surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
       isRefreshing: true,
@@ -362,7 +354,6 @@ describe('HeatmapBuilderSurface — deferred selection transient', () => {
         definitionKeys: ['def1', 'def2'],
       },
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       mergedResult: buildMergedResult(),
       surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
       isRefreshing: true,
@@ -380,7 +371,6 @@ describe('HeatmapBuilderSurface — deferred selection transient', () => {
     renderSurface({
       selection: SINGLE_CLASS_ONE_DEFINITION,
       classFull: CLASS_FULL,
-      classFullQuery: READY_CLASS_QUERY,
       mergedResult: null,
       surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
       isRefreshing: true,
@@ -434,67 +424,9 @@ describe('HeatmapBuilderSurface — chrome title derivation', () => {
     renderSurface({
       selection,
       classFull,
-      classFullQuery: READY_CLASS_QUERY,
       surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
     });
 
     expect(screen.getByRole('heading', { name: expectedTitle })).toBeInTheDocument();
-  });
-});
-
-describe('HeatmapBuilderSurface — content-region accessibility semantics', () => {
-  it('places the live status beside the busy content region rather than inside it', () => {
-    renderSurface({ isRefreshing: true });
-
-    const status = screen.getByRole('status');
-    const busy = status.nextElementSibling;
-    if (!(busy instanceof HTMLElement)) throw new TypeError('Expected the busy content region');
-    expect(busy).toHaveAttribute('aria-busy', 'true');
-    expect(status.nextElementSibling).toBe(busy);
-    expect(status.parentElement).toBe(busy.parentElement);
-    expect(busy).not.toContainElement(status);
-    expect(busy.querySelector('span.sr-only[role="status"]')).toBeNull();
-  });
-
-  it.each([
-    {
-      state: 'a background refresh',
-      overrides: { isRefreshing: true },
-      text: 'Refreshing heatmap…',
-    },
-    {
-      state: 'the initial load',
-      overrides: { surfaceState: { status: 'loading' } as HeatmapsSurfaceState },
-      text: 'Loading heatmap content',
-    },
-    { state: 'a ready, idle surface', overrides: {}, text: '' },
-  ])('announces $state in the live status', ({ overrides, text }) => {
-    renderSurface(overrides);
-
-    expect(screen.getByRole('status').textContent).toBe(text);
-  });
-
-  it.each([
-    {
-      state: 'the initial load',
-      overrides: { surfaceState: { status: 'loading' } as HeatmapsSurfaceState },
-    },
-    {
-      state: 'the defensive fallback with selections but no merged result',
-      overrides: {
-        selection: SINGLE_CLASS_ONE_DEFINITION,
-        classFull: CLASS_FULL,
-        classFullQuery: READY_CLASS_QUERY,
-        mergedResult: null,
-        surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
-      },
-    },
-  ])('renders an unwrapped skeleton during $state', ({ overrides }) => {
-    renderSurface(overrides);
-
-    const busy = screen.getByRole('status').nextElementSibling;
-    // The bare skeleton must carry no live wrapper inside the busy region.
-    expect(busy?.querySelector('.ant-skeleton')).toBeInTheDocument();
-    expect(busy?.querySelector('[aria-live], [role="status"]')).toBeNull();
   });
 });

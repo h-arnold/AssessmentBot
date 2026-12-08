@@ -36,11 +36,20 @@
  * key to its assignment instances in the loaded selected classes, ordered by
  * definition selection order first and `ClassFull.assignments` order within
  * each class; a definition with no instance in a loaded class contributes
- * nothing for that class. The facade currently loads only the first selected
- * class's document and derives `classFull` from it (the single-class query stays
- * until `useHeatmapsClassQueries` replaces it), so `loadedClasses` holds at most
- * one document and the expansion covers that class only; the helper already
- * accepts every loaded class and is the shape the per-class query work consumes.
+ * nothing for that class. The facade fetches one document per selected class
+ * (the query seam is split out into `useHeatmapsClassQueries`, which owns the
+ * per-class `useQueries` entries and the loaded/failed class sets), so
+ * `loadedClasses` holds every loaded selected class and the expansion covers
+ * all of them.
+ *
+ * **Loaded set.** A class is loaded while its query currently holds a document,
+ * including cached data retained across a rejected refetch. The query seam's
+ * `isPending` (no document yet) gates the loaded set and the surface's loading
+ * state; its `isFetching` (any transport in flight, including refetches of
+ * loaded queries) is only the refresh-busy signal. The model learns about a
+ * shrink purely through the loaded classes it is given: when a still-selected
+ * class settles with no document, the facade dispatches `pruneToAvailable` so
+ * the selections prune against the shrunken availability map.
  */
 
 import { useCallback, useMemo, useReducer } from 'react';
@@ -83,8 +92,9 @@ export type HeatmapsSelectionStateApi = Readonly<{
 /**
  * The first selected class ID, or null when no class is selected.
  *
- * @remarks The transitional single-class fetch reads this from both the urgent
- * and the deferred selection, so it lives with the selection seam.
+ * @remarks Read as the first deferred class (single-class pipeline invocation
+ * until the per-class analysis work) and as the first selected class
+ * (surface-state inputs), so it lives with the selection seam.
  *
  * @param {readonly string[]} classIds - The selected class IDs in selection order.
  * @returns {string | null} The first selected class ID, or null when none is selected.

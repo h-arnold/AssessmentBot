@@ -259,7 +259,4 @@ const { data } = useQuery({
 ```
 
 `skipToken` makes the disabled intent explicit and eliminates the need for `enabled: false`
-(the query is implicitly skipped when `queryFn` is `skipToken`). Where several query lists
-share a disabled branch — currently the Heatmaps preview queries — reuse the typed
-`buildDisabledQueryOptions<T>(queryKey)` helper rather than repeating casts; see the
-[helper register](frontend-shared-helpers-and-abstraction-standards.md#33-feature-shared-helpers-existing-local-precedents).
+(the query is implicitly skipped when `queryFn` is `skipToken`).

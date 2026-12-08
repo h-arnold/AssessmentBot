@@ -25,11 +25,7 @@ import type {
   AssignmentFull,
 } from '@/services/assignmentAssessment/assignmentAssessment.zod';
 import { buildTaskKey } from '@/services/dataAnalysis/taskKey';
-import {
-  buildDisabledQueryOptions,
-  buildPreviewInput,
-  type AssignmentPreviewCombined,
-} from './heatmapsPreviewQueries';
+import { buildPreviewInput, type AssignmentPreviewCombined } from './heatmapsPreviewQueries';
 import { assembleMergedPreviewData } from './assembleMergedPreviewData';
 import type { CellPreviewLookup } from './buildCellPreviewLookup';
 import type { MergedHeatmapTaskColumn } from '@/services/dataAnalysis/heatmapAdapter.merged';
@@ -255,12 +251,5 @@ describe('heatmapsPreviewQueries preview input composition', () => {
 
     expect(input.lookup.get(submission.studentId)).toBeUndefined();
     expect(requirePartialErrorEntry(submission).score).toBe('E');
-  });
-
-  it('composes a disabled query that never runs', () => {
-    const options = buildDisabledQueryOptions<AssignmentFull | null>(['preview', 'disabled']);
-
-    expect(options.queryKey).toEqual(['preview', 'disabled']);
-    expect(options.queryFn).not.toBeInstanceOf(Function);
   });
 });

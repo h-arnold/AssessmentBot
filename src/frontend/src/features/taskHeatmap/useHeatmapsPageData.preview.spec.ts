@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import type { QueryClient } from '@tanstack/react-query';
+import { replaceEqualDeep, type QueryClient } from '@tanstack/react-query';
 import type { StartupWarmupDatasetKey } from '@/query/sharedQueries';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import '@/test/abClass/postAnalysisHookMockSetup';
@@ -84,15 +84,39 @@ vi.mock('./assembleMergedPreviewData', () => {
   };
 });
 
-/** Installs the dynamic query mock, including React Query's combine callback. */
+/**
+ * Installs the dynamic query mock, including React Query's combine callback.
+ *
+ * @remarks
+ * Mirrors production `useQueries`: one `useQuery` result per supplied query
+ * option, then the hook's `combine` output — stabilised with `replaceEqualDeep`
+ * against the previous output for the same query-key list, as React Query's
+ * `QueriesObserver` does. Without that stabilisation the combined payload would
+ * be a fresh object every render and the assembly memo (keyed on the deferred
+ * preview results) would re-run on every deferred render. Because both the
+ * class and the preview families run through `useQueries`, the per-key routing
+ * lives in the `useQuery` double each test installs.
+ */
 function installUseQueriesMock(): void {
+  const previousCombinedByQueryKeys = new Map<string, unknown>();
   mockUseQueries.mockImplementation(
     (options: {
-      queries: ReadonlyArray<unknown>;
+      queries: ReadonlyArray<{ queryKey: unknown }>;
       combine?: (results: ReadonlyArray<unknown>) => unknown;
     }) => {
       const results = options.queries.map((query) => mockUseQuery(query));
-      return typeof options.combine === 'function' ? options.combine(results) : results;
+      if (typeof options.combine !== 'function') {
+        return results;
+      }
+      const combined = options.combine(results);
+      const queryKeys = options.queries
+        // An unconfigured options double returns undefined; pass it through
+        // (as the previous wiring did) rather than crashing on the site key.
+        .map((query) => JSON.stringify(query?.queryKey ?? null))
+        .join('|');
+      const stableCombined = replaceEqualDeep(previousCombinedByQueryKeys.get(queryKeys), combined);
+      previousCombinedByQueryKeys.set(queryKeys, stableCombined);
+      return stableCombined;
     }
   );
 }
@@ -118,20 +142,20 @@ function mockWarmupDatasetsReady(): void {
 }
 
 describe('useHeatmapsPageData — preview queries and status map', () => {
-  it('reuses merged preview assembly while its ready inputs remain unchanged', () => {
+  it('reuses merged preview assembly while its ready inputs remain unchanged', async () => {
     mockWarmupDatasetsReady();
     mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
     mockGetAssignmentQueryOptions.mockReturnValue({ queryKey: ['assignment', 'a1'] });
-    mockUseQuery.mockReturnValue(
-      createMockQueryResult<ClassFull | null>({ data: createClassFull() })
+    // Per-key query doubles: each key resolves to one stable result object, so
+    // the combined preview payload stays deep-equal (and via the harness's
+    // replaceEqualDeep cache referentially stable) while the reads are unchanged.
+    const classResult = createMockQueryResult<ClassFull | null>({ data: createClassFull() });
+    let previewResult = createMockQueryResult<ClassFull | null>({ data: null });
+    mockUseQuery.mockImplementation((options: { queryKey: ReadonlyArray<unknown> }) =>
+      options.queryKey[0] === 'abClass' ? classResult : previewResult
     );
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
-    const stablePreviewResults = [
-      { assignmentId: 'a1', isPending: false, isError: false, data: null },
-    ];
-    const stableCombined = { previewResults: stablePreviewResults, rawResults: [] };
-    mockUseQueries.mockReturnValue(stableCombined);
 
     const { result, rerender } = renderHook(() => useHeatmapsPageData(), { wrapper });
     act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
@@ -142,12 +166,15 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
 
     expect(mockAssembleMergedPreviewData).toHaveBeenCalledTimes(1);
 
-    mockUseQueries.mockReturnValue({
-      previewResults: [...stablePreviewResults],
-      rawResults: [],
-    });
+    // Replacing the selected assignment's read with a fresh payload changes the
+    // deferred preview results' identity, so the assembly re-runs exactly once.
+    // The deferred render only flushes inside an async act boundary (a bare
+    // rerender settles the urgent render alone).
+    previewResult = createMockQueryResult<ClassFull | null>({ data: createClassFull() });
     mockAssembleMergedPreviewData.mockClear();
-    rerender();
+    await act(async () => {
+      rerender();
+    });
     expect(mockAssembleMergedPreviewData).toHaveBeenCalledTimes(1);
   });
 

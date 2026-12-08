@@ -23,6 +23,7 @@ export const pageContent = {
     noAssignmentsEmpty: 'Select one or more assignments to build a heatmap.',
     selectionDisabledReason: 'Select at least one class first',
     selectionLoadingReason: 'Loading class data',
+    selectionUnavailableReason: 'No class data available',
   },
   settings: {
     heading: 'Settings',

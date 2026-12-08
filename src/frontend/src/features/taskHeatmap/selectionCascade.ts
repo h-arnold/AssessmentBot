@@ -30,11 +30,11 @@
  * - `pruneToAvailable` runs the same availability prune without changing
  *   `classIds`. It exists for availability shrinking that is not a class
  *   change: a load failure drops a loaded class, and dispatching this action
- *   prunes the selections only that class provided. TRANSITIONAL: the
- *   selection model exposes the action, but the loaded-set-shrink wiring lands
- *   with the per-class query seam, so nothing dispatches it in production yet.
- *   Like every prune here, it never restores: a later class load does not
- *   resurrect a pruned selection.
+ *   prunes the selections only that class provided. The facade dispatches it
+ *   when a still-selected class settles with no document (a data-less
+ *   rejection or `null` resolution); a cached-refetch rejection and a
+ *   de-selection never dispatch it. Like every prune here, it never restores:
+ *   a later class load does not resurrect a pruned selection.
  * - `changeDefinitions` replaces `definitionKeys` (deduplicated, input order) and
  *   leaves `classIds` and `topicKeys` untouched. The control only offers currently
  *   available definitions, so no availability re-check runs here.

@@ -161,119 +161,30 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 3 — Per-class query orchestration
 
-### Objective
+**Status: complete.** Section checks passed: `src/features/taskHeatmap` 451/451 tests (52 files), `lint:frontend:check` 0 errors and 0 warnings, `typecheck:all` clean.
 
-Replace the single class query with one `useQueries` entry per selected class, union topics/definitions across loaded classes, and implement the deferred-selection and loaded-set rules, removing Section 2's transitional first-class-only rule.
+**Outcome (compacted):** Replaced the single class query with `useHeatmapsClassQueries` — one `useQueries` entry per selected class, keyed `queryKeys.abClass(classId)`, returning `queryResults` / `classDocuments` / `loadedClassIds` / `failedClassIds` / `isFetching` / `refetch` — extracted `useHeatmapsPageData.helpers.ts` when the 500-line gate forced the split, and added `selectionUnavailableReason` (`No class data available`) to `pageContent`.
 
-### Constraints
+**Retained for later sections:**
 
-- Split `useHeatmapsClassQueries.ts` out of `useHeatmapsPageData.ts` so the facade stays below the warn.
-- Query keys stay `queryKeys.abClass(classId)`; one query per selected class; removing a class stops only that query.
-- Deferred selection carries the whole `classIds` array; per-class pipeline gating requires membership in the deferred set.
-- Pipeline invocation remains single-class until Section 4: this section loads every selected class's document but analyses only the first deferred class. Section 4 makes invocation per class.
-- No partial table while any selected class is pending.
-- Loaded set = classes whose query currently holds a document, including cached data retained across a rejected refetch. A refetch rejection is not pending and does not shrink availability; only a data-less rejection or `null` resolution does, and the hook must not dispatch `pruneToAvailable` for a cached-refetch rejection.
-- Delete Section 2's transitional rule and its test; every selected class is now fetched.
-- Keep the public `HeatmapsPageData` surface stable for `HeatmapBuilderSurface` apart from these pinned multi-class fields: `classDocuments` (`ReadonlyArray<{ classId: string; classFull: ClassFull }>` in selected-class order, loaded only), `loadedClassIds`, `failedClassIds` and `deferredClassIds`. `classFull` stays as a derivation of the first loaded document and serves the one-class title and summary paths; it is not a second source of truth.
-- Remove `classFullQuery` from `HeatmapsPageData`: with one `useQueries` entry per class it has no single-query form. Update the `makePageData` overrides in `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts` and the `HeatmapBuilderSurface.spec.tsx` call-sites in the same edit.
-- `computeHeatmapsSurfaceState` keeps its current single-class inputs in this section, fed the first selected class and that class's query state; its multi-class derivation lands in Section 8. `useHeatmapSelectionSummary` likewise keeps its current single-document call until Section 8 adds the single-selected-class gate.
-- **Interim failure omission (pinned).** From this section until Section 8, a failed selected class is excluded from the merged rows with no notification and no blocking taxonomy. The branch is not releasable until Section 8 restores the "exclusion is never silent" rule.
-
-### Data-shape planning
-
-- No schema change. `AvailableDefinitions` is derived state, recorded in the reducer section.
-
-### Canonical fixtures
-
-- Hook tests use canonical `medium` class documents from `tests/__mocks__/data/synthetic-analysis/medium`; no generator work.
-
-### Delegation mandatory reads
-
-Testing Specialist mandatory docs:
-
-- @SPEC.md
-- @src/frontend/src/features/taskHeatmap/useHeatmapsPageData.ts
-- @docs/developer/frontend/frontend-react-query-and-prefetch.md
-- @docs/developer/frontend/frontend-testing.md
-
-Implementation mandatory docs:
-
-- @SPEC.md
-- @docs/developer/frontend/frontend-architecture.md
-- @docs/developer/frontend/frontend-react-query-and-prefetch.md
-- @src/frontend/src/features/taskHeatmap/useHeatmapsPageData.ts
-
-Code Reviewer mandatory docs:
-
-- @SPEC.md
-- @docs/developer/frontend/frontend-architecture.md
-
-### Shared helper plan
-
-1. Helper: `useHeatmapsClassQueries`
-   - Decision: `new` (extraction from `useHeatmapsPageData`)
-   - Owning path: `src/frontend/src/features/taskHeatmap/useHeatmapsClassQueries.ts`
-   - Call-site rationale: keeps the facade below the warn and gives the query seam its own spec.
-   - Canonical doc target: `docs/developer/frontend/data-analysis-architecture.md`
-   - Planned doc status: `Not implemented`
-
-### Acceptance criteria
-
-- `useHeatmapsClassQueries` owns one `useQueries` entry per selected class and exposes loaded/failed sets.
-- Options union across loaded selected classes; removing a class removes its options.
-- Deferred `classIds` lags: a newly added class's document loads but is not analysed until the deferred array catches up (single-class invocation until Section 4).
-- Options exclude a class that is still loading.
-- A cached-data refetch rejection keeps the class loaded and prunes nothing.
-- The dependent reason switches to `No class data available` once every selected class has settled as failed with no cached document; the reason text remains `Loading class data` while any selected class is unsettled.
-- Selection expansion now covers every loaded selected class, replacing Section 2's single-class restriction.
-- The facade exposes `classDocuments`, `loadedClassIds`, `failedClassIds` and `deferredClassIds` in selected-class order.
-
-### Required test cases (Red first)
-
-Frontend tests:
-
-`useHeatmapsClassQueries.spec.tsx`:
-
-1. Two selected classes issue two `getABClass` queries and one removal cancels only that query.
-2. Topic/definition options union across class-1 and class-2 of the `medium` profile.
-3. Options exclude a class that is still loading.
-4. Refresh rejection with retained data leaves the class in the loaded set and dispatches no prune; a data-less rejection removes it.
-
-`useHeatmapsPageData.spec.ts`:
-
-5. Both selected classes' documents are loaded (Section 2's transitional test deleted).
-6. All selected classes settled failed with no document → reason reads `No class data available`; one cached document keeps the controls enabled with no unavailable reason.
-7. Selected definitions expand to instances in both loaded classes, ordered by definition then class assignment order.
-8. The facade lists loaded documents in selected-class order, puts a failed class only in `failedClassIds`, and reports the deferred set separately.
-9. Existing single-class hook behaviours still pass after the split.
-
-`useHeatmapsPageData.deferredSelection.spec.ts`:
-
-10. Deferred selection: a newly added class is not analysed until the deferred array catches up.
-
-### Section checks
-
-- `npm run test:frontend -- src/frontend/src/features/taskHeatmap/useHeatmapsClassQueries.spec.tsx src/frontend/src/features/taskHeatmap/useHeatmapsPageData.spec.ts src/frontend/src/features/taskHeatmap/useHeatmapsPageData.deferredSelection.spec.ts src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.spec.tsx`
-- `npm run lint:frontend:check`
-- `npm run typecheck:all`
-- LOC check: facade and sub-hooks each below 500.
-
-### Existing-suite migration (red phase)
-
-Removing `classFullQuery` and adding the facade fields breaks the surface fixtures, so they move in this section:
-
-- `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts` (`makePageData` overrides, including the `classFullQuery` fixture);
-- `HeatmapBuilderSurface.spec.tsx` call-sites that pass `classFullQuery`.
-
-### Optional `@remarks` JSDoc follow-through
-
-- Record why the query seam is split out and how `isPending` differs from `isFetching` for the loaded set.
+- Query-seam contract: `useHeatmapsClassQueries(classIds, onLoadedSetShrink)` returns `queryResults` / `classDocuments` / `loadedClassIds` / `failedClassIds` / `isFetching` / `refetch`. The loaded set includes cached data retained across a rejected refetch; `isPending` (no document) gates the loaded set and surface loading while `isFetching` is only the busy signal; `onLoadedSetShrink` fires once when a still-selected class settles with no document (first load or re-load, including a `null` resolution), never on a cached-refetch rejection or a de-selection.
+- Facade contract: `classFullQuery` removed; pinned fields `classDocuments` (selected-class order, loaded only), `loadedClassIds`, `failedClassIds`, `deferredClassIds`; `classFull` is the first loaded document, a derivation never a second source of truth; all loaded classes feed the selection model and expansion.
+- Pipeline gating: single-class invocation for the first deferred class until Section 4; the deferred class document is resolved by ID from the loaded documents (cached-class-switch pairing guard).
+- Surface state: single-class inputs from the first selected class's query, with the pending input widened to any selected class ("no partial table while a class is pending"); `useHeatmapSelectionSummary` keeps its single-document call until Section 8.
+- Reason node: `selectionUnavailableReason` (`No class data available`) added to `pageContent`; `HeatmapSelectionBar`'s `allSelectedClassesFailed` is a required boolean prop; the surface derives it as any class selected, none loaded, every selected class failed (the `loadedClassIds.length === 0` conjunct was dropped as implied by disjoint sets; the facade still exposes `loadedClassIds`).
+- The prune wiring: facade passes a ref flag as `onLoadedSetShrink` (the selection model does not exist yet when the query seam is called), consumed by a no-dependency effect after the model, so the prune sees the shrunken availability map.
+- Interim failure omission pinned: a failed selected class is excluded from merged rows with no notification and no blocking taxonomy until Section 8 restores "exclusion is never silent".
+- Helper changes: `expandDefinitionPreviewInstances` added to `heatmapsPreviewQueries.ts`; `buildDisabledQueryOptions` deleted as production-dead (its docs reconciliation is the docs sync's job).
+- Deferred: none for spec size. The three specs that the first gate flagged (deferred spec 541, surface spec 533, bar spec 506) were structurally decomposed: `HeatmapBuilderSurface.spec.tsx` 432 with `HeatmapBuilderSurface.dependentsReason.spec.tsx` (74) and `HeatmapBuilderSurface.liveStatus.spec.tsx` (85); `HeatmapSelectionBar.spec.tsx` 361 with `HeatmapSelectionBar.dependentsReason.spec.tsx` (145) and the shared `src/frontend/src/test/taskHeatmap/heatmapSelectionBarHarness.ts` (64); `useHeatmapsPageData.deferredSelection.spec.ts` 265 with `useHeatmapsPageData.deferredClassSelection.spec.ts` (179) and the shared `src/frontend/src/test/taskHeatmap/useHeatmapsPageDataDeferredHarness.ts` (230). Every moved test kept its full name; the total stayed 451.
+- New/unplanned module `useHeatmapsPageData.helpers.ts` (decomposition forced by the 500-line gate, mirrors `useClassPageData.helpers.ts`; the green reviewer judged it justified).
+- LOC: facade 489, class-query seam 143, helpers 105, preview queries 147, selection bar 288.
+- Checks: 451/451 tests (52 files), lint:frontend:check 0 errors and 0 warnings, typecheck:all clean.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** Docs sync updated three existing documents with no new pages: `data-analysis-architecture.md` (per-class query seam delivered, `Not implemented` narrowed to `useHeatmapsAnalysis`, helpers row added, expansion ordering corrected), `frontend-react-query-and-prefetch.md` (removed the stale `buildDisabledQueryOptions` mandate) and `frontend-shared-helpers-and-abstraction-standards.md` (register reconciled to `expandDefinitionPreviewInstances`; module attribution corrected). Plan compaction reduced the Section 3 body by about 94 lines while retaining the query, facade, gating, reason and deferral contracts; no other section changed. Final Section 3 regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-08T22-05-37.209Z/` — GREEN, 8/8 checks passing, 0 regressions, 0 new failures.
+- **Deviations from plan:** The plan's section-check command uses repo-root-relative Vitest filters (`src/frontend/src/...`), which match no files; package-relative filters were used, and the new sibling `useHeatmapsPageData.multiClass.spec.ts` (split from `useHeatmapsPageData.spec.ts` at the 550-line trigger) was added to the run. `useHeatmapsPageData.helpers.ts` is an unplanned decomposition module forced by the 500-line gate (mirrors `useClassPageData.helpers.ts`; the green reviewer judged it justified). Sub-agent delegations ran on `vibe-agent/zai-glm-5-3-flash` and handoffs used plain file paths instead of `@` mentions because the provider caps mentions per prompt. The first regression-gate run counted three max-lines lint regressions from this section's spec growth; they were resolved by structural spec decomposition (see the deferred entry above), not accepted as debt.
+- **Follow-up implications for later sections:** Section 4 delivers the remaining `useHeatmapsAnalysis` entry. Section 8 restores the failure notification and the multi-class surface-state derivation; the docs' interim failure-omission sentence and the `Not implemented` blockquote must be revisited then. `pageContent.heatmaps.summary` and `noClassEmpty` remain singular copy owned by Section 8.
 
 ---
 
