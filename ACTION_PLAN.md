@@ -136,174 +136,25 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 2 — Multi-class selection model and Classes control
 
-### Objective
+**Status: complete.** Section checks passed: ten focused Vitest suites (112/112), `lint:frontend:check` clean, `typecheck:all` passing, LOC below the 500 warn; the final regression-gate re-run after the E2E rework had all 8 checks command-clean, with two E2E flakes accepted as tech debt (recorded in the deferred ledger).
 
-Replace the single-class selection state with `classIds` / `topicKeys` / `definitionKeys`, implement the additive, narrowing, non-restoring cascade including `pruneToAvailable`, extract `useHeatmapsSelectionModel`, and convert the Classes control to the shared multi-select with its disabled-reason states and copy.
+**Outcome (compacted):** Delivered the three-key selection state (`classIds` / `topicKeys` / `definitionKeys`) with the non-restoring cascade and `pruneToAvailable` in `selectionCascade.ts`; the extracted `useHeatmapsSelectionModel.ts` (reducer wiring, option derivation, definition-to-instance expansion); the Classes multi-select in `HeatmapSelectionBar.tsx` (`controlName="classes"`, two-node reason structure); the `useHeatmapsPageData` and `HeatmapBuilderSurface.tsx` rewiring onto the new selection shape, including the one-selected-class title rule; and this section's copy rows plus the mirrored `CLASS_PLACEHOLDER` in `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts`, with suites bound to the removed `selectClass` / `classId` / `assignmentIds` selection shape migrated. The regression gate required two rounds of E2E repairs: the feedback, persistence and summary specs moved onto the Classes multi-select and the definition-based Assignments control, and `readSettledClosedOverflowWidth` was added as an export in `src/frontend/e2e-tests/helpers/task-preview-source-link-geometry.ts`. No persisted or transport shape changed.
 
-### Constraints
+**Retained for later sections:**
 
-- Reducer stays pure; availability arrives as an `AvailableDefinitions` map.
-- Prune runs only on class de-selection/clear and on `load`-kind availability shrink. Analysis/projection failures leave definitions available.
-- Zero-topic selection means no constraint.
-- **Transitional rule (pinned).** The class query remains single until Section 3. `useHeatmapsPageData` therefore loads the document for `classIds[0]` only and derives `classFull` from it; every other selected class is preserved in state but not fetched. Section 3 replaces this rule with one query per class and deletes its test.
-- Extract `useHeatmapsSelectionModel.ts` from `useHeatmapsPageData.ts` in the same change, so the facade shrinks from its current 484 lines rather than growing.
-- The control is controlled by the hook (`classIds` + `selectClasses`); no local selection state.
-- Reuse `SelectAllDropdownHeader` with `controlName="classes"`; no new tag-overflow props.
-- Reason nodes keep the layout's two-node structure. The existing `DISABLED_REASON_ID` carries `Select at least one class first` while no class is selected. A new, unconditionally rendered `DEPENDENTS_REASON_ID` is present but empty and unreferenced in that state; once a class is selected and no document has loaded it carries `Loading class data`, and Section 3 switches that copy to `No class data available` when every selected class has settled as failed. An enabled control references no dependent reason node.
-- **Transitional pipeline-input rule (pinned).** `definitionKeys` must be expanded to instance assignment IDs before the existing single-class pipeline, preview queries and refresh comparison run. Owner: `useHeatmapsSelectionModel`, which derives the fetched class's instances in `definitionKeys` order and then `ClassFull.assignments` order (SPEC "Expanded assignment instances"), restricted to the one loaded class.
-- **Transitional render rule (pinned).** Until Section 5, `mergedResult` still holds the existing single-class merge built from the fetched class only.
-- Surface wiring in this section: `HeatmapBuilderSurface` passes the selected IDs, class options and `selectClasses` to the bar and stops reading `selection.classId` / `selection.assignmentIds`. It derives the page title as the loaded class's name only when exactly one class is selected, its document is loaded and its `className` is non-null; otherwise `Heatmaps`.
-- Copy ownership is limited to this section's rows in the copy-ownership map, including the mirrored `CLASS_PLACEHOLDER` value in `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts`.
-- Update the existing Heatmaps E2E specs here — `heatmaps.spec.ts` and `heatmaps-layout.spec.ts` — for the new control interaction, the plural placeholder and the renamed disabled string; they must be green at the end of the section. Journeys that picked the second same-titled assignment by occurrence must instead select the definition once, since one option now expands to all its instances. Section 10 only adds multi-class journeys.
-
-### Data-shape planning
-
-- Owner: `features/taskHeatmap/selectionCascade.ts`. No persisted or transport shape. Record the action contract in the module JSDoc; the helper-doc entry already exists as `Not implemented`.
-
-### Canonical fixtures
-
-- Reducer tests use inline selection states and small `AvailableDefinitions` maps.
-- `HeatmapSelectionBar` tests use the canonical `medium` class partials for option labels; no generator work.
-
-### Delegation mandatory reads
-
-Testing Specialist mandatory docs:
-
-- @SPEC.md
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @src/frontend/src/features/taskHeatmap/selectionCascade.ts
-- @src/frontend/src/features/taskHeatmap/HeatmapSelectionBar.tsx
-- @src/frontend/src/features/taskHeatmap/SelectAllDropdownHeader.tsx
-- @src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.tsx
-- @src/frontend/src/features/taskHeatmap/useHeatmapsPageData.ts
-- @src/frontend/e2e-tests/heatmaps.spec.ts
-- @src/frontend/e2e-tests/heatmaps-layout.spec.ts
-- @docs/developer/frontend/frontend-testing.md
-
-Implementation mandatory docs:
-
-- @SPEC.md
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md
-- @src/frontend/src/features/taskHeatmap/selectionCascade.ts
-- @src/frontend/src/features/taskHeatmap/HeatmapSelectionBar.tsx
-- @src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.tsx
-- @src/frontend/src/features/taskHeatmap/useHeatmapsPageData.ts
-
-Code Reviewer mandatory docs:
-
-- @SPEC.md
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @src/frontend/src/features/taskHeatmap/selectionCascade.ts
-- @src/frontend/src/features/taskHeatmap/HeatmapSelectionBar.tsx
-
-### Shared helper plan
-
-1. Helper: `selectionCascadeReducer`
-   - Decision: `extend`
-   - Owning path: `src/frontend/src/features/taskHeatmap/selectionCascade.ts`
-   - Call-site rationale: the only selection state machine; extending it keeps cascade rules in one pure function.
-   - Canonical doc target: `frontend-shared-helpers-and-abstraction-standards.md`
-   - Planned doc status: `Not implemented`
-2. Helper: `useHeatmapsSelectionModel`
-   - Decision: `new` (extraction from `useHeatmapsPageData`)
-   - Owning path: `src/frontend/src/features/taskHeatmap/useHeatmapsSelectionModel.ts`
-   - Call-site rationale: keeps the facade below the warn and gives the selection seam its own spec.
-   - Canonical doc target: `docs/developer/frontend/data-analysis-architecture.md`
-   - Planned doc status: `Not implemented`
-3. Helper: `SelectAllDropdownHeader`
-   - Decision: `reuse`
-   - Owning path: `src/frontend/src/features/taskHeatmap/SelectAllDropdownHeader.tsx`
-   - Call-site rationale: Classes becomes the third consumer; checkbox options, search and select-all already exist.
-   - Canonical doc target: `frontend-shared-helpers-and-abstraction-standards.md`
-   - Planned doc status: `Not implemented`
-
-### Acceptance criteria
-
-- `changeClassIds` adds/removes classes, resets everything when empty, and prunes topics/definitions against the supplied availability map.
-- `pruneToAvailable` prunes without changing `classIds`.
-- `changeTopics` narrows definitions by topic; widening never restores.
-- `changeDefinitions` replaces only definitions.
-- Repeated values are idempotent and ordering follows input order.
-- `useHeatmapsSelectionModel` owns dispatch, option derivation from loaded classes, and expansion of `definitionKeys` into the fetched class's instance assignment IDs.
-- Classes renders checkbox options, search, select all and select none, with plural accessible labels.
-- The Assignments control binds `definitionKeys`, so a shared definition appears once across classes.
-- Only the first selected class is fetched (transitional rule), and its selected definitions drive the existing preview, pipeline and refresh inputs.
-- The page title is the loaded class's name when exactly one class is selected and the name is non-null; otherwise `Heatmaps`.
-- The updated `heatmaps.spec.ts` and `heatmaps-layout.spec.ts` journeys are green.
-
-### Required test cases (Red first)
-
-Frontend tests:
-
-`selectionCascade.spec.ts`:
-
-1. Add a second class keeps valid topics/definitions and widens options.
-2. De-select a class prunes only selections absent from the loaded remaining classes.
-3. De-select while another class is unloaded prunes against loaded classes only, and a later load does not restore.
-4. Clearing all classes returns the frozen initial state.
-5. `pruneToAvailable` removes vanished definitions/topics without touching `classIds`.
-6. Topic narrowing removes non-matching definitions; zero topics prunes nothing; widening does not restore.
-7. `changeDefinitions` replaces definitions and leaves `classIds` and `topicKeys` untouched.
-8. Duplicate values and duplicate class IDs are idempotent.
-
-`HeatmapSelectionBar.spec.tsx`:
-
-9. Class control: multiple selection, checkbox rows, select-all matches the query only, select-none clears; the Assignments control binds `definitionKeys` and renders one option per definition. `HeatmapSelectionBar.selectAllHeader.spec.tsx` gains the `controlName="classes"` accessibility labels.
-10. Disabled states: two nodes — `DISABLED_REASON_ID` carries `Select at least one class first` only while no class is selected, while `DEPENDENTS_REASON_ID` is present but empty and unreferenced; once a class is selected with no document loaded, the dependent node carries the loading copy and the dependent controls reference it; an enabled control references neither.
-11. Placeholder and label copy match `pageContent`/constants, including the test-helper mirror of `CLASS_PLACEHOLDER`.
-
-`useHeatmapsSelectionModel.spec.tsx`:
-
-12. Dispatch updates `classIds`, and options derive from loaded classes only.
-13. Expansion: selected definitions map to the fetched class's instance assignment IDs in `definitionKeys` order then class assignment order; a definition with no instance in that class yields none.
-
-`useHeatmapsPageData.spec.ts`:
-
-14. Two selected classes fetch only `classIds[0]` (transitional rule; deleted in Section 3).
-15. The existing preview queries and refresh comparison receive expanded instance IDs, not definition keys.
-
-`HeatmapBuilderSurface.spec.tsx`:
-
-16. Title is the loaded class's name for one selected class with a non-null `className`; `Heatmaps` for two selected classes, for a null name, and while no document is loaded.
-
-Browser tests (`heatmaps.spec.ts`, `heatmaps-layout.spec.ts`):
-
-17. The existing journeys select and clear a class through the new control, pick a definition once instead of by occurrence, and see the renamed disabled-reason copy.
-
-### Section checks
-
-- `npm run test:frontend -- src/frontend/src/features/taskHeatmap/selectionCascade.spec.ts src/frontend/src/features/taskHeatmap/HeatmapSelectionBar.spec.tsx src/frontend/src/features/taskHeatmap/HeatmapSelectionBar.selectAllHeader.spec.tsx src/frontend/src/features/taskHeatmap/useHeatmapsSelectionModel.spec.tsx src/frontend/src/features/taskHeatmap/useHeatmapsPageData.spec.ts src/frontend/src/features/taskHeatmap/useHeatmapsPageData.preview.spec.ts src/frontend/src/features/taskHeatmap/useHeatmapsPageData.knownErrorPreview.spec.ts src/frontend/src/features/taskHeatmap/useHeatmapsPageData.deferredSelection.spec.ts src/frontend/src/features/taskHeatmap/useHeatmapsPageData.postAnalysis.spec.ts src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.spec.tsx`
-- `npm run test:frontend:e2e -- src/frontend/e2e-tests/heatmaps.spec.ts`
-- `npm run test:frontend:e2e -- src/frontend/e2e-tests/heatmaps-layout.spec.ts`
-- `npm run lint:frontend:check`
-- `npm run typecheck:all`
-- LOC check: facade and `useHeatmapsSelectionModel.ts` each below 500.
-- Planned helper entries reconciled.
-
-### Existing-suite migration (red phase)
-
-Removing `selectClass` and the `classId`/`assignmentIds` selection fields breaks these suites; migrate them in this section's red phase so `typecheck:all` passes:
-
-- `useHeatmapsPageData.spec.ts`
-- `useHeatmapsPageData.preview.spec.ts`
-- `useHeatmapsPageData.knownErrorPreview.spec.ts`
-- `useHeatmapsPageData.deferredSelection.spec.ts`
-- `useHeatmapsPageData.postAnalysis.spec.ts`
-- `HeatmapSelectionBar.selectAllHeader.spec.tsx`
-- `selectionCascade.spec.ts`
-- `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts` (selection-shaped fixtures)
-
-### Optional `@remarks` JSDoc follow-through
-
-- Explain the non-restoring rule, why `pruneToAvailable` exists separately from `changeClassIds`, and why the selection seam was extracted.
-- Mark the transitional first-class-only fetch, expansion and render rules as temporary, with their removal points.
+- Selection contract (the `selectionCascade.ts` module JSDoc is authoritative): a pure reducer over `SelectionState` with `AvailableDefinitions` supplied per action. `changeClassIds` returns the frozen `INITIAL_SELECTION_STATE` when emptied, otherwise prunes topics and definitions against the map; `changeTopics` treats zero topics as no constraint and never restores on widening; `changeDefinitions` replaces definitions only; `pruneToAvailable` runs the same prune without touching `classIds` and is dispatched only when the loaded set shrinks on a `load`-kind failure. Every prune is non-restoring; analysis and projection failures never shrink availability.
+- `deriveHeatmapsSelectionOptions` (exported from `useHeatmapsSelectionModel.ts`) is the single option derivation for all three controls; the hook memoises its result and `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts` calls it directly, so `HeatmapSelectionBar` only receives option lists as props. `expandDefinitionAssignmentIds` in the same module expands `definitionKeys` to instance assignment IDs in definition-selection order then `ClassFull.assignments` order, and already accepts every loaded class, so Section 3 can feed it all loaded classes without reshaping.
+- Transitional rules, with removal points: (1) first-class-only fetch — `useHeatmapsPageData` fetches only `classIds[0]` (via `getFirstSelectedClassId`, for both the urgent and deferred selections) and derives `classFull` from it; removed by Section 3, which also deletes its test; (2) expansion restricted to the fetched class — removed by Section 3; (3) single-class render — `mergedResult` is still the existing single-class merge built from the fetched class, replaced by Section 5, which also removes Section 4's interim render clamp. The in-code `TRANSITIONAL` marker covers only (1) and does not name its removal point; (3) carries no in-code marker yet.
+- Reason nodes keep the two-node structure in `HeatmapSelectionBar.tsx`: `DISABLED_REASON_ID` carries `selectionDisabledReason` (`Select at least one class first`) while no class is selected; `DEPENDENTS_REASON_ID` renders unconditionally, is empty and unreferenced in that state, and carries `selectionLoadingReason` (`Loading class data`) once a class is selected without its document. Section 3 switches that node to `selectionUnavailableReason` (`No class data available`) when every selected class has settled as failed with no cached document; that key does not exist in `pageContent.ts` yet. An enabled control references no reason node.
+- Title rule in `HeatmapBuilderSurface.tsx`: the loaded class's name only when exactly one class is selected and its loaded document has a non-null `className`, otherwise `pageContent.heatmaps.heading`; Section 3's facade changes must keep this seam intact.
+- Docs sync complete: `frontend-shared-helpers-and-abstraction-standards.md` now carries the delivered selection-reducer entry and the `SelectAllDropdownHeader` three-consumer entry, and `data-analysis-architecture.md` records the delivered selection seam while leaving only the later hook seams marked `Not implemented`.
+- Deferred finding: the Classes control has no loading indicator and is never disabled during warm-up loading — see `## Deferred and Out-of-Scope Findings` below; changing `SelectAllDropdownHeader` for it needs a user decision.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** Docs sync updated two existing documents with no new pages: `docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md` (selection-reducer entry delivered; `SelectAllDropdownHeader` recorded as three-consumer) and `docs/developer/frontend/data-analysis-architecture.md` (selection seam delivered; `Not implemented` narrowed to the later hook seams). It also made comment-only JSDoc corrections in `selectionCascade.ts`, `useHeatmapsPageData.ts`, `HeatmapSelectionBar.tsx`, `SelectAllDropdownHeader.tsx` and four spec docblocks (stale red-phase narrative, dangling section references). Scoped lint and typecheck stayed clean and the ten focused suites remained 112/112 afterwards. Re-compacted after the post-E2E-rework regression gate: the status and outcome now record the final command-clean gate run and the two E2E repair rounds, review and LOC history was trimmed, and the deferred ledger (three rows) and every other section are unchanged. Final Section 2 regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-08T16-13-30.826Z/` — all 8 checks command-clean (`frontend-e2e-check` exit 0: 355 expected, 0 unexpected, 1 flaky); the checker still counts the flaky attempt as one regression, which the user accepted as tech debt (see the ledger).
+- **Deviations from plan:** Sub-agent delegations ran on `vibe-agent/zai-glm-5-3-flash` where the configured default model was unavailable (the Playwright model was approved by the user); handoffs used plain file paths instead of `@` mentions because the provider caps file mentions at 8 per prompt. Neither changed the delivered work. The docs sync also corrected the JSDoc of `SelectAllDropdownHeader.tsx`, a file outside the section's listed surface, because this section's third consumer made it stale; the change is comment-only and in scope as drift caused by the section.
+- **Follow-up implications for later sections:** The in-code `TRANSITIONAL` marker covers only the first-class-only fetch and names no removal point; Section 3 should name it when removing the rule, and Section 5 should resolve the unmarked single-class render clamp. Section 3 owns switching `DEPENDENTS_REASON_ID` to `selectionUnavailableReason`. The deferred Classes loading-indicator finding awaits a user decision (see the ledger).
 
 ---
 
@@ -1250,8 +1101,10 @@ Playwright agent mandatory docs:
 
 ## Deferred and Out-of-Scope Findings
 
-| Finding  | Severity | Scope rationale | Evidence | Disposition | User decision |
-| -------- | -------- | --------------- | -------- | ----------- | ------------- |
-| None yet | —        | —               | —        | —           | —             |
+| Finding                                                                                                                                                                                                            | Severity | Scope rationale                                                                                                                                                                                                                    | Evidence                                                                                                                            | Disposition | User decision                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------- |
+| Classes control has no loading indicator and is never disabled during warm-up loading, although `MULTI_CLASS_HEATMAP_LAYOUT.md` states 1/3 require both.                                                           | Material | Section 2's plan surface does not authorise changing the shared `SelectAllDropdownHeader` or exposing the class-partials dataset state needed to distinguish loading from failure; the plan pins reuse with no new overflow props. | Red batch 3a report: `classPartials === null` covers both loading and failure, and the SPEC keeps the control enabled on failure.   | noted       | —                                                                                     |
+| E2E flake: `classes-crud-bulk-progress.spec.ts` "set cohort shows progress modal with correct verb and count updates" timed out once, then passed on retry during the Section 2 regression gate.                   | Material | Pre-existing flake in the unrelated Classes CRUD journey; Section 2 does not change that surface.                                                                                                                                  | Section 2 gate raw E2E JSON: `flaky: 1` (passed on retry).                                                                          | noted       | Accepted by user as tech debt on 2026-12-08; do not repair as part of this plan.      |
+| E2E flake: `heatmaps.spec.ts` "opens a cell preview from the merged table" timed out once waiting for a merged-table cell button under full-suite parallel load, then passed on retry in the final Section 2 gate. | Material | Not reproducible standalone: 10/10 passes with retries disabled, so it is load-related timing, not a deterministic defect in the migrated journey.                                                                                 | Final Section 2 gate raw E2E JSON: `expected: 355, unexpected: 0, flaky: 1`; standalone `--repeat-each=10 --retries=0` → 10 passed. | noted       | Accepted by user as tech debt on 2026-12-08 ("accept those E2E flakes as tech debt"). |
 
 Nitpicks log: `.opencode/scratchpad/<branch-slug>-deferred-findings.md` (created by the implementer when the first nitpick is deferred).

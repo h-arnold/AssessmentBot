@@ -25,36 +25,47 @@ const NOTICE_GEOMETRY_SAMPLE_COUNT = 3;
 const NARROW_VIEWPORT_WIDTH = 390;
 
 /**
- * Selects the active exact match through the keyboard on the builder control.
+ * Selects or toggles the exact-match option through the keyboard on the builder control.
  * @param {Page} page - Browser page under test.
  * @param {Locator} control - Enabled combobox to focus.
  * @param {string} label - Exact visible option label.
- * @returns {Promise<void>} Resolves after selection.
+ * @param {Readonly<{expectSelected?: boolean}>} [options] - False asserts the option toggled off.
+ * @returns {Promise<void>} Resolves after the selection landed.
  */
 async function chooseOptionWithKeyboard(
   page: Page,
   control: Locator,
-  label: string
+  label: string,
+  options: Readonly<{ expectSelected?: boolean }> = {}
 ): Promise<void> {
+  const { expectSelected = true } = options;
   await expect(control).toBeEnabled();
   await control.focus();
   await expect(control).toBeFocused();
   // The controlled searchValue is kept on deselect-toggle, so clear any residual
-  // search text before typing. Backspace is guarded: on an empty multiple-mode
-  // input antd treats Backspace as "remove last selected tag", which would
-  // silently deselect the option this helper is about to select.
+  // search text before inserting the label. Backspace is guarded: on an empty
+  // multiple-mode input antd treats Backspace as "remove last selected tag",
+  // which would silently deselect the option this helper is about to select.
   if ((await control.inputValue()) !== '') {
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
   }
-  await page.keyboard.type(label);
-  await expect(
-    page
-      .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
-      .locator('.ant-select-item', { has: page.getByText(label, { exact: true }) })
-      .first()
-  ).toHaveClass(/ant-select-item-option-active/);
+  // insertText sends no keydown, so open the popup first; one input event sets
+  // the whole label, which a per-character type can lose to a re-render.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.insertText(label);
+  const option = page
+    .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+    .locator('.ant-select-item-option', { has: page.getByText(label, { exact: true }) });
+  await expect(option).toHaveCount(1);
+  await expect(option).toBeVisible();
   await page.keyboard.press('Enter');
+  // The selection landed only if the option's selected state matches the intent.
+  if (expectSelected) {
+    await expect(option).toHaveClass(/ant-select-item-option-selected/);
+  } else {
+    await expect(option).not.toHaveClass(/ant-select-item-option-selected/);
+  }
 }
 
 /**
@@ -65,8 +76,10 @@ async function chooseOptionWithKeyboard(
 async function selectHeatmapInputs(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('menuitem', { name: 'Heatmaps', exact: true }).click();
-  const classControl = page.getByRole('combobox', { name: 'Class', exact: true });
+  const classControl = page.getByRole('combobox', { name: 'Classes', exact: true });
   await chooseOptionWithKeyboard(page, classControl, POST_ANALYSIS_CLASS_NAME);
+  // Multi-select keeps its dropdown open; close it before the dependent control.
+  await page.keyboard.press('Escape');
   const assignments = page.getByRole('combobox', { name: 'Assignments', exact: true });
   await chooseOptionWithKeyboard(page, assignments, POST_ANALYSIS_ASSIGNMENT_TITLE);
 }
@@ -117,7 +130,10 @@ test('shows and dismisses persistent safe save-failure feedback on standalone He
   await expect(notice).toHaveCount(0);
   await expect(getMethodCalls(page)).resolves.toEqual(callsBefore);
   const assignments = page.getByRole('combobox', { name: 'Assignments', exact: true });
-  await chooseOptionWithKeyboard(page, assignments, POST_ANALYSIS_ASSIGNMENT_TITLE);
+  // The multi-select toggles: re-entering the selected option deselects it.
+  await chooseOptionWithKeyboard(page, assignments, POST_ANALYSIS_ASSIGNMENT_TITLE, {
+    expectSelected: false,
+  });
   await expect(stickyTableWrapper(page)).toHaveCount(0);
   await chooseOptionWithKeyboard(page, assignments, POST_ANALYSIS_ASSIGNMENT_TITLE);
   await expect(stickyTableWrapper(page)).toBeVisible();
@@ -254,8 +270,9 @@ for (const viewport of [
       await page.getByRole('switch', { name: 'Dark mode' }).click();
     }
     await page.getByRole('menuitem', { name: 'Heatmaps', exact: true }).click();
-    const classControl = page.getByRole('combobox', { name: 'Class', exact: true });
+    const classControl = page.getByRole('combobox', { name: 'Classes', exact: true });
     await chooseOptionWithKeyboard(page, classControl, POST_ANALYSIS_CLASS_NAME);
+    await page.keyboard.press('Escape');
     const assignments = page.getByRole('combobox', { name: 'Assignments', exact: true });
     await chooseOptionWithKeyboard(page, assignments, POST_ANALYSIS_ASSIGNMENT_TITLE);
     await expect(stickyTableWrapper(page)).toBeVisible();

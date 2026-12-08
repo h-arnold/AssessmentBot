@@ -1,15 +1,15 @@
 /**
  * Tests for the Heatmaps orchestration hook (`useHeatmapsPageData`).
  *
- * @see docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md §3.7
+ * @see docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md §3.3
  *   — the standalone Heatmaps cascade/selection contract; mirrors `useClassPageData`'s
  *   nullability contract (derived results non-null only in ready states).
  *
- * GREEN: the hook module is fully implemented and these tests pass.  The
- * assertions pin the exact surface-state machine, analyser scope, merged-adapter
- * call, preview-query enablement, status-map completeness, refresh-busy
- * derivation, and cascade-clearing contracts.  Harness patterns follow
- * `useClassPageData.spec.ts` (QueryClient wrapper, service mocks, renderHook).
+ * The assertions pin
+ * the exact surface-state machine, analyser scope (driven by expanded instance
+ * IDs), merged-adapter call, preview-query enablement, status-map completeness,
+ * refresh-busy derivation, and cascade-clearing contracts. Harness patterns
+ * follow `useClassPageData.spec.ts` (QueryClient wrapper, service mocks, renderHook).
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +35,9 @@ import {
   createTestQueryClient,
 } from '@/test/dataAnalysis/heatmapFixtures';
 import { createReadyHeatmapsDatasetResult } from '@/test/taskHeatmap/hookMockFactories';
+
+/** A second class ID for the multi-class transitional fetch cases. */
+const SECOND_CLASS_ID = 'class-second-456';
 
 // ===========================================================================
 // Mock setup (hoisted)
@@ -197,8 +200,10 @@ describe('useHeatmapsPageData — initial state (no class)', () => {
     expect(result.current.analyserResult).toBeNull();
     expect(result.current.mergedResult).toBeNull();
     expect(result.current.mergedPreview).toBeNull();
-    expect(result.current.selection.classId).toBeNull();
-    expect(result.current.classPartials).not.toBeNull();
+    expect(result.current.selection.classIds).toEqual([]);
+    expect(result.current.classOptions).toEqual([
+      { value: DEFAULT_CLASS_ID, label: 'Test Class 7A' },
+    ]);
     expect(result.current.assignmentDefinitionPartials).not.toBeNull();
   });
 
@@ -208,7 +213,7 @@ describe('useHeatmapsPageData — initial state (no class)', () => {
 
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
-    expect(result.current.classPartials).toHaveLength(1);
+    expect(result.current.classOptions).toHaveLength(1);
     expect(result.current.assignmentDefinitionPartials).toHaveLength(
       createAssignmentDefinitionPartials().length
     );
@@ -227,7 +232,7 @@ describe('useHeatmapsPageData — class selection', () => {
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
     act(() => {
-      result.current.selectClass(DEFAULT_CLASS_ID);
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
 
     expect(mockGetABClassQueryOptions).toHaveBeenCalledWith(DEFAULT_CLASS_ID);
@@ -243,11 +248,59 @@ describe('useHeatmapsPageData — class selection', () => {
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
     act(() => {
-      result.current.selectClass(DEFAULT_CLASS_ID);
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
 
     expect(result.current.classFull).not.toBeNull();
     expect(result.current.classFull?.classId).toBe(DEFAULT_CLASS_ID);
+  });
+});
+
+// Transitional single-class fetch cases; deleted once per-class queries land.
+
+describe('useHeatmapsPageData — multi-class selection (transitional fetch)', () => {
+  it('keeps both selected classes in state and fetches only the first class document', () => {
+    mockWarmupDatasetsReady();
+    mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
+    mockUseQuery.mockReturnValue(
+      createMockQueryResult<ClassFull | null>({ data: createClassFull() })
+    );
+
+    const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
+
+    act(() => {
+      result.current.selectClasses([SECOND_CLASS_ID, DEFAULT_CLASS_ID]);
+    });
+
+    // Both classes stay selected in order, but the transitional single-class
+    // query fetches classIds[0] only.
+    expect(result.current.selection.classIds).toEqual([SECOND_CLASS_ID, DEFAULT_CLASS_ID]);
+    expect(mockGetABClassQueryOptions).toHaveBeenCalledWith(SECOND_CLASS_ID);
+    expect(mockGetABClassQueryOptions).not.toHaveBeenCalledWith(DEFAULT_CLASS_ID);
+  });
+
+  it('drives preview queries with expanded instance IDs, not definition keys', () => {
+    mockWarmupDatasetsReady();
+    mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
+    mockUseQuery.mockReturnValue(
+      createMockQueryResult<ClassFull | null>({ data: createClassFull() })
+    );
+
+    const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
+
+    act(() => {
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
+    });
+    act(() => {
+      result.current.changeDefinitions(['def1']);
+    });
+
+    // The definition expands to its instance ID for the preview queries —
+    // never the definition key itself — and the deferred expanded-instance
+    // comparison reports no refresh once it has caught up.
+    expect(mockGetAssignmentQueryOptions).toHaveBeenCalledWith(DEFAULT_CLASS_ID, 'a1');
+    expect(mockGetAssignmentQueryOptions).not.toHaveBeenCalledWith(DEFAULT_CLASS_ID, 'def1');
+    expect(result.current.isRefreshing).toBe(false);
   });
 });
 
@@ -282,7 +335,7 @@ describe('useHeatmapsPageData — blocking precedence', () => {
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
     act(() => {
-      result.current.selectClass(DEFAULT_CLASS_ID);
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
 
     const error = result.current.error as HeatmapsPageError | null;
@@ -322,7 +375,7 @@ describe('useHeatmapsPageData — blocking precedence', () => {
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
     act(() => {
-      result.current.selectClass(DEFAULT_CLASS_ID);
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
 
     const error = result.current.error as HeatmapsPageError | null;
@@ -347,10 +400,10 @@ describe('useHeatmapsPageData — analysis scope', () => {
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
     act(() => {
-      result.current.selectClass(DEFAULT_CLASS_ID);
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
     act(() => {
-      result.current.changeAssignments(['a1']);
+      result.current.changeDefinitions(['def1']);
     });
 
     expect(mockAnalyse).toHaveBeenCalledTimes(1);
@@ -383,10 +436,10 @@ describe('useHeatmapsPageData — analysis scope', () => {
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
     act(() => {
-      result.current.selectClass(DEFAULT_CLASS_ID);
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
     act(() => {
-      result.current.changeAssignments(['a1']);
+      result.current.changeDefinitions(['def1']);
     });
 
     const error = result.current.error as HeatmapsPageError | null;
@@ -413,10 +466,10 @@ describe('useHeatmapsPageData — merged adapter wiring', () => {
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
     act(() => {
-      result.current.selectClass(DEFAULT_CLASS_ID);
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
     act(() => {
-      result.current.changeAssignments(['a1']);
+      result.current.changeDefinitions(['def1']);
     });
 
     expect(mockAdaptMergedHeatmap).toHaveBeenCalledWith(
@@ -437,7 +490,7 @@ describe('useHeatmapsPageData — merged adapter wiring', () => {
     // Enter a class-selected-but-pending state: the surface is `loading` and the
     // analyser/merged-adapter pipeline must not have produced results yet.
     act(() => {
-      result.current.selectClass(DEFAULT_CLASS_ID);
+      result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
 
     expect(result.current.surfaceState.status).toBe('loading');

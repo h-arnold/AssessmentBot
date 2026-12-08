@@ -32,13 +32,24 @@ async function openHeatmaps(page: Page): Promise<void> {
 }
 
 /**
- * Select the fixture class and wait for dependent controls to enable.
+ * Select the fixture class through the Classes multi-select and wait for
+ * dependent controls to enable.
  *
  * @param {Page} page The Playwright page under test.
  */
 async function selectClass(page: Page): Promise<void> {
   await page.getByRole('combobox').nth(CLASS_CONTROL_INDEX).click();
   await selectVisibleOption(page, HEATMAP_CLASS_NAME);
+  // The multi-select keeps its dropdown open after picking an option; assert
+  // the selection landed as a tag, then close the dropdown for the journey.
+  await expect(
+    page
+      .locator('.ant-select')
+      .nth(CLASS_CONTROL_INDEX)
+      .locator('.ant-select-selection-item')
+      .filter({ hasText: HEATMAP_CLASS_NAME })
+  ).toHaveCount(1);
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('combobox').nth(TOPICS_CONTROL_INDEX)).toBeEnabled();
   await expect(page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX)).toBeEnabled();
 }
@@ -54,9 +65,10 @@ test.describe('Heatmaps builder', () => {
     await page.getByRole('combobox').nth(TOPICS_CONTROL_INDEX).click();
     await selectVisibleOption(page, TOPIC_LABEL);
     await page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX).click();
+    // One definition option expands to every same-definition assignment
+    // instance, so the shared-definition journey selects it once.
     await selectVisibleOption(page, HEATMAP_ASSIGNMENT_DISPLAY_TITLE);
-    await page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX).click();
-    await selectVisibleOption(page, HEATMAP_ASSIGNMENT_DISPLAY_TITLE, 1);
+    await page.keyboard.press('Escape');
 
     const header = stickyTableHeaderHolder(page);
     await expect(header).toBeVisible();
@@ -88,7 +100,8 @@ test.describe('Heatmaps builder', () => {
 
     await expect(page.getByRole('combobox').nth(TOPICS_CONTROL_INDEX)).toBeDisabled();
     await expect(page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX)).toBeDisabled();
-    await expect(page.getByText('Select a class first')).toHaveCount(1);
+    await expect(page.getByText('Select classes')).toBeVisible();
+    await expect(page.getByText('Select at least one class first')).toHaveCount(1);
 
     await selectClass(page);
     await expect(page.getByRole('combobox').nth(TOPICS_CONTROL_INDEX)).toBeEnabled();
@@ -159,6 +172,7 @@ test.describe('Heatmaps builder', () => {
     await selectClass(page);
     await page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX).click();
     await selectVisibleOption(page, HEATMAP_ASSIGNMENT_DISPLAY_TITLE);
+    await page.keyboard.press('Escape');
 
     const cell = page.getByRole('button', {
       name: 'Student Two, Task 1, Completeness: 5',

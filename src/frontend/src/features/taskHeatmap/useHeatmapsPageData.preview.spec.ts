@@ -134,8 +134,8 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
     mockUseQueries.mockReturnValue(stableCombined);
 
     const { result, rerender } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     expect(mockAssembleMergedPreviewData).toHaveBeenCalledTimes(1);
 
     rerender();
@@ -160,8 +160,8 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1', 'a2']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1', 'def2']));
     const queriedIds = mockGetAssignmentQueryOptions.mock.calls.map((call) => call[1]);
     expect(queriedIds).toContain('a1');
     expect(queriedIds).toContain('a2');
@@ -218,8 +218,10 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(duplicateMergedResult);
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1', 'a3']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    // One selected definition expands to every matching instance in the loaded
+    // class: selecting `def1` once drives both duplicate-definition instances.
+    act(() => result.current.changeDefinitions(['def1']));
     expect(result.current.mergedPreview).not.toBeNull();
     expect(mockAssembleMergedPreviewData).toHaveBeenCalledTimes(1);
     const [inputs, columnOrder] = mockAssembleMergedPreviewData.mock.calls[0] as [
@@ -275,8 +277,8 @@ describe('useHeatmapsPageData — refresh', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1', 'a2']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1', 'def2']));
     classRefetch.mockClear();
     adpRefetch.mockClear();
     assignmentRefetches.forEach((refetch) => refetch.mockClear());
@@ -293,7 +295,7 @@ describe('useHeatmapsPageData — refresh', () => {
 });
 
 describe('useHeatmapsPageData — class change clears cascade', () => {
-  it('selectClass(null) atomically clears topics and assignments via the reducer', () => {
+  it('clearing all classes atomically clears topics and definitions via the reducer', () => {
     mockWarmupDatasetsReady();
     mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
     mockUseQuery.mockReturnValue(
@@ -302,14 +304,14 @@ describe('useHeatmapsPageData — class change clears cascade', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeTopics(['t1'], new Map([['a1', 't1']])));
-    act(() => result.current.changeAssignments(['a1']));
-    expect(result.current.selection.assignmentIds).toEqual(['a1']);
-    act(() => result.current.selectClass(null));
-    expect(result.current.selection.classId).toBeNull();
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeTopics(['algebra']));
+    act(() => result.current.changeDefinitions(['def1']));
+    expect(result.current.selection.definitionKeys).toEqual(['def1']);
+    act(() => result.current.selectClasses([]));
+    expect(result.current.selection.classIds).toEqual([]);
     expect(result.current.selection.topicKeys).toEqual([]);
-    expect(result.current.selection.assignmentIds).toEqual([]);
+    expect(result.current.selection.definitionKeys).toEqual([]);
   });
 });
 
@@ -325,7 +327,7 @@ describe('useHeatmapsPageData — isRefreshing real derivation', () => {
       );
     });
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
     expect(result.current.isRefreshing).toBe(true);
   });
 
@@ -349,7 +351,7 @@ describe('useHeatmapsPageData — isRefreshing real derivation', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
     expect(result.current.isRefreshing).toBe(true);
   });
 
@@ -371,8 +373,8 @@ describe('useHeatmapsPageData — isRefreshing real derivation', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     expect(result.current.isRefreshing).toBe(true);
   });
 
@@ -387,7 +389,7 @@ describe('useHeatmapsPageData — isRefreshing real derivation', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
     expect(result.current.isRefreshing).toBe(false);
   });
 });

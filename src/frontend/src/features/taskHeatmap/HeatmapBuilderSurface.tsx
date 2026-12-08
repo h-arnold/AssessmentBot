@@ -19,7 +19,7 @@
  *      shape-matched `Skeleton` (avoids flashing empty while the adapter resolves)
  *
  * The rank is derived from the hook's discriminated `surfaceState` plus the
- * `selection` (class/assignment presence). Because the hook already encodes the
+ * `selection` (class/definition presence). Because the hook already encodes the
  * blocking-vs-loading-vs-ready precedence, the surface only needs to branch on
  * that one derived state and the two selection booleans — no second, conflicting
  * readiness calculation lives here.
@@ -166,7 +166,9 @@ function SelectionSummary({
 export function HeatmapBuilderSurface(): JSX.Element {
   const {
     selection,
-    classPartials,
+    classOptions,
+    topicOptions,
+    definitionOptions,
     assignmentDefinitionPartials,
     classFull,
     mergedResult,
@@ -174,9 +176,9 @@ export function HeatmapBuilderSurface(): JSX.Element {
     surfaceState,
     isRefreshing,
     refetch,
-    selectClass,
+    selectClasses,
     changeTopics,
-    changeAssignments,
+    changeDefinitions,
   } = useHeatmapsPageData();
 
   const summaryResult = useHeatmapSelectionSummary(
@@ -186,9 +188,13 @@ export function HeatmapBuilderSurface(): JSX.Element {
     surfaceState.status === 'ready'
   );
 
+  // The selected class's name only when exactly one class is selected, its
+  // document is loaded and its `className` is non-null; otherwise the page
+  // heading (the null-name case falls through to the heading, never a raw
+  // fallback label for the missing name).
   const title =
-    selection.classId !== null && classFull !== null
-      ? (classFull.className ?? pageContent.heatmaps.heading)
+    selection.classIds.length === 1 && classFull !== null && classFull.className !== null
+      ? classFull.className
       : pageContent.heatmaps.heading;
 
   const cellPreviewLookup = mergedPreview?.mergedLookup ?? null;
@@ -203,11 +209,11 @@ export function HeatmapBuilderSurface(): JSX.Element {
       return <BlockingResult error={surfaceState.error} onRetry={refetch} />;
     }
 
-    if (selection.classId === null) {
+    if (selection.classIds.length === 0) {
       return <Empty description={pageContent.heatmaps.noClassEmpty} />;
     }
 
-    if (selection.assignmentIds.length === 0) {
+    if (selection.definitionKeys.length === 0) {
       return <Empty description={pageContent.heatmaps.noAssignmentsEmpty} />;
     }
 
@@ -252,12 +258,14 @@ export function HeatmapBuilderSurface(): JSX.Element {
       <Card size="small">
         <HeatmapSelectionBar
           selection={selection}
-          classPartials={classPartials}
+          classOptions={classOptions}
+          topicOptions={topicOptions}
+          definitionOptions={definitionOptions}
           assignmentDefinitionPartials={assignmentDefinitionPartials}
           classFull={classFull}
-          onSelectClass={selectClass}
-          onChangeTopics={changeTopics}
-          onChangeAssignments={changeAssignments}
+          selectClasses={selectClasses}
+          changeTopics={changeTopics}
+          changeDefinitions={changeDefinitions}
         />
       </Card>
       <ContentRegion isRefreshing={isRefreshing} isLoading={surfaceState.status === 'loading'}>

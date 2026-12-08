@@ -265,12 +265,9 @@ full contract is in
    validation union permits only that zero-data shape without weakening the
    shared raw-`N` contract or reclassifying it as `excluded`.
 
-### Multi-class heatmap hook seams (planned)
+### Heatmaps hook seams
 
-> **Not implemented.** Planned for the multi-class Heatmaps work. Remove these markers when the
-> modules land; the contract is in `SPEC.md` and the delivery order in `ACTION_PLAN.md`.
-
-The standalone Heatmaps page hook is split along its three seams so each stays below the
+The standalone Heatmaps page hook is split along its seams so each stays below the
 500-line warn and can be tested alone:
 
 | Module                      | Responsibility                                                                                                                                                                    |
@@ -278,6 +275,26 @@ The standalone Heatmaps page hook is split along its three seams so each stays b
 | `useHeatmapsSelectionModel` | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs. |
 | `useHeatmapsClassQueries`   | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                            |
 | `useHeatmapsAnalysis`       | Owns per-class shaping, pipeline invocation, merge input and the analysed-class `{ classFull, averagingResult }` entries consumed by the page post-analysis wrapper.              |
+
+> **Not implemented:** `useHeatmapsClassQueries` and `useHeatmapsAnalysis`. Until they
+> land, `useHeatmapsPageData` keeps the transitional rules below; the contract is in
+> `SPEC.md` and the delivery order in `ACTION_PLAN.md`.
+
+The delivered selection seam derives everything the cascade needs at dispatch time:
+`deriveHeatmapsSelectionOptions` is the single derivation of the class, topic and
+definition option lists — the hook memoises it and the shared test harness calls it
+directly, so the bar receives the lists as props and no consumer re-derives them — and
+`expandDefinitionAssignmentIds` expands selected definitions into instance assignment IDs
+in definition click order, then `ClassFull.assignments` order within each loaded class.
+The `AvailableDefinitions` map (definitionKey → resolved primaryTopicKey) comes from the
+loaded selected classes; the reducer never reads class documents.
+
+Transitional single-class fetch: only the first selected class is queried, so
+`loadedClasses` holds at most one document, and the expanded instance IDs, the existing
+single-class pipeline, the preview queries and the refresh comparison cover the first
+selected class only; `mergedResult` is still the single-class merge. `pruneToAvailable`
+is exposed but not yet dispatched — wiring it to a loaded-set shrink lands with the
+per-class queries.
 
 ## Analyser module boundaries
 

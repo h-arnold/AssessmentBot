@@ -16,7 +16,13 @@
  * - `heatmapsPipeline.ts` — synchronous analyser + merged-adapter pipeline
  *   with boundary diagnostics.
  * - `assembleMergedPreviewData.ts` — merged preview lookup / status assembly.
- * - `selectionCascade.ts` — pure selection-cascade reducer.
+ * - `useHeatmapsSelectionModel` — selection state/dispatch (backed by the pure
+ *   `selectionCascade` reducer), option derivation and definition expansion.
+ *
+ * TRANSITIONAL single-class scope: until the per-class query and analysis seams
+ * (`useHeatmapsClassQueries` / `useHeatmapsAnalysis`) replace them, only the first
+ * selected class is fetched, the pipeline and preview queries run for that class's
+ * expanded instances, and `mergedResult` is still the single-class merge.
  *
  * Nullability contract (parity with `useClassPageData`): `analyserResult`,
  * `mergedResult`, and `mergedPreview` are non-null only when
@@ -24,49 +30,43 @@
  * must branch on `surfaceState.status` before reading them.
  *
  * **Analyser input shaping.** `classes` is passed as the single selected `ClassFull`
- * with its `assignments` replaced by the *selected assignment IDs* (string[]), and
- * `filter.classIds` carries only the selected class. The analyser ignores
- * `filter.classIds` and its definition-key filters would wrongly include sibling
- * instances, so input shaping owns scoping (no `topicKeys` / `assignmentDefinitionKeys`
- * filters). The analyser call is wrapped in try/catch so any schema drift fails safe
- * as a blocking error rather than rendering silently.
+ * with its `assignments` replaced by the *expanded instance assignment IDs* (the
+ * selected definitions' instances in the loaded class), and `filter.classIds`
+ * carries only the selected class. The analyser ignores `filter.classIds` and its
+ * definition-key filters would wrongly include sibling instances, so input shaping
+ * owns scoping (no `topicKeys` / `assignmentDefinitionKeys` filters). The analyser
+ * call is wrapped in try/catch so any schema drift fails safe as a blocking error.
  *
  * **Memoisation.** The analyser/adapter pipeline memo key includes the deferred
- * selection's assignment IDs and class ID as well as `classFull` and
- * `assignmentDefinitionPartials`. Both selection fields feed the analyser input, so
- * omitting either would reuse stale results when the selection changes without
- * `classFull` changing — this is the staleness-guard analogue to
- * `useClassPageData`'s `classId`-in-key note.
+ * selection's expanded instance IDs and first selected class, as well as `classFull`
+ * and `assignmentDefinitionPartials`. Both feed the analyser input, so omitting
+ * either would reuse stale results when the selection changes without `classFull`
+ * changing (the staleness-guard analogue of `useClassPageData`'s class-in-key note).
  *
  * **Deferred derivation.** The urgent `selection` drives the selector controls,
- * option lists and the per-assignment `useQueries` list so fetches start
+ * option lists and the per-instance `useQueries` list so fetches start
  * immediately. A deferred copy of the whole selection (`useDeferredValue`) drives
  * `shouldRunHeatmapsPipeline`, `runHeatmapsPipeline`, merged-preview assembly, the
  * table's `heatmapResult` and (through `mergedResult`) the selection-summary cards.
  * The pipeline therefore stays on its committed result — with stable references —
  * while React recomputes at interruptible priority. The gate additionally requires
- * the loaded class to match the deferred selection's class, so a cached-class
- * switch during the lag cannot pair the new class with the previous class's
- * deferred assignment IDs.
+ * the loaded class to match the deferred selection's first class, so a cached-class
+ * switch during the lag cannot pair mismatched inputs.
  *
- * **Per-assignment preview queries.** Enabled only for urgently selected
- * assignments. They are driven through `useQueries` (a single hook call over the
- * selection array) so the dynamic list of queries never violates the React
- * rules-of-hooks invariant that `useQuery` must not be called inside a loop. A
- * deferred copy of the preview results is paired to the deferred assignment IDs
- * by `assignmentId` (a Map), never by array index across two different selections.
- * Keying the assembly on that deferred copy keeps the urgent render from
- * rebuilding the expensive merged lookup. When a deferred-selected assignment has
- * no matching result in the deferred copy yet (for example the deferred selection
- * advances to an assignment whose committed preview result has not settled), the
- * `buildPreviewInputsByAssignmentId` helper (in `heatmapsPreviewQueries.ts`)
- * synthesises a pending preview input — loading status with an empty lookup — so
- * assembly never sees a missing input.
- * `assembleMergedPreviewData`'s missing-input throw remains the fail-loud wiring
- * invariant.
+ * **Per-instance preview queries.** Enabled only for urgently selected
+ * definitions' expanded instances. They are driven through `useQueries` (a single
+ * hook call over the expanded instance-ID list) so the dynamic list of queries
+ * never violates the React rules-of-hooks invariant that `useQuery` must not be
+ * called inside a loop. A deferred copy of the preview results is paired to the
+ * deferred instance IDs by `assignmentId` (a Map), never by array index across two
+ * different selections; keying the assembly on that deferred copy keeps the urgent
+ * render from rebuilding the expensive merged lookup. A deferred-selected instance
+ * with no matching result yet is synthesised as a pending input by
+ * `buildPreviewInputsByAssignmentId`, so assembly never sees a missing input and
+ * `assembleMergedPreviewData`'s missing-input throw stays the fail-loud invariant.
  */
 
-import { useCallback, useDeferredValue, useMemo, useReducer } from 'react';
+import { useCallback, useDeferredValue, useMemo } from 'react';
 import {
   useQueries,
   useQuery,
@@ -84,11 +84,15 @@ import type { AssignmentFull } from '@/services/assignmentAssessment/assignmentA
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { ClassPartial } from '@/services/googleClassrooms/classPartialsService';
 import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import type { SelectionState } from './selectionCascade';
 import {
-  selectionCascadeReducer,
-  INITIAL_SELECTION_STATE,
-  type SelectionState,
-} from './selectionCascade';
+  areStringArraysEqual,
+  expandDefinitionAssignmentIds,
+  getFirstSelectedClassId,
+  useHeatmapsSelectionModel,
+  useHeatmapsSelectionState,
+  type HeatmapsSelectionOption,
+} from './useHeatmapsSelectionModel';
 import {
   assembleMergedPreviewData,
   type MergedPreviewAssemblyResult,
@@ -113,10 +117,14 @@ export type { HeatmapsPageError, HeatmapsSurfaceState } from './heatmapsSurfaceS
 
 /** Complete typed return value of {@link useHeatmapsPageData}. */
 export type HeatmapsPageData = Readonly<{
-  /** Current selection state (classId / topicKeys / assignmentIds). */
+  /** Current selection state (classIds / topicKeys / definitionKeys). */
   selection: SelectionState;
-  /** Warm-up class-partials dataset (selector options); null until ready. */
-  classPartials: ClassPartial[] | null;
+  /** Class options derived by the selection model from the warm-up class partials. */
+  classOptions: readonly HeatmapsSelectionOption[];
+  /** Topic options derived by the selection model from the loaded selected classes. */
+  topicOptions: readonly HeatmapsSelectionOption[];
+  /** Definition options derived by the selection model, narrowed by the active topics. */
+  definitionOptions: readonly HeatmapsSelectionOption[];
   /** Warm-up assignment-definition partials dataset; null until ready. */
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse | null;
   /** Raw per-class query data (null when no class selected / pending / errored). */
@@ -133,15 +141,12 @@ export type HeatmapsPageData = Readonly<{
   error: HeatmapsPageError | null;
   /** Combined surface state — a discriminated union (`loading` | `blocking` | `ready`). */
   surfaceState: HeatmapsSurfaceState;
-  /** Select (or clear) the class; atomically clears topics + assignments via the reducer. */
-  selectClass: (classId: string | null) => void;
-  /** Change the active topic set (clears invalid assignment selections). */
-  changeTopics: (
-    topicKeys: readonly string[],
-    assignmentTopicKeys: ReadonlyMap<string, string>
-  ) => void;
-  /** Change the assignment selection. */
-  changeAssignments: (assignmentIds: readonly string[]) => void;
+  /** Select the classes; atomically cascades topics and definitions via the selection model. */
+  selectClasses: (classIds: readonly string[]) => void;
+  /** Change the active topic set (narrows the definitions via the selection model). */
+  changeTopics: (topicKeys: readonly string[]) => void;
+  /** Change the selected definitions; instances are expanded from the loaded class. */
+  changeDefinitions: (definitionKeys: readonly string[]) => void;
   /** `true` while owned queries fetch or the deferred pipeline inputs lag the selection (accessible busy semantics). */
   isRefreshing: boolean;
   /** Manual refresh: re-runs class query + ADP dataset + enabled assignment queries. */
@@ -170,7 +175,7 @@ function isAnyHeatmapQueryFetching(
 
 /**
  * Derive the global refresh-busy signal from the owned query families and the
- * deferral lag.
+ * deferral lag (topics filter options only, so topic-only changes do not flash).
  *
  * @param {UseQueryResult<ClassFull | null, Error>} classFullQuery - The per-class query.
  * @param {UseQueryResult<AssignmentDefinitionPartialsResponse>} adpQuery - The ADP dataset query.
@@ -188,11 +193,8 @@ function isHeatmapsRefreshing(
 ): boolean {
   return (
     isAnyHeatmapQueryFetching(classFullQuery, adpQuery, assignmentQueryResults) ||
-    urgent.classId !== deferred.classId ||
-    urgent.assignmentIds.length !== deferred.assignmentIds.length ||
-    urgent.assignmentIds.some(
-      (assignmentId, index) => assignmentId !== deferred.assignmentIds[index]
-    )
+    !areStringArraysEqual(urgent.classIds, deferred.classIds) ||
+    !areStringArraysEqual(urgent.definitionKeys, deferred.definitionKeys)
   );
 }
 
@@ -203,37 +205,21 @@ function isHeatmapsRefreshing(
  */
 export function useHeatmapsPageData(): HeatmapsPageData {
   // -----------------------------------------------------------------------
-  // 0. Selection state (reducer-owned, no auto-selections)
+  // 0. Selection state (owned by the selection model, no auto-selections)
   // -----------------------------------------------------------------------
 
-  const [selection, dispatch] = useReducer(selectionCascadeReducer, INITIAL_SELECTION_STATE);
+  const { selection, dispatch: dispatchSelection } = useHeatmapsSelectionState();
 
-  // Selection actions dispatch directly. React 18+ automatic batching already
-  // covers both event-handler and programmatic callers, so an unconditional
-  // `flushSync` is unnecessary and would risk act-boundary warnings in tests.
-  // The reducer update is flushed by React's batching before the next render,
-  // keeping the surface consistent for all callers.
-  const selectClass = useCallback((classId: string | null): void => {
-    dispatch({ type: 'selectClass', classId });
-  }, []);
+  // TRANSITIONAL: only `classIds[0]`'s document is fetched; other selected classes
+  // stay in state, unfetched. The per-class query seam (`useHeatmapsClassQueries`)
+  // replaces this.
+  const selectedClassId = getFirstSelectedClassId(selection.classIds);
 
-  const changeTopics = useCallback(
-    (topicKeys: readonly string[], assignmentTopicKeys: ReadonlyMap<string, string>): void => {
-      dispatch({ type: 'changeTopics', topicKeys, assignmentTopicKeys });
-    },
-    []
-  );
-
-  const changeAssignments = useCallback((assignmentIds: readonly string[]): void => {
-    dispatch({ type: 'changeAssignments', assignmentIds });
-  }, []);
-
-  const { classId, assignmentIds: selectedAssignmentIds } = selection;
-
-  // The urgent value drives the controls, option lists and per-assignment fetches.
-  // This deferred copy drives every expensive derivation (see the module JSDoc).
+  // The urgent value drives the controls, option lists and per-instance
+  // fetches. This deferred copy drives every expensive derivation (see the
+  // module JSDoc).
   const deferredSelection: SelectionState = useDeferredValue(selection);
-  const { classId: deferredClassId, assignmentIds: deferredAssignmentIds } = deferredSelection;
+  const deferredClassId = getFirstSelectedClassId(deferredSelection.classIds);
 
   // -----------------------------------------------------------------------
   // 1. Warm-up selector datasets (fail-closed semantics)
@@ -248,26 +234,58 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     null) as AssignmentDefinitionPartialsResponse | null;
 
   // -----------------------------------------------------------------------
-  // 2. Per-class query — view-entry fetch via getABClass, only when a class is selected
+  // 2. Per-class query — view-entry fetch via getABClass for `classIds[0]`
   // -----------------------------------------------------------------------
 
   const classQueryOptions: UseQueryOptions<ClassFull | null, Error> =
-    classId === null
+    selectedClassId === null
       ? buildDisabledQueryOptions<ClassFull | null>(queryKeys.abClass('__none__'))
-      : (getABClassQueryOptions(classId) as unknown as UseQueryOptions<ClassFull | null, Error>);
+      : (getABClassQueryOptions(selectedClassId) as unknown as UseQueryOptions<
+          ClassFull | null,
+          Error
+        >);
   const classFullQuery: UseQueryResult<ClassFull | null, Error> = useQuery<ClassFull | null, Error>(
     classQueryOptions
   );
   const classFull: ClassFull | null = classFullQuery.data ?? null;
 
   // -----------------------------------------------------------------------
+  // 2b. Selection model — availability, options and definition expansion
+  // -----------------------------------------------------------------------
+
+  // At most the one fetched document today; the per-class query work widens this.
+  const loadedClasses = useMemo<ReadonlyArray<ClassFull>>(
+    () => (classFull === null ? [] : [classFull]),
+    [classFull]
+  );
+  const selectionModel = useHeatmapsSelectionModel({
+    selection,
+    dispatch: dispatchSelection,
+    classPartials,
+    assignmentDefinitionPartials,
+    loadedClasses,
+  });
+
+  // -----------------------------------------------------------------------
   // 3. Pipeline guard — dataset trust check BEFORE running analyser/adapter
   // -----------------------------------------------------------------------
 
-  const shouldRunPipeline: boolean = useMemo<boolean>(
-    () =>
-      shouldRunHeatmapsPipeline(classFull, deferredAssignmentIds, adpDatasetState, deferredClassId),
-    [classFull, deferredAssignmentIds, adpDatasetState, deferredClassId]
+  // The deferred definition keys expand to the loaded class's instance IDs.
+  const deferredExpandedAssignmentIds = useMemo<readonly string[]>(
+    () => expandDefinitionAssignmentIds(deferredSelection.definitionKeys, loadedClasses),
+    [deferredSelection, loadedClasses]
+  );
+
+  const shouldRunPipeline = useMemo<boolean>(
+    () => {
+      return shouldRunHeatmapsPipeline(
+        classFull,
+        deferredExpandedAssignmentIds,
+        adpDatasetState,
+        deferredClassId
+      );
+    },
+    [classFull, deferredExpandedAssignmentIds, adpDatasetState, deferredClassId]
   );
 
   // -----------------------------------------------------------------------
@@ -282,7 +300,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
           classFull,
           assignmentDefinitionPartials,
           deferredClassId,
-          deferredAssignmentIds
+          deferredExpandedAssignmentIds
         )
       : [null, null, null, null];
   }, [
@@ -290,16 +308,16 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     classFull,
     assignmentDefinitionPartials,
     deferredClassId,
-    deferredAssignmentIds,
+    deferredExpandedAssignmentIds,
   ]);
 
   // -----------------------------------------------------------------------
   // 6. Per-selected-assignment preview queries (enablement keyed to the urgent selection)
   // -----------------------------------------------------------------------
 
-  // Per-selected-assignment preview queries. They are driven through `useQueries` (a single hook
-  // call over the urgent selection array) so fetches start immediately and the dynamic list never
-  // violates the React rules-of-hooks invariant that `useQuery` must not be called inside a loop.
+  // Per-selected-assignment preview queries. They are driven through `useQueries` (a single
+  // hook call over the urgent expanded instance IDs) so the dynamic list never violates
+  // the React rules-of-hooks invariant that `useQuery` must not be called inside a loop.
   //
   // The `combine` callback projects each per-assignment `UseQueryResult` into the minimal
   // `AssignmentPreviewResult` payload the merged-preview assembly actually consumes. React Query
@@ -310,15 +328,15 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // the expensive merged-lookup Map. The raw `UseQueryResult`s stay urgent and are surfaced (under
   // `rawResults`) for `refetch` / busy derivation.
   const assignmentPreviewCombined: AssignmentPreviewCombined = useQueries({
-    queries: selectedAssignmentIds.map(
+    queries: selectionModel.expandedAssignmentIds.map(
       (assignmentId: string): UseQueryOptions<AssignmentFull | null, Error> => {
         const options: UseQueryOptions<AssignmentFull | null, Error> =
-          classId === null
+          selectedClassId === null
             ? buildDisabledQueryOptions<AssignmentFull | null>(
                 getAssignmentQueryOptions('__none__', assignmentId).queryKey
               )
             : (getAssignmentQueryOptions(
-                classFull?.classId ?? classId,
+                classFull?.classId ?? selectedClassId,
                 assignmentId
               ) as unknown as UseQueryOptions<AssignmentFull | null, Error>);
         return options;
@@ -330,7 +348,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
       return {
         previewResults: results.map((result, index: number) => {
           return {
-            assignmentId: selectedAssignmentIds[index],
+            assignmentId: selectionModel.expandedAssignmentIds[index],
             isPending: result.isPending,
             isError: result.isError,
             data: result.data ?? null,
@@ -372,7 +390,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     }
     try {
       const inputs = buildPreviewInputsByAssignmentId(
-        deferredAssignmentIds,
+        deferredExpandedAssignmentIds,
         deferredPreviewResults
       );
       return {
@@ -385,7 +403,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
       });
       return { mergedPreview: null, assemblyError: toError(error) };
     }
-  }, [mergedResult, deferredAssignmentIds, deferredPreviewResults, deferredClassId]);
+  }, [mergedResult, deferredExpandedAssignmentIds, deferredPreviewResults, deferredClassId]);
 
   // -----------------------------------------------------------------------
   // 8. Surface state — error precedence, then loading, then ready
@@ -397,7 +415,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
 
   const surfaceState: HeatmapsSurfaceState = useMemo<HeatmapsSurfaceState>(() => {
     return computeHeatmapsSurfaceState(
-      classId,
+      selectedClassId,
       classFull,
       classFullQuery.isSuccess,
       classFullQuery.isError,
@@ -408,7 +426,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
       effectiveAdapterError
     );
   }, [
-    classId,
+    selectedClassId,
     classFull,
     classFullQuery.isSuccess,
     classFullQuery.isError,
@@ -436,9 +454,10 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // 9. Refresh — re-run class query, ADP dataset, and enabled assignment queries
   // -----------------------------------------------------------------------
 
-  // Busy also covers the deferral lag itself: the pipeline's inputs are the deferred
-  // `(classId, assignmentIds)`, so a recompute with no in-flight fetch still counts
-  // as a refresh. Topic-only changes do not feed the pipeline and so do not flash.
+  // Busy also covers the deferral lag itself: the pipeline's inputs are the
+  // deferred class selection and its expanded instance IDs, so a recompute with
+  // no in-flight fetch still counts as a refresh. Topic-only changes do not
+  // feed the pipeline and so do not flash.
   const isRefreshing: boolean = isHeatmapsRefreshing(
     classFullQuery,
     adpQuery,
@@ -466,7 +485,9 @@ export function useHeatmapsPageData(): HeatmapsPageData {
 
   return {
     selection,
-    classPartials,
+    classOptions: selectionModel.classOptions,
+    topicOptions: selectionModel.topicOptions,
+    definitionOptions: selectionModel.definitionOptions,
     assignmentDefinitionPartials,
     classFull,
     classFullQuery,
@@ -475,9 +496,9 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     mergedPreview,
     error,
     surfaceState,
-    selectClass,
-    changeTopics,
-    changeAssignments,
+    selectClasses: selectionModel.selectClasses,
+    changeTopics: selectionModel.changeTopics,
+    changeDefinitions: selectionModel.changeDefinitions,
     isRefreshing,
     refetch,
   };

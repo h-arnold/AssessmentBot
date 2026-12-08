@@ -49,8 +49,18 @@ async function expectAlignedSummaryCards(page: Page): Promise<void> {
 async function openStandaloneHeatmaps(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('menuitem', { name: 'Heatmaps', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Class', exact: true }).click();
+  const classSelect = page.getByRole('combobox', { name: 'Classes', exact: true });
+  await classSelect.click();
   await selectVisibleOption(page, HEATMAP_CLASS_NAME);
+  // Multi-select: the dropdown stays open, so assert the tag then close it.
+  await expect(
+    page
+      .locator('.ant-select')
+      .filter({ has: classSelect })
+      .locator('.ant-select-selection-item')
+      .filter({ hasText: HEATMAP_CLASS_NAME })
+  ).toHaveCount(1);
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('combobox', { name: 'Assignments', exact: true })).toBeEnabled();
 }
 
@@ -104,14 +114,12 @@ test.describe('Task Heatmap assignment summaries', () => {
     await openStandaloneHeatmaps(page);
     const assignments = page.getByRole('combobox', { name: 'Assignments', exact: true });
     await assignments.click();
+    // One option per definition: this single pick selects the shared
+    // definition, which expands to both of its instances in the class.
     await selectVisibleOption(page, HEATMAP_ASSIGNMENT_DISPLAY_TITLE);
     await page.keyboard.press('Escape');
     const completeness = page.getByRole('region', { name: 'Completeness summary' });
     const accuracy = page.getByRole('region', { name: 'Accuracy summary' });
-    await expect(completeness.getByText('7 of 10', { exact: true })).toBeVisible();
-    await assignments.click();
-    await selectVisibleOption(page, HEATMAP_ASSIGNMENT_DISPLAY_TITLE, 1);
-    await page.keyboard.press('Escape');
     const notice =
       'Multiple assignments are selected. Summaries are available for one assignment at a time. Select a single assignment to view its completeness and accuracy summaries.';
     for (const card of [completeness, accuracy]) {
@@ -134,13 +142,15 @@ test.describe('Task Heatmap assignment summaries', () => {
       }),
       contentType: 'image/png',
     });
+    // The definition-based control cannot select one of the two shared
+    // instances alone; deselecting the definition clears the notices and the
+    // table back to the no-assignments empty state.
     await assignments.click();
     await selectVisibleOption(page, HEATMAP_ASSIGNMENT_DISPLAY_TITLE);
     await page.keyboard.press('Escape');
-    await expect(completeness.getByText(notice, { exact: true })).toHaveCount(0);
-    await expect(completeness.getByText('7 of 10', { exact: true })).toBeVisible();
-    await expect(accuracy.getByText('2.50/5', { exact: true })).toBeVisible();
-    await expect(header.getByRole('columnheader', { name: /shared definition/ })).toHaveCount(0);
+    await expect(completeness).toHaveCount(0);
+    await expect(accuracy).toHaveCount(0);
+    await expect(stickyTableHeaderHolder(page)).toHaveCount(0);
   });
 
   test('shows whole-class task evidence above the heatmap in light and dark modes', async ({

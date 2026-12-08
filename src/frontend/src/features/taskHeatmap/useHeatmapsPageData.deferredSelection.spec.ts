@@ -272,18 +272,18 @@ function latestPreviewInput(assignmentId: string): AssignmentPreviewInput | unde
 }
 
 /**
- * Drive the hook to a ready class with the supplied assignment selection.
+ * Drive the hook to a ready class with the supplied definition selection.
  *
  * @param {HeatmapsView} view - The rendered hook view.
- * @param {readonly string[]} assignmentIds - Assignments to select.
+ * @param {readonly string[]} definitionKeys - Assignment definitions to select.
  * @returns {Promise<void>} Resolves after the selection commits.
  */
-async function selectReadyClassWithAssignments(
+async function selectReadyClassWithDefinitions(
   view: HeatmapsView,
-  assignmentIds: readonly string[]
+  definitionKeys: readonly string[]
 ): Promise<void> {
-  await runSelectionAction(() => view.result.current.selectClass(DEFAULT_CLASS_ID));
-  await runSelectionAction(() => view.result.current.changeAssignments(assignmentIds));
+  await runSelectionAction(() => view.result.current.selectClasses([DEFAULT_CLASS_ID]));
+  await runSelectionAction(() => view.result.current.changeDefinitions(definitionKeys));
 }
 
 let wrapper: ReturnType<typeof createHeatmapsPageDataHarness>['wrapper'];
@@ -303,7 +303,7 @@ describe('useHeatmapsPageData — deferred selection derivation', () => {
     installReadyScenario(['a1']);
 
     const view: HeatmapsView = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectReadyClassWithAssignments(view, ['a1']);
+    await selectReadyClassWithDefinitions(view, ['def1']);
 
     const analyserBefore = view.result.current.analyserResult;
     const mergedBefore = view.result.current.mergedResult;
@@ -313,10 +313,10 @@ describe('useHeatmapsPageData — deferred selection derivation', () => {
     mockAssembleMergedPreviewData.mockClear();
 
     freezeDeferredSelection();
-    await runSelectionAction(() => view.result.current.changeAssignments(['a1', 'a2']));
+    await runSelectionAction(() => view.result.current.changeDefinitions(['def1', 'def2']));
 
     // The selector state is urgent: the new selection is visible immediately.
-    expect(view.result.current.selection.assignmentIds).toEqual(['a1', 'a2']);
+    expect(view.result.current.selection.definitionKeys).toEqual(['def1', 'def2']);
     // Everything derived from the selection still reflects the committed value.
     expect(view.result.current.analyserResult).toBe(analyserBefore);
     expect(view.result.current.mergedResult).toBe(mergedBefore);
@@ -349,17 +349,17 @@ describe('useHeatmapsPageData — cached-class switch during the deferral lag', 
     installReadyScenario(['a2']);
 
     const view: HeatmapsView = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectReadyClassWithAssignments(view, ['a1']);
+    await selectReadyClassWithDefinitions(view, ['def1']);
     mockAnalyse.mockClear();
     mockAdaptMergedHeatmap.mockClear();
 
     freezeDeferredSelection();
-    await runSelectionAction(() => view.result.current.selectClass(OTHER_CLASS_ID));
-    await runSelectionAction(() => view.result.current.changeAssignments(['a2']));
+    await runSelectionAction(() => view.result.current.selectClasses([OTHER_CLASS_ID]));
+    await runSelectionAction(() => view.result.current.changeDefinitions(['def2']));
 
-    // Urgent controls already show the new class and assignment.
-    expect(view.result.current.selection.classId).toBe(OTHER_CLASS_ID);
-    expect(view.result.current.selection.assignmentIds).toEqual(['a2']);
+    // Urgent controls already show the new class and assignment definition.
+    expect(view.result.current.selection.classIds).toEqual([OTHER_CLASS_ID]);
+    expect(view.result.current.selection.definitionKeys).toEqual(['def2']);
     // The pipeline must not run for the urgent pair while the deferred selection
     // still names the previous class; pairing them would surface a blocking
     // "Analysis failed" frame.
@@ -383,12 +383,12 @@ describe('useHeatmapsPageData — assignment removal during the deferral lag', (
     installReadyScenario(['a1', 'a2']);
 
     const view: HeatmapsView = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectReadyClassWithAssignments(view, ['a1', 'a2']);
+    await selectReadyClassWithDefinitions(view, ['def1', 'def2']);
 
     freezeDeferredSelection();
-    await runSelectionAction(() => view.result.current.changeAssignments(['a1']));
+    await runSelectionAction(() => view.result.current.changeDefinitions(['def1']));
 
-    expect(view.result.current.selection.assignmentIds).toEqual(['a1']);
+    expect(view.result.current.selection.definitionKeys).toEqual(['def1']);
     // Assembly consumes the deferred preview results, so the removed assignment keeps its
     // real settled entry (not a synthesised pending one) with no error flash, and the visible
     // data stays on the settled snapshot until the deferred selection catches up.
@@ -411,15 +411,15 @@ describe('useHeatmapsPageData — id-keyed preview pairing', () => {
     installReadyScenario(['a1', 'a2']);
 
     const view: HeatmapsView = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectReadyClassWithAssignments(view, ['a1', 'a2']);
+    await selectReadyClassWithDefinitions(view, ['def1', 'def2']);
 
     freezeDeferredSelection();
-    await runSelectionAction(() => view.result.current.changeAssignments(['a2', 'a1']));
+    await runSelectionAction(() => view.result.current.changeDefinitions(['def2', 'def1']));
 
     // Assembly consumes the deferred selection and preview results, both still in the committed
     // order after the urgent reorder. Pairing by assignmentId keeps each on its own settled
     // entry rather than borrowing the other's by position.
-    expect(view.result.current.selection.assignmentIds).toEqual(['a2', 'a1']);
+    expect(view.result.current.selection.definitionKeys).toEqual(['def2', 'def1']);
     expect(latestPreviewInputs().map((input) => input.assignmentId)).toEqual(['a1', 'a2']);
     expect(latestPreviewInput('a1')).toMatchObject({ isLoading: false, hasError: false });
     expect(latestPreviewInput('a2')).toMatchObject({ isLoading: false, hasError: false });
@@ -438,34 +438,30 @@ describe('useHeatmapsPageData — deferral busy signal', () => {
     installReadyScenario(['a1', 'a2']);
 
     const view: HeatmapsView = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectReadyClassWithAssignments(view, ['a1']);
+    await selectReadyClassWithDefinitions(view, ['def1']);
     expect(view.result.current.isRefreshing).toBe(false);
 
     freezeDeferredSelection();
-    await runSelectionAction(() => view.result.current.changeAssignments(['a1', 'a2']));
+    await runSelectionAction(() => view.result.current.changeDefinitions(['def1', 'def2']));
 
-    // No fetch is in flight, yet the deferred assignment selection is still behind.
+    // No fetch is in flight, yet the deferred definition selection is still behind.
     expect(view.result.current.isRefreshing).toBe(true);
     await settleDeferredSelection(view.rerender);
     expect(view.result.current.isRefreshing).toBe(false);
 
     freezeDeferredSelection();
     await runSelectionAction(() => {
-      view.result.current.changeTopics(
-        ['t1'],
-        new Map([
-          ['a1', 't1'],
-          ['a2', 't1'],
-        ])
-      );
+      // Both fixture definitions resolve to the same fixture topic, so this
+      // topic-only change narrows nothing and is not a pipeline input.
+      view.result.current.changeTopics(['algebra']);
     });
 
     // Topics do not feed the pipeline, so a topic-only change is not a refresh.
-    expect(view.result.current.selection.topicKeys).toEqual(['t1']);
-    expect(view.result.current.selection.assignmentIds).toEqual(['a1', 'a2']);
+    expect(view.result.current.selection.topicKeys).toEqual(['algebra']);
+    expect(view.result.current.selection.definitionKeys).toEqual(['def1', 'def2']);
     expect(view.result.current.isRefreshing).toBe(false);
 
-    await runSelectionAction(() => view.result.current.selectClass(OTHER_CLASS_ID));
+    await runSelectionAction(() => view.result.current.selectClasses([OTHER_CLASS_ID]));
 
     // A class switch is a pipeline input, so the lag raises busy.
     expect(view.result.current.isRefreshing).toBe(true);
@@ -477,15 +473,15 @@ describe('useHeatmapsPageData — empty to selected transition', () => {
     installReadyScenario([]);
 
     const view: HeatmapsView = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await runSelectionAction(() => view.result.current.selectClass(DEFAULT_CLASS_ID));
+    await runSelectionAction(() => view.result.current.selectClasses([DEFAULT_CLASS_ID]));
     expect(view.result.current.mergedResult).toBeNull();
 
     freezeDeferredSelection();
-    await runSelectionAction(() => view.result.current.changeAssignments(['a1']));
+    await runSelectionAction(() => view.result.current.changeDefinitions(['def1']));
 
     // The urgent selection is published, but the derived pipeline is still empty:
     // this is the intended transient where the surface shows its skeleton.
-    expect(view.result.current.selection.assignmentIds).toEqual(['a1']);
+    expect(view.result.current.selection.definitionKeys).toEqual(['def1']);
     expect(view.result.current.analyserResult).toBeNull();
     expect(view.result.current.mergedResult).toBeNull();
     expect(view.result.current.isRefreshing).toBe(true);

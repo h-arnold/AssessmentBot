@@ -162,16 +162,16 @@ type PostAnalysisCall = readonly [
   string | null,
 ];
 
-/** Selects the default class and one assignment, leaving the surface ready.
+/** Selects the default class and one definition, leaving the surface ready.
  * @param {HeatmapsView} view - The rendered hook view to drive.
  * @returns {Promise<void>} Resolves after the selection commits.
  */
-async function selectClassAndAssignment(view: HeatmapsView): Promise<void> {
+async function selectClassAndDefinition(view: HeatmapsView): Promise<void> {
   await act(async () => {
-    view.result.current.selectClass(DEFAULT_CLASS_ID);
+    view.result.current.selectClasses([DEFAULT_CLASS_ID]);
   });
   await act(async () => {
-    view.result.current.changeAssignments(['a1']);
+    view.result.current.changeDefinitions(['def1']);
   });
 }
 
@@ -199,7 +199,7 @@ describe('useHeatmapsPageData shared post-analysis binding', () => {
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndAssignment(result);
+    await selectClassAndDefinition(result);
 
     expect(result.result.current.surfaceState).toEqual({ status: 'ready' });
     const [context, tasks] = mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall;
@@ -225,7 +225,7 @@ describe('useHeatmapsPageData shared post-analysis binding', () => {
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndAssignment(result);
+    await selectClassAndDefinition(result);
     const [firstContext, firstTasks] = mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall;
     expect(firstContext).not.toBeNull();
 
@@ -245,7 +245,7 @@ describe('useHeatmapsPageData shared post-analysis binding', () => {
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
     await act(async () => {
-      result.result.current.selectClass(DEFAULT_CLASS_ID);
+      result.result.current.selectClasses([DEFAULT_CLASS_ID]);
     });
 
     expect(result.result.current.surfaceState).toEqual({ status: 'loading' });
@@ -260,7 +260,7 @@ describe('useHeatmapsPageData shared post-analysis binding', () => {
     });
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndAssignment(result);
+    await selectClassAndDefinition(result);
 
     expect(result.result.current.surfaceState.status).toBe('blocking');
     expect(result.result.current.error?.type).toBe('analyserError');
@@ -276,7 +276,7 @@ describe('useHeatmapsPageData shared post-analysis binding', () => {
     });
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndAssignment(result);
+    await selectClassAndDefinition(result);
 
     expect(result.result.current.surfaceState.status).toBe('blocking');
     expect(result.result.current.error?.type).toBe('adapterError');
@@ -291,9 +291,12 @@ describe('useHeatmapsPageData shared post-analysis binding', () => {
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndAssignment(result);
+    await selectClassAndDefinition(result);
 
     const context = (mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall)[0];
+    // A ready surface must supply a usable context; asserting it first keeps a
+    // selection-cascade failure an assertion failure rather than a null dereference.
+    expect(context).not.toBeNull();
     expect(context!.averagingResult).toEqual(averagingResult);
     expect(context!.averagingResult.perClass).toBeDefined();
   });
@@ -305,7 +308,7 @@ describe('useHeatmapsPageData shared post-analysis binding', () => {
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndAssignment(result);
+    await selectClassAndDefinition(result);
 
     const firstTasks = (mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall)[1];
     expect(firstTasks.map((task) => task.id)).toEqual(['refreshABClassMetadata']);

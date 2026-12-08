@@ -122,8 +122,8 @@ describe('useHeatmapsPageData — known class-partial error behind the full read
     installKnownErrorScenario(createClassWithPartialError(), preview);
 
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     // A usable preview survives: the surface stays ready and the class-derived
     // lookup is assembled, reflecting a pending or terminal read as loading/error.
     expect(result.current.surfaceState.status).toBe('ready');
@@ -138,8 +138,8 @@ describe('useHeatmapsPageData — known class-partial error behind the full read
   it('does not discard usable content when only a background refetch is eligible', () => {
     installKnownErrorScenario(createClassWithPartialError(), NULL_FULL_READ);
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     const mergedBefore = result.current.mergedResult;
     expect(mergedBefore).not.toBeNull();
     // Refetch eligibility alone must not replace the usable preview.
@@ -151,8 +151,8 @@ describe('useHeatmapsPageData — known class-partial error behind the full read
   it('preserves the whole-preview loading treatment when no result is known', () => {
     installKnownErrorScenario(null, PENDING_FULL_READ, true);
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     expect(result.current.surfaceState.status).toBe('loading');
     expect(result.current.mergedResult).toBeNull();
     expect(result.current.mergedPreview).toBeNull();

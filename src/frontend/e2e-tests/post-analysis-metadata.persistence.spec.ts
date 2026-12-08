@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   createChangedMetadataScenario,
   createLaterVersionMetadataScenario,
@@ -17,6 +17,42 @@ const STRICT_MODE_READ_COUNT = 2;
 const MAX_EXPECTED_WRITES = 1;
 const EXPECTED_REFRESH_WRITE_COUNT = 2;
 const EXPECTED_REFRESH_CLASS_READ_COUNT = 6;
+
+/**
+ * Select the canonical class through the Classes multi-select.
+ * @param {Page} page - Browser page showing the standalone Heatmaps surface.
+ * @returns {Promise<void>} Resolves once the tag landed and the dropdown closed.
+ */
+async function selectPostAnalysisClass(page: Page): Promise<void> {
+  const classSelect = page.getByRole('combobox', { name: 'Classes', exact: true });
+  await classSelect.click();
+  await selectVisibleOption(page, POST_ANALYSIS_CLASS_NAME);
+  // Multi-select: the dropdown stays open, so assert the tag then close it.
+  await expect(
+    page
+      .locator('.ant-select')
+      .filter({ has: classSelect })
+      .locator('.ant-select-selection-item')
+      .filter({ hasText: POST_ANALYSIS_CLASS_NAME })
+  ).toHaveCount(1);
+  await page.keyboard.press('Escape');
+}
+
+/**
+ * Toggle the canonical assignment definition option and close the dropdown.
+ *
+ * The Assignments control binds definitions, one option per definition. The
+ * canonical target definition has exactly one instance in the selected class,
+ * so picking it selects that instance; picking it again deselects it.
+ * @param {Page} page - Browser page with the Assignments dropdown closed.
+ * @returns {Promise<void>} Resolves once the option click has been issued.
+ */
+async function toggleAssignmentDefinition(page: Page): Promise<void> {
+  const assignments = page.getByRole('combobox', { name: 'Assignments', exact: true });
+  await assignments.click();
+  await selectVisibleOption(page, POST_ANALYSIS_ASSIGNMENT_TITLE);
+  await page.keyboard.press('Escape');
+}
 
 test('persists changed post-analysis metadata for a class overview', async ({ page }) => {
   await installRuntimeMock(page, createChangedMetadataScenario('class'));
@@ -48,13 +84,10 @@ test('persists changed post-analysis metadata for standalone Heatmaps without a 
   await installRuntimeMock(page, createChangedMetadataScenario('heatmaps'));
   await page.goto('/');
   await page.getByRole('menuitem', { name: 'Heatmaps', exact: true }).click();
-  const classSelect = page.getByRole('combobox', { name: 'Class', exact: true });
-  await classSelect.click();
-  await selectVisibleOption(page, POST_ANALYSIS_CLASS_NAME);
+  await selectPostAnalysisClass(page);
   const assignments = page.getByRole('combobox', { name: 'Assignments', exact: true });
   await expect(assignments).toBeEnabled();
-  await assignments.click();
-  await selectVisibleOption(page, POST_ANALYSIS_ASSIGNMENT_TITLE);
+  await toggleAssignmentDefinition(page);
   await expect(stickyTableWrapper(page)).toBeVisible();
 
   const calls = await getMethodCalls(page);
@@ -66,13 +99,11 @@ test('persists changed post-analysis metadata for standalone Heatmaps without a 
   expect(calls.indexOf('updateABClass')).toBeLessThan(calls.lastIndexOf('getABClass'));
   expect(calls).toContain('getAssignment');
 
-  // Removing and restoring the selected assignment commits two visible dataset
+  // Removing and restoring the selected definition commits two visible dataset
   // changes, exercising post-commit effects against the same loaded source.
-  await assignments.click();
-  await selectVisibleOption(page, POST_ANALYSIS_ASSIGNMENT_TITLE);
+  await toggleAssignmentDefinition(page);
   await expect(stickyTableWrapper(page)).toHaveCount(0);
-  await assignments.click();
-  await selectVisibleOption(page, POST_ANALYSIS_ASSIGNMENT_TITLE);
+  await toggleAssignmentDefinition(page);
   await expect(stickyTableWrapper(page)).toBeVisible();
   const updateCountAssertion = expect
     .poll(async () => {
@@ -89,13 +120,10 @@ test('writes a refreshed newer assignment version exactly once', async ({ page }
   await installRuntimeMock(page, createLaterVersionMetadataScenario());
   await page.goto('/');
   await page.getByRole('menuitem', { name: 'Heatmaps', exact: true }).click();
-  const classSelect = page.getByRole('combobox', { name: 'Class', exact: true });
-  await classSelect.click();
-  await selectVisibleOption(page, POST_ANALYSIS_CLASS_NAME);
+  await selectPostAnalysisClass(page);
   const assignments = page.getByRole('combobox', { name: 'Assignments', exact: true });
   await expect(assignments).toBeEnabled();
-  await assignments.click();
-  await selectVisibleOption(page, POST_ANALYSIS_ASSIGNMENT_TITLE);
+  await toggleAssignmentDefinition(page);
   await expect(stickyTableWrapper(page)).toBeVisible();
   await expect
     .poll(async () => {

@@ -2,10 +2,10 @@
  * Multi-select with a select-all / select-none dropdown header (issue #342).
  *
  * @remarks
- * The standalone Heatmaps selection bar renders this component once per dependent
- * control (Topics, Assignments), passing that control's cascade-derived options and
- * selection, so the header logic exists once rather than being duplicated across
- * the two Selects.
+ * The standalone Heatmaps selection bar renders this component once per selection
+ * control (Classes, Topics and Assignments), passing each control's
+ * selection-model options and selection, so the header logic exists once rather
+ * than being duplicated across the three Selects.
  *
  * **Controlled query.** The search query is controlled through
  * `showSearch.searchValue`, so the tracked value is exactly the query the dropdown
@@ -44,13 +44,13 @@ export type SelectAllDropdownHeaderProperties = Readonly<{
   labelledBy: string;
   /** Id of the disabled-reason description node, when the control is disabled. */
   describedBy?: string;
-  /** Whether the control is disabled (no class loaded). */
+  /** Whether the control is disabled; the dependent controls disable until a class document has loaded. */
   disabled: boolean;
   /** Placeholder shown before a value is selected. */
   placeholder: string;
   /** Copy shown when no option matches the query. */
   notFoundContent: string;
-  /** Control qualifier used in the header accessible names ("topics" / "assignments"). */
+  /** Control qualifier used in the header accessible names ("classes" / "topics" / "assignments"). */
   controlName: string;
   /** Full option list (post topic cascade, pre search). */
   options: readonly SelectAllDropdownHeaderOption[];

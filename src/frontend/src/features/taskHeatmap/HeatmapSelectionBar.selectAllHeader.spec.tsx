@@ -3,34 +3,36 @@
  * standalone Heatmaps selection bar.
  *
  * @remarks
- * The header is rendered by a feature-local wrapper component that does not exist during
- * the red phase. These tests therefore drive the behaviour through the real
- * `HeatmapSelectionBar` surface: importing an absent module would fail for the wrong
- * reason, whereas asserting the rendered behaviour keeps the suite valid once the green
- * wrapper lands. The contract under test is `docs/plans/SPEC.md` decision 5 and
- * `docs/plans/HEATMAP_SELECTION_LAYOUT.md`.
+ * The tests drive the behaviour through the real `HeatmapSelectionBar` surface,
+ * asserting the rendered behaviour rather than importing the wrapper directly
+ * (`SPEC.md` decision 5, `MULTI_CLASS_HEATMAP_LAYOUT.md` §2). The shared
+ * harness (`@/test/heatmapBuilderSurfaceTestHelpers`) applies the component's
+ * callbacks through the real `selectionCascadeReducer`, so union, cascade and
+ * select-none outcomes are pinned as observable selection state rather than as
+ * callback spies.
  *
- * A stateful harness applies the component's callbacks through the real
- * `selectionCascadeReducer`, so union, cascade and select-none outcomes are pinned as
- * observable selection state rather than as callback spies.
+ * Class options come from the canonical synthetic `medium` profile's committed class
+ * partials; the topics/assignments fixtures are factory-built local inputs for the
+ * header mechanics.
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useReducer } from 'react';
-import { renderWithFrontendProviders } from '@/test/renderWithFrontendProviders';
+import {
+  CLASS_LABELS_SORTED,
+  MEDIUM_CLASS_PARTIALS,
+  readHeatmapsSelectionProbe,
+  renderHeatmapsSelectionBarHarness,
+} from '@/test/heatmapBuilderSurfaceTestHelpers';
 import { createAssignmentPartial, createDefinitionPartial } from '@/test/dataAnalysis/fixtures';
 import { createHeatmapClassFull } from '@/test/dataAnalysis/heatmapFixtures';
-import { createFixtureClassPartial } from '@/test/classes/classesPageTestHelpers';
 import { requireElement } from '@/test/shared/domGuards';
-import { HeatmapSelectionBar } from './HeatmapSelectionBar';
-import { selectionCascadeReducer, type SelectionState } from './selectionCascade';
+import type { SelectionState } from './selectionCascade';
 import type { AssignmentDefinitionPartial } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
-import type { ClassPartial } from '@/services/googleClassrooms/classPartialsService';
 
-/** The single class ID shared by every fixture in this suite. */
+/** The single class ID shared by every factory fixture in this suite. */
 const CLASS_ID = 'class-abc-123';
 
 /** Accessible names required by the layout spec. */
@@ -38,10 +40,14 @@ const SELECT_ALL_TOPICS = 'Select all topics';
 const SELECT_NONE_TOPICS = 'Select none topics';
 const SELECT_ALL_ASSIGNMENTS = 'Select all assignments';
 const SELECT_NONE_ASSIGNMENTS = 'Select none assignments';
+const SELECT_ALL_CLASSES = 'Select all classes';
+const SELECT_NONE_CLASSES = 'Select none classes';
+
+/** Class option labels, destructured for readable assertions. */
+const [, secondClassLabel] = CLASS_LABELS_SORTED;
 
 /**
  * Build one definition partial with a distinct title and topic label.
- *
  * @param {string} definitionKey - The assignment-definition key.
  * @param {string} primaryTitle - The resolved assignment title.
  * @param {string} primaryTopicKey - The resolved primary topic key.
@@ -63,7 +69,6 @@ function makePartial(
 
 /**
  * Build one class assignment entry.
- *
  * @param {string} assignmentId - The Classroom assignment ID.
  * @param {string} definitionKey - The assignment-definition key it resolves through.
  * @returns {ClassFull['assignments'][number]} A class-assignment fixture.
@@ -94,10 +99,6 @@ const CLASS_FULL: ClassFull = createHeatmapClassFull({
   ],
 });
 
-const CLASS_PARTIALS: ClassPartial[] = [
-  createFixtureClassPartial({ classId: CLASS_ID, className: 'Test Class 7A' }),
-];
-
 const SINGLE_OPTION_PARTIALS: AssignmentDefinitionPartial[] = [
   makePartial('def-solo', 'Solo Task', 'topic-solo', 'Solo Topic'),
 ];
@@ -113,8 +114,7 @@ type HarnessProperties = Readonly<{
 }>;
 
 /**
- * Render the selection bar with real cascade state behind its callbacks.
- *
+ * Render the bar through the shared harness with this suite's factory fixtures.
  * @param {HarnessProperties} properties - Initial selection and optional fixtures.
  * @returns {void}
  */
@@ -123,53 +123,16 @@ function renderSelectionBar({
   classFull = CLASS_FULL,
   partials = ASSIGNMENT_DEFINITION_PARTIALS,
 }: HarnessProperties): void {
-  /**
-   * Render the selection bar against real cascade reducer state.
-   *
-   * @returns {React.JSX.Element} The selection bar plus the selection probe.
-   */
-  function SelectionHarness(): React.JSX.Element {
-    const [selection, dispatch] = useReducer(selectionCascadeReducer, initialSelection);
-
-    return (
-      <>
-        <HeatmapSelectionBar
-          selection={selection}
-          classPartials={CLASS_PARTIALS}
-          assignmentDefinitionPartials={partials}
-          classFull={classFull}
-          onSelectClass={(classId) => dispatch({ type: 'selectClass', classId })}
-          onChangeTopics={(topicKeys, assignmentTopicKeys) =>
-            dispatch({ type: 'changeTopics', topicKeys, assignmentTopicKeys })
-          }
-          onChangeAssignments={(assignmentIds) =>
-            dispatch({ type: 'changeAssignments', assignmentIds })
-          }
-        />
-        <div data-testid="selection-state">{JSON.stringify(selection)}</div>
-      </>
-    );
-  }
-
-  renderWithFrontendProviders(<SelectionHarness />);
-}
-
-/**
- * Read the current cascade selection from the harness probe.
- *
- * @returns {SelectionState} The rendered selection state.
- */
-function readSelection(): SelectionState {
-  const probe = requireElement(
-    screen.getByTestId('selection-state'),
-    'Expected the selection probe.'
-  );
-  return JSON.parse(probe.textContent ?? '') as SelectionState;
+  renderHeatmapsSelectionBarHarness({
+    initialSelection,
+    classPartials: MEDIUM_CLASS_PARTIALS,
+    assignmentDefinitionPartials: partials,
+    classFull,
+  });
 }
 
 /**
  * Resolve a labelled combobox.
- *
  * @param {RegExp} name - Accessible-name pattern.
  * @returns {HTMLElement} The combobox input.
  */
@@ -179,7 +142,6 @@ function combobox(name: RegExp): HTMLElement {
 
 /**
  * Resolve the allow-clear control of a labelled multi-select.
- *
  * @param {RegExp} name - Accessible-name pattern of the combobox.
  * @returns {HTMLElement} The allow-clear control.
  */
@@ -196,7 +158,6 @@ function allowClearControl(name: RegExp): HTMLElement {
 
 /**
  * Assert a string array without depending on dispatch order.
- *
  * @param {readonly string[]} actual - The observed values.
  * @param {readonly string[]} expected - The expected values.
  * @returns {void}
@@ -214,9 +175,22 @@ beforeEach(() => {
 });
 
 describe('HeatmapSelectionBar — select-all header presence', () => {
+  it('renders the classes header with control-qualified accessible names when more than one class is listed', async () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [], topicKeys: [], definitionKeys: [] },
+    });
+
+    await user.click(combobox(/classes/i));
+
+    // Harness sanity: the dropdown is open and lists the corpus classes before the header check.
+    expect(screen.getByRole('option', { name: secondClassLabel })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: SELECT_ALL_CLASSES })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: SELECT_NONE_CLASSES })).toBeInTheDocument();
+  });
+
   it('renders the topics header with control-qualified accessible names when more than one topic is listed', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: [], assignmentIds: [] },
+      initialSelection: { classIds: [CLASS_ID], topicKeys: [], definitionKeys: [] },
     });
 
     await user.click(combobox(/topics/i));
@@ -231,7 +205,7 @@ describe('HeatmapSelectionBar — select-all header presence', () => {
 
   it('renders the assignments header with control-qualified accessible names', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: [], assignmentIds: [] },
+      initialSelection: { classIds: [CLASS_ID], topicKeys: [], definitionKeys: [] },
     });
 
     await user.click(combobox(/assignments/i));
@@ -243,7 +217,7 @@ describe('HeatmapSelectionBar — select-all header presence', () => {
 
   it('omits the header when the control lists at most one option', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: [], assignmentIds: [] },
+      initialSelection: { classIds: [CLASS_ID], topicKeys: [], definitionKeys: [] },
       classFull: SINGLE_OPTION_CLASS_FULL,
       partials: SINGLE_OPTION_PARTIALS,
     });
@@ -268,20 +242,24 @@ describe('HeatmapSelectionBar — select-all header presence', () => {
 });
 
 describe('HeatmapSelectionBar — select all scope', () => {
-  it('unions every shown assignment into the existing selection when no query is active', async () => {
+  it('unions every shown definition into the existing selection when no query is active', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: [], assignmentIds: ['a-linear'] },
+      initialSelection: {
+        classIds: [CLASS_ID],
+        topicKeys: [],
+        definitionKeys: ['def-linear'],
+      },
     });
 
     await user.click(combobox(/assignments/i));
     await user.click(screen.getByRole('checkbox', { name: SELECT_ALL_ASSIGNMENTS }));
 
-    const selection = readSelection();
-    expectSameValues(selection.assignmentIds, [
-      'a-linear',
-      'a-quadratic',
-      'a-circle',
-      'a-triangle',
+    const selection = readHeatmapsSelectionProbe();
+    expectSameValues(selection.definitionKeys, [
+      'def-linear',
+      'def-quadratic',
+      'def-circle',
+      'def-triangle',
     ]);
     expect(selection.topicKeys).toEqual([]);
 
@@ -289,9 +267,13 @@ describe('HeatmapSelectionBar — select all scope', () => {
     expect(screen.getByRole('option', { name: 'Circle Theorems' })).toBeInTheDocument();
   });
 
-  it('narrows assignment select-all to the active topic cascade', async () => {
+  it('narrows definition select-all to the active topic cascade', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: ['topic-geometry'], assignmentIds: [] },
+      initialSelection: {
+        classIds: [CLASS_ID],
+        topicKeys: ['topic-geometry'],
+        definitionKeys: [],
+      },
     });
 
     await user.click(combobox(/assignments/i));
@@ -299,14 +281,18 @@ describe('HeatmapSelectionBar — select all scope', () => {
     expect(screen.queryByRole('option', { name: 'Linear Equations' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: SELECT_ALL_ASSIGNMENTS }));
 
-    const selection = readSelection();
-    expectSameValues(selection.assignmentIds, ['a-circle', 'a-triangle']);
+    const selection = readHeatmapsSelectionProbe();
+    expectSameValues(selection.definitionKeys, ['def-circle', 'def-triangle']);
     expect(selection.topicKeys).toEqual(['topic-geometry']);
   });
 
-  it('unions only query-matching assignments and keeps the query after the header click', async () => {
+  it('unions only query-matching definitions and keeps the query after the header click', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: [], assignmentIds: ['a-linear'] },
+      initialSelection: {
+        classIds: [CLASS_ID],
+        topicKeys: [],
+        definitionKeys: ['def-linear'],
+      },
     });
 
     const assignments = combobox(/assignments/i);
@@ -318,14 +304,14 @@ describe('HeatmapSelectionBar — select all scope', () => {
 
     await user.click(screen.getByRole('checkbox', { name: SELECT_ALL_ASSIGNMENTS }));
 
-    expectSameValues(readSelection().assignmentIds, ['a-linear', 'a-circle']);
+    expectSameValues(readHeatmapsSelectionProbe().definitionKeys, ['def-linear', 'def-circle']);
     expect(assignments).toHaveValue('circle');
     expect(screen.getByRole('option', { name: 'Circle Theorems' })).toBeInTheDocument();
   });
 
   it('unions only query-matching topics using a case-insensitive label match', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: [], assignmentIds: [] },
+      initialSelection: { classIds: [CLASS_ID], topicKeys: [], definitionKeys: [] },
     });
 
     const topics = combobox(/topics/i);
@@ -337,13 +323,17 @@ describe('HeatmapSelectionBar — select all scope', () => {
 
     await user.click(screen.getByRole('checkbox', { name: SELECT_ALL_TOPICS }));
 
-    expect(readSelection().topicKeys).toEqual(['topic-algebra']);
+    expect(readHeatmapsSelectionProbe().topicKeys).toEqual(['topic-algebra']);
     expect(topics).toHaveValue('ALGEBRA');
   });
 
-  it('clears a selected assignment whose topic drops out when all shown topics are selected', async () => {
+  it('clears a selected definition whose topic drops out when all shown topics are selected', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: [], assignmentIds: ['a-linear'] },
+      initialSelection: {
+        classIds: [CLASS_ID],
+        topicKeys: [],
+        definitionKeys: ['def-linear'],
+      },
     });
 
     const topics = combobox(/topics/i);
@@ -356,19 +346,19 @@ describe('HeatmapSelectionBar — select all scope', () => {
 
     await user.click(screen.getByRole('checkbox', { name: SELECT_ALL_TOPICS }));
 
-    const selection = readSelection();
+    const selection = readHeatmapsSelectionProbe();
     expect(selection.topicKeys).toEqual(['topic-geometry']);
-    expect(selection.assignmentIds).toEqual([]);
+    expect(selection.definitionKeys).toEqual([]);
   });
 });
 
 describe('HeatmapSelectionBar — select none', () => {
-  it('clears the topic selection regardless of the query and keeps the assignment selection', async () => {
+  it('clears the topic selection regardless of the query and keeps the definition selection', async () => {
     renderSelectionBar({
       initialSelection: {
-        classId: CLASS_ID,
+        classIds: [CLASS_ID],
         topicKeys: ['topic-algebra', 'topic-geometry'],
-        assignmentIds: ['a-linear', 'a-circle'],
+        definitionKeys: ['def-linear', 'def-circle'],
       },
     });
 
@@ -377,18 +367,18 @@ describe('HeatmapSelectionBar — select none', () => {
     await user.type(topics, 'algebra');
     await user.click(screen.getByRole('button', { name: SELECT_NONE_TOPICS }));
 
-    const selection = readSelection();
+    const selection = readHeatmapsSelectionProbe();
     expect(selection.topicKeys).toEqual([]);
-    expectSameValues(selection.assignmentIds, ['a-linear', 'a-circle']);
+    expectSameValues(selection.definitionKeys, ['def-linear', 'def-circle']);
     expect(topics).toHaveValue('algebra');
   });
 
-  it('clears the full assignment selection regardless of the query', async () => {
+  it('clears the full definition selection regardless of the query', async () => {
     renderSelectionBar({
       initialSelection: {
-        classId: CLASS_ID,
+        classIds: [CLASS_ID],
         topicKeys: ['topic-geometry'],
-        assignmentIds: ['a-linear', 'a-circle'],
+        definitionKeys: ['def-linear', 'def-circle'],
       },
     });
 
@@ -397,8 +387,8 @@ describe('HeatmapSelectionBar — select none', () => {
     await user.type(assignments, 'linear');
     await user.click(screen.getByRole('button', { name: SELECT_NONE_ASSIGNMENTS }));
 
-    const selection = readSelection();
-    expect(selection.assignmentIds).toEqual([]);
+    const selection = readHeatmapsSelectionProbe();
+    expect(selection.definitionKeys).toEqual([]);
     expect(selection.topicKeys).toEqual(['topic-geometry']);
     expect(assignments).toHaveValue('linear');
   });
@@ -408,9 +398,9 @@ describe('HeatmapSelectionBar — select-all checkbox state', () => {
   it('is checked when every shown topic is selected', async () => {
     renderSelectionBar({
       initialSelection: {
-        classId: CLASS_ID,
+        classIds: [CLASS_ID],
         topicKeys: ['topic-algebra', 'topic-geometry'],
-        assignmentIds: [],
+        definitionKeys: [],
       },
     });
 
@@ -423,7 +413,11 @@ describe('HeatmapSelectionBar — select-all checkbox state', () => {
 
   it('is indeterminate when only some shown topics are selected', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: ['topic-algebra'], assignmentIds: [] },
+      initialSelection: {
+        classIds: [CLASS_ID],
+        topicKeys: ['topic-algebra'],
+        definitionKeys: [],
+      },
     });
 
     await user.click(combobox(/topics/i));
@@ -436,9 +430,9 @@ describe('HeatmapSelectionBar — select-all checkbox state', () => {
   it('is unchecked and not indeterminate when the query matches no topics', async () => {
     renderSelectionBar({
       initialSelection: {
-        classId: CLASS_ID,
+        classIds: [CLASS_ID],
         topicKeys: ['topic-algebra', 'topic-geometry'],
-        assignmentIds: [],
+        definitionKeys: [],
       },
     });
 
@@ -455,7 +449,11 @@ describe('HeatmapSelectionBar — select-all checkbox state', () => {
 
   it('checks select-all for query-matching options only and excludes hidden options from the union', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: ['topic-algebra'], assignmentIds: [] },
+      initialSelection: {
+        classIds: [CLASS_ID],
+        topicKeys: ['topic-algebra'],
+        definitionKeys: [],
+      },
     });
 
     const topics = combobox(/topics/i);
@@ -472,14 +470,18 @@ describe('HeatmapSelectionBar — select-all checkbox state', () => {
 
     await user.click(checkbox);
 
-    expect(readSelection().topicKeys).toEqual(['topic-algebra']);
+    expect(readHeatmapsSelectionProbe().topicKeys).toEqual(['topic-algebra']);
   });
 });
 
 describe('HeatmapSelectionBar — search query handling', () => {
   it('retains characters typed after clearing the selection while the query is empty', async () => {
     renderSelectionBar({
-      initialSelection: { classId: CLASS_ID, topicKeys: ['topic-algebra'], assignmentIds: [] },
+      initialSelection: {
+        classIds: [CLASS_ID],
+        topicKeys: ['topic-algebra'],
+        definitionKeys: [],
+      },
     });
 
     const topics = combobox(/topics/i);

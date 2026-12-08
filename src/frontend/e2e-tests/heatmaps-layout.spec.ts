@@ -32,6 +32,9 @@ test('populated Heatmaps stays fluid across viewport widths without widening cap
   await expect(page.getByRole('combobox').nth(TOPICS_CONTROL_INDEX)).toBeEnabled();
   await page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX).click();
   await selectVisibleOption(page, HEATMAP_ASSIGNMENT_DISPLAY_TITLE);
+  // The multi-select keeps its dropdown open; close it so the geometry below
+  // is measured without a dropdown overlaying the content region.
+  await page.keyboard.press('Escape');
 
   const table = stickyTableWrapper(page);
   await expect(table).toBeVisible();

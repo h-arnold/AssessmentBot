@@ -21,7 +21,8 @@ export const pageContent = {
     summary: 'Build task heatmaps by selecting a class, topics, and assignments.',
     noClassEmpty: 'Select a class to build a heatmap.',
     noAssignmentsEmpty: 'Select one or more assignments to build a heatmap.',
-    selectionDisabledReason: 'Select a class first',
+    selectionDisabledReason: 'Select at least one class first',
+    selectionLoadingReason: 'Loading class data',
   },
   settings: {
     heading: 'Settings',

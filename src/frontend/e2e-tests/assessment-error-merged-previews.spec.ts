@@ -13,10 +13,10 @@
  * The canonical `medium` corpus gives exactly the pair the layout spec names:
  * `assignment-2-0` and `assignment-2-4` both map to `definition-0-slides`.
  * `assignment-2-4` carries five submissions including Taylor Yundt-Hermiston's
- * assessment `E`; `assignment-2-0` carries none. Selecting both therefore proves
- * that the `E` reasoning and content come only from the instance that has them,
- * and that a student with no submission in either instance keeps the legitimate
- * no-submission placeholder rather than inheriting the other instance's error.
+ * assessment `E`; `assignment-2-0` carries none. Selecting the shared
+ * definition brings both into the merge: the `E` reasoning and content must
+ * come only from the instance that has them, and a student with no submission
+ * in either keeps the legitimate placeholder rather than the other's error.
  *
  * Every response is a route-controlled queue built from the committed canonical
  * records. No live Google or LLM call is made.
@@ -47,7 +47,7 @@ import {
 } from './helpers/assessment-error-preview-journeys';
 import { stickyTableHeaderHolder, stickyTableWrapper } from './helpers/sticky-table-locators';
 import { ASSIGNMENTS_CONTROL_INDEX, CLASS_CONTROL_INDEX } from './helpers/shell-controls';
-import { readClosedPageOverflowWidth } from './helpers/task-preview-source-link-geometry';
+import { readSettledClosedOverflowWidth } from './helpers/task-preview-source-link-geometry';
 import { pageContent } from '@/pages/pageContent';
 import {
   SOURCE_ACTION_LABEL,
@@ -125,16 +125,16 @@ const MERGED_INSTANCE_COUNT = 2;
 const WRAPPED_LINE_RATIO = 1.9;
 
 /**
- * Build a `getAssignment` queue serving the two instances in selection order.
+ * Build a `getAssignment` queue serving the two shared instances in read order.
  *
  * @remarks
- * The builder issues the reads in `selectedAssignmentIds` order, which for these
- * journeys is the order the options were clicked. The second instance is the
- * first one in `classFull.assignments` order, so it wins the shared column's
- * identity; the first instance is the one that carries the `E`.
+ * Selecting the shared definition expands it to its class instances in
+ * `classFull.assignments` order, and the merged surface reads them in that
+ * order: the empty `assignment-2-0` read is served first and wins the shared
+ * column's identity; the `assignment-2-4` read carries the `E`.
  *
- * @param {ResponseItem} firstEntry - Entry served for the first selection.
- * @param {ResponseItem} secondEntry - Entry served for the second selection.
+ * @param {ResponseItem} firstEntry - Entry served for the first read.
+ * @param {ResponseItem} secondEntry - Entry served for the second read.
  * @returns {ResponseItem[]} The alternating queue.
  */
 function alternatingQueue(firstEntry: ResponseItem, secondEntry: ResponseItem): ResponseItem[] {
@@ -176,15 +176,14 @@ async function openSharedInstances(page: Page): Promise<void> {
 }
 
 /**
- * Install the scenario and open the merged heatmap with both shared instances
- * selected.
+ * Install the scenario and open the merged heatmap with the shared definition
+ * selected, so both of its instances take part in the merge.
  *
  * @remarks
- * `openMergedHeatmap` from the shared helper cannot be used here because both
- * options render the same label: selecting by label alone would toggle the
- * first choice off. The occurrence index disambiguates them, and the options
- * follow `classFull.assignments` order, so index 0 is `assignment-2-0` and
- * index 1 is `assignment-2-4`.
+ * The Assignments control offers one option per definition, so the two
+ * same-titled instances are not picked individually: selecting the shared
+ * definition's single option expands it to every matching instance in
+ * `classFull.assignments` order, `assignment-2-0` before `assignment-2-4`.
  *
  * @param {Page} page - The Playwright page.
  * @param {ReadonlyArray<ResponseItem>} assignmentQueue - The `getAssignment` queue.
@@ -209,14 +208,21 @@ async function openMergedSharedDefinition(
 
   await page.getByRole('combobox').nth(CLASS_CONTROL_INDEX).click();
   await selectVisibleOption(page, ERROR_CLASS_NAME);
+  // Multi-select: the dropdown stays open, so assert the tag then close it.
+  await expect(
+    page
+      .locator('.ant-select')
+      .nth(CLASS_CONTROL_INDEX)
+      .locator('.ant-select-selection-item')
+      .filter({ hasText: ERROR_CLASS_NAME })
+  ).toHaveCount(1);
+  await page.keyboard.press('Escape');
 
+  // One option per definition: selecting it once covers both instances.
   const sharedTitle = assignmentCardTitle(SHARED_FIRST_ASSIGNMENT_ID);
-  // Both instances share one definition, so both options carry the same label.
-  // The occurrence index is the only honest way to choose each instance.
   await page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX).click();
-  await selectVisibleOption(page, sharedTitle, 0);
-  await page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX).click();
-  await selectVisibleOption(page, sharedTitle, 1);
+  await selectVisibleOption(page, sharedTitle);
+  await page.keyboard.press('Escape');
 
   await expect(stickyTableWrapper(page)).toBeVisible();
 }
@@ -279,10 +285,9 @@ test.describe('Merged heatmap — explicit assessment errors', () => {
   test('keeps the shared-definition E on its own instance and leaks nothing to the other', async ({
     page,
   }) => {
-    // The first selection is `assignment-2-0` (no submissions; first in
-    // `classFull.assignments` order, so it owns the shared column); the second
-    // is `assignment-2-4`, the instance carrying the assessment E. Both feed
-    // one shared column, so the E must travel with the instance that owns it.
+    // Definition expansion orders `assignment-2-0` (no submissions) first, so
+    // it owns the shared column; `assignment-2-4` carries the E. Both feed
+    // one column set, so the E must travel with the instance that owns it.
     await openSharedInstances(page);
 
     // The shared definition collapses to one column set, not two.
@@ -455,9 +460,9 @@ test.describe('Merged heatmap — explicit assessment errors', () => {
     await page.mouse.move(0, 0);
 
     // The suite's narrow convention: populate at desktop width, then resize.
-    // The shell already overflows slightly at 390px; opening a preview must not
-    // widen that overflow.
-    const closedOverflowWidth = await readClosedPageOverflowWidth(page, 'narrow merged preview');
+    // The resized page is read only once its width has settled, so the
+    // "no new overflow" comparison starts from a number at rest.
+    const closedOverflowWidth = await readSettledClosedOverflowWidth(page, 'narrow merged preview');
 
     const trigger = page.getByRole('button', { name: SOURCE_LESS_CELL });
     await trigger.scrollIntoViewIfNeeded();

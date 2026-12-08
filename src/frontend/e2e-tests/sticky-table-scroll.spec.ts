@@ -319,6 +319,10 @@ async function openSurface(
     await expect(page.getByRole('combobox').nth(TOPICS_CONTROL_INDEX)).toBeEnabled();
     await page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX).click();
     await selectVisibleOption(page, HEATMAP_ASSIGNMENT_DISPLAY_TITLE);
+    // The multi-select keeps its dropdown open after a pick; close it so the
+    // sticky-table geometry below is measured without a dropdown overlaying
+    // the content region.
+    await page.keyboard.press('Escape');
   } else {
     await openHeatmapClass(page);
     if (surface === 'embedded') {
