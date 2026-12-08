@@ -2,7 +2,7 @@
 description: Provides impartial second-pass review of planning artefacts before implementation starts
 mode: all
 steps: 100
-model: mistral/zai-glm-5-3
+model: vibe-agent/mistral-large-4-0
 permissions:
   - action: edit
     resource: '*'

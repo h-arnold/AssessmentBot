@@ -1,7 +1,7 @@
 ---
 description: Inspects code for AI-slop, duplication, unnecessary complexity, and stale code
 mode: all
-model: mistral/mistral-large-4
+model: vibe-agent/mistral-large-4-0
 steps: 100
 ---
 

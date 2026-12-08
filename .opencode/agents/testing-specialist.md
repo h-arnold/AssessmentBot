@@ -1,7 +1,7 @@
 ---
 description: Creates, maintains, and debugs Vitest unit/component tests and backend tests
 mode: all
-model: opencode-go/hy4-flash-free
+model: vibe-agent/zai-glm-5-3-flash
 steps: 100
 permissions:
   - action: edit

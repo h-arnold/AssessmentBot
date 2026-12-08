@@ -1,7 +1,7 @@
 ---
 description: Implements code changes in an idiomatic and type-safe manner with validated results
 mode: all
-model: opencode-go/hy4-flash-free
+model: vibe-agent/zai-glm-5-3-flash
 steps: 100
 permissions:
   - action: edit
