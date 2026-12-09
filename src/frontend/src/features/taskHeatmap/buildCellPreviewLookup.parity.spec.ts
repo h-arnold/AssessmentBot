@@ -23,6 +23,7 @@ import type { AssignmentFull } from '@/services/assignmentAssessment/assignmentA
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
 import { createComputedMetricResult } from '@/test/dataAnalysis/fixtures';
+import { selectSubmissionStudentId } from '@/test/taskHeatmap/previewFixtures';
 
 const DEFINITION_KEY = 'def-xyz';
 const ASSIGNMENT_ID = 'a-1';
@@ -206,7 +207,7 @@ const analyserResultFixture: AveragingResult = {
 
 describe('buildCellPreviewLookup cross-fetch parity', () => {
   it('produces lookup inner keys identical to the embedded heatmap column taskKeys for the same assignment', () => {
-    const lookup = buildCellPreviewLookup(assignmentFullFixture);
+    const lookup = buildCellPreviewLookup(assignmentFullFixture, selectSubmissionStudentId);
     const heatmap = adaptMetricsToHeatmap(
       analyserResultFixture,
       classFullFixture,
@@ -397,7 +398,7 @@ describe('buildCellPreviewLookup merged-path taskKey parity', () => {
       mergedPartials
     );
 
-    const lookup = buildCellPreviewLookup(mergedAssignmentFull);
+    const lookup = buildCellPreviewLookup(mergedAssignmentFull, selectSubmissionStudentId);
 
     const expectedTaskKeys = new Set(merged.taskColumns.map((column) => column.taskKey));
     const actualTaskKeys = new Set(lookup.get(MERGED_STUDENT_ID)?.keys());

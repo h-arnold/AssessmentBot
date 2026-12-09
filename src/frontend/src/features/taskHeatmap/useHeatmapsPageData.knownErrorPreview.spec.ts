@@ -21,7 +21,7 @@ import {
   createClassFull,
   createMockQueryResult,
 } from '@/test/heatmapsPageDataFixtures';
-import { createHeatmapMergedResult as createMergedResult } from '@/test/dataAnalysis/heatmapFixtures';
+import { createClassProjectionFor } from '@/test/dataAnalysis/heatmapFixtures';
 import { createSubmission, createSubmissionItem } from '@/test/dataAnalysis/fixtures';
 
 const {
@@ -114,7 +114,10 @@ function installKnownErrorScenario(
     });
   });
   mockAnalyse.mockReturnValue([createAveragingResult()]);
-  mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
+  // Post-Section-6 the merged adapter returns a per-class `ClassHeatmapProjection`
+  // whose `classId` the merge stamps onto `sourceAssignments`, so the fixture must
+  // carry the projection identity for the `(classId, assignmentId)` preview pairing.
+  mockAdaptMergedHeatmap.mockReturnValue(createClassProjectionFor(DEFAULT_CLASS_ID));
 }
 
 const PENDING_FULL_READ = { isPending: true, isError: false, data: null };

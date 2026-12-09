@@ -96,13 +96,6 @@ export type HeatmapsAnalysisResult = Readonly<{
   analyserError: Error | null;
   /** The first projection-kind exclusion's error; removed by Section 8's multi-class surface state. */
   adapterError: Error | null;
-  /**
-   * Every analysed class's expanded instance assignment IDs, in analysed
-   * (selected-class) order, from the same deferred-selection stage the
-   * analysis ran in, so the merged-preview assembly's inputs cover all of
-   * them and move in one derivation stage.
-   */
-  analysedAssignmentIds: readonly string[];
 }>;
 
 /** One class's read state, classified per render from its query result. */
@@ -452,11 +445,6 @@ export function useHeatmapsAnalysis(inputs: HeatmapsAnalysisInputs): HeatmapsAna
     [analysed]
   );
 
-  const analysedAssignmentIds = useMemo<readonly string[]>(
-    () => analysed.flatMap((entry) => entry.selectedAssignmentIds),
-    [analysed]
-  );
-
   // Multi-class merge (Section 5): every analysed projection, in selected-
   // class order, merged into one `MergedHeatmapResult`. The deferred selection
   // built them, so its length is `selectedClassCount` (it counts excluded and
@@ -483,6 +471,5 @@ export function useHeatmapsAnalysis(inputs: HeatmapsAnalysisInputs): HeatmapsAna
     mergedResult,
     analyserError: firstExclusionError(exclusions, 'analysis'),
     adapterError: firstExclusionError(exclusions, 'projection'),
-    analysedAssignmentIds,
   };
 }

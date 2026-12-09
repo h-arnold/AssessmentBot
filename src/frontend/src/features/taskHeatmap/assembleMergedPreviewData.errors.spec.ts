@@ -3,13 +3,15 @@
  *
  * Pins that a merged preview's error cause and reasoning always come from the
  * same first-selected assignment instance that supplies its content and source
- * link. Two assignment instances sharing one definition key collapse onto one
- * composite `taskKey`; the second instance's reasoning and cause must never leak
- * into the merged cell, and a first instance with no recorded cause must not be
- * "upgraded" by a later instance that has one.
+ * link. Two assignment instances of one definition inside one class share one
+ * row key (`classId::studentId`) and one composite `taskKey`; the second
+ * instance's reasoning and cause must never leak into the merged cell, and a
+ * first instance with no recorded cause must not be "upgraded" by a later
+ * instance that has one.
  *
- * The fixtures are local probes: this module merges already-built lookups, so no
- * corpus record is needed to describe the merge identity contract.
+ * The fixtures are local probes: this module merges already-built lookups, so
+ * no corpus record is needed to describe the merge identity contract. Lookups
+ * are keyed by row key, never the bare studentId.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -18,12 +20,16 @@ import type { AssignmentPreviewInput } from './assembleMergedPreviewData';
 import type { AssessmentError, CellPreviewData, CellPreviewLookup } from './buildCellPreviewLookup';
 import type { MergedHeatmapTaskColumn } from '@/services/dataAnalysis/heatmapAdapter.merged';
 
+/** Class both collapsed assignment instances belong to. */
+const SHARED_CLASS_ID = 'class-shared';
 /** Shared definition key for the two collapsed assignment instances. */
 const SHARED_DEFINITION_KEY = 'def-shared';
 /** Task identifier shared by both instances. */
 const SHARED_TASK_ID = 'task-shared';
 /** Composite key both instances collapse onto. */
 const SHARED_TASK_KEY = `${SHARED_DEFINITION_KEY}::${SHARED_TASK_ID}`;
+/** Row key both instances' students collapse onto. */
+const SHARED_ROW_KEY = `${SHARED_CLASS_ID}::student-1`;
 
 /** First-selected assignment identifier. */
 const FIRST_ASSIGNMENT_ID = 'assignment-first';
@@ -66,13 +72,13 @@ function cell(
 }
 
 /**
- * Build a single-entry lookup for the shared task key.
+ * Build a single-entry lookup for the shared task key, keyed by row key.
  *
  * @param {CellPreviewData} previewCell - The cell to index.
  * @returns {CellPreviewLookup} The lookup.
  */
 function lookupWith(previewCell: CellPreviewData): CellPreviewLookup {
-  return new Map([['student-1', new Map([[SHARED_TASK_KEY, previewCell]])]]);
+  return new Map([[SHARED_ROW_KEY, new Map([[SHARED_TASK_KEY, previewCell]])]]);
 }
 
 /**
@@ -108,12 +114,16 @@ function inputs(
 ): ReadonlyArray<AssignmentPreviewInput> {
   return [
     {
+      classId: SHARED_CLASS_ID,
+      definitionKey: SHARED_DEFINITION_KEY,
       assignmentId: LATER_ASSIGNMENT_ID,
       lookup: lookupWith(laterCell),
       isLoading: false,
       hasError: false,
     },
     {
+      classId: SHARED_CLASS_ID,
+      definitionKey: SHARED_DEFINITION_KEY,
       assignmentId: FIRST_ASSIGNMENT_ID,
       lookup: lookupWith(firstCell),
       isLoading: false,
@@ -132,12 +142,14 @@ describe('assembleMergedPreviewData error identity', () => {
       [column(FIRST_ASSIGNMENT_ID), column(LATER_ASSIGNMENT_ID)]
     );
 
-    const merged = result.mergedLookup.get('student-1')?.get(SHARED_TASK_KEY);
+    const merged = result.mergedLookup.get(SHARED_ROW_KEY)?.get(SHARED_TASK_KEY);
 
     // Content, reasoning and cause must all come from the same winning instance.
     expect(merged?.artifactContent).toBe('first');
     expect(merged?.reasoning.completeness).toBe(FIRST_REASONING);
     expect(merged?.errors.completeness).toEqual(FIRST_CAUSE);
+    // The bare studentId is never an outer key of the merged lookup.
+    expect(result.mergedLookup.has('student-1')).toBe(false);
   });
 
   it('never attaches the later instance reasoning to a first instance that records none', () => {
@@ -146,7 +158,7 @@ describe('assembleMergedPreviewData error identity', () => {
       [column(FIRST_ASSIGNMENT_ID), column(LATER_ASSIGNMENT_ID)]
     );
 
-    const merged = result.mergedLookup.get('student-1')?.get(SHARED_TASK_KEY);
+    const merged = result.mergedLookup.get(SHARED_ROW_KEY)?.get(SHARED_TASK_KEY);
 
     expect(merged?.artifactContent).toBe('first');
     expect(merged?.reasoning.completeness).toBeNull();
@@ -159,7 +171,7 @@ describe('assembleMergedPreviewData error identity', () => {
       [column(FIRST_ASSIGNMENT_ID), column(LATER_ASSIGNMENT_ID)]
     );
 
-    const merged = result.mergedLookup.get('student-1')?.get(SHARED_TASK_KEY);
+    const merged = result.mergedLookup.get(SHARED_ROW_KEY)?.get(SHARED_TASK_KEY);
 
     expect(merged?.errors.completeness).toEqual(FIRST_CAUSE);
     expect(merged?.reasoning.completeness).toBe(FIRST_REASONING);
@@ -168,21 +180,25 @@ describe('assembleMergedPreviewData error identity', () => {
   it('keeps distinct task keys as separate error entries', () => {
     const otherTaskKey = `${SHARED_DEFINITION_KEY}::other-task`;
     const firstLookup: CellPreviewLookup = new Map([
-      ['student-1', new Map([[SHARED_TASK_KEY, cell('first', FIRST_REASONING, FIRST_CAUSE)]])],
+      [SHARED_ROW_KEY, new Map([[SHARED_TASK_KEY, cell('first', FIRST_REASONING, FIRST_CAUSE)]])],
     ]);
     const laterLookup: CellPreviewLookup = new Map([
-      ['student-1', new Map([[otherTaskKey, cell('later', LATER_REASONING, LATER_CAUSE)]])],
+      [SHARED_ROW_KEY, new Map([[otherTaskKey, cell('later', LATER_REASONING, LATER_CAUSE)]])],
     ]);
 
     const result = assembleMergedPreviewData(
       [
         {
+          classId: SHARED_CLASS_ID,
+          definitionKey: SHARED_DEFINITION_KEY,
           assignmentId: FIRST_ASSIGNMENT_ID,
           lookup: firstLookup,
           isLoading: false,
           hasError: false,
         },
         {
+          classId: SHARED_CLASS_ID,
+          definitionKey: SHARED_DEFINITION_KEY,
           assignmentId: LATER_ASSIGNMENT_ID,
           lookup: laterLookup,
           isLoading: false,
@@ -199,10 +215,10 @@ describe('assembleMergedPreviewData error identity', () => {
       ]
     );
 
-    expect(result.mergedLookup.get('student-1')?.get(SHARED_TASK_KEY)?.errors.completeness).toEqual(
-      FIRST_CAUSE
-    );
-    expect(result.mergedLookup.get('student-1')?.get(otherTaskKey)?.errors.completeness).toEqual(
+    expect(
+      result.mergedLookup.get(SHARED_ROW_KEY)?.get(SHARED_TASK_KEY)?.errors.completeness
+    ).toEqual(FIRST_CAUSE);
+    expect(result.mergedLookup.get(SHARED_ROW_KEY)?.get(otherTaskKey)?.errors.completeness).toEqual(
       LATER_CAUSE
     );
   });

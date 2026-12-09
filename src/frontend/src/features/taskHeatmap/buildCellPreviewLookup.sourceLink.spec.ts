@@ -29,6 +29,7 @@ import { buildExpectedSourceUrl } from '@/test/taskHeatmap/buildCellPreviewLooku
 import {
   cloneCanonicalSlidesAssignment,
   cloneCanonicalSheetsAssignment,
+  selectSubmissionStudentId,
 } from '@/test/taskHeatmap/previewFixtures';
 
 /** Submission item shape carried by an `AssignmentFull` submission. */
@@ -101,7 +102,9 @@ function deriveSourceUrl(
   studentId: string,
   taskKey: string
 ): string | null {
-  const cell = buildCellPreviewLookup(assignment).get(studentId)?.get(taskKey);
+  const cell = buildCellPreviewLookup(assignment, selectSubmissionStudentId)
+    .get(studentId)
+    ?.get(taskKey);
   if (cell == null) {
     throw new Error(`sourceLink spec: no cell for ${studentId} / ${taskKey}.`);
   }

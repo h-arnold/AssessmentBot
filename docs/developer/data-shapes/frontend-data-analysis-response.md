@@ -901,8 +901,10 @@ Owner: `src/frontend/src/features/taskHeatmap/buildCellPreviewLookup.ts` →
 `CellPreviewData`.
 
 Derived from an `AssignmentFull` submission item's artifact and assessments:
-`buildCellPreviewLookup()` transforms the payload into a
-`studentId → taskKey → CellPreviewData` lookup. A discriminated union keyed on
+`buildCellPreviewLookup(assignment, selectOuterKey)` transforms the payload into a
+`rowKey → taskKey → CellPreviewData` lookup whose outer key is the required selector's
+value — the embedded path passes the submission's `studentId`, the merged path the merged
+row identity. A discriminated union keyed on
 `artifactType`, so `artifactContent` narrows with the discriminator.
 
 ```ts
@@ -933,22 +935,34 @@ Each criterion's cause is derived from that criterion's own validated assessment
 from the artefact type. An assessment-only error therefore keeps its surviving source
 content beside the error.
 
-#### Row-keyed preview lookup (planned)
+#### Row-keyed preview lookup
 
-> **Not implemented.** Planned for the multi-class Heatmaps work. Remove this marker when the
-> implementation lands.
+- `CellPreviewLookup` keeps its two-level map shape; the outer key is the caller's row identity.
+  `buildCellPreviewLookup(assignment, selectOuterKey)` takes a required key selector with no
+  default, so the caller owns the row identity: the embedded path passes the submission's
+  `studentId`, the merged path the merged row identity `` `${classId}::${studentId}` ``.
+- The row-key composition is owned once by
+  `assembleMergedPreviewData.ts` → `buildMergedRowKey`, which the preview query builder
+  (`heatmapsPreviewQueries.ts` → `buildPreviewInput`) consumes; no other preview-pipeline module
+  constructs or parses a row key inline.
+- `AssignmentPreviewInput` (owner `features/taskHeatmap/assembleMergedPreviewData.ts`) carries
+  `classId` and `definitionKey` beside `assignmentId`, so a preview result pairs with the correct
+  class row and visible definition.
+- `buildPreviewInputsForInstances` (`heatmapsPreviewQueries.ts`) pairs the merged result's
+  instance-level `sourceAssignments` with the deferred preview results by
+  `(classId, assignmentId)`; an instance with no matching result yet is synthesised as a pending
+  input, mirroring a not-yet-returned fetch, so the assembly's missing-input throw stays the
+  fail-loud wiring-regression invariant.
+- Column preview status aggregates over every instance input of the column's definition (the merged
+  column list is deduplicated by `taskKey`, so every sibling instance of a shared definition folds
+  in) with precedence `error` > `loading` > ready. An error clears `isLoading` because the
+  consumer checks loading first, so a settled failure must not keep rendering the loading state.
+  This changes the repeated-definition single-class case: a ready-first, loading-second column now
+  reports loading.
 
-- `CellPreviewLookup` keeps its two-level map shape, but the outer key becomes a row key.
-  `buildCellPreviewLookup` gains a key selector: the embedded path passes `studentId`, the merged
-  path passes `rowKey`.
-- `buildTaskMetricSubColumns` resolves a row's preview with `record.rowKey ?? record.studentId`,
-  so the embedded path is unchanged and a student in two classes cannot collide.
-- `AssignmentPreviewInput` (owner `features/taskHeatmap/assembleMergedPreviewData.ts`) gains
-  `classId` and `definitionKey`, so a preview result pairs with the correct class row and visible
-  definition.
-- Column preview status aggregates over contributing instances with precedence
-  `error` > `loading` > ready. This changes the repeated-definition single-class case: a
-  ready-first, loading-second column now reports loading.
+> **Not implemented.** The table's consumption: `buildTaskMetricSubColumns` resolves a row's
+> preview with `record.rowKey ?? record.studentId`, so the embedded path is unchanged and a
+> student in two classes cannot collide.
 
 ### `TaskPreviewData`
 
@@ -957,9 +971,9 @@ Owner: `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` →
 
 Assembled by `assembleTaskPreviewData.ts` from a `CellPreviewData` (or `null`) plus
 the analyser's [`TaskDisplayMetric`](#metricresult) and metric key, then consumed by
-`TaskPreviewCard`. In merged heatmaps, `assembleMergedPreviewData.ts` merges
-per-assignment lookups first-wins; `sourceUrl`, `reasoning` and `errors` travel with
-their cell and are never re-derived during merge.
+`TaskPreviewCard`. In merged heatmaps, `assembleMergedPreviewData.ts` merges the row-keyed
+per-instance lookups first-wins in merged column order; `sourceUrl`, `reasoning` and
+`errors` travel with their cell and are never re-derived during merge.
 
 ```ts
 interface TaskPreviewData {
@@ -1470,7 +1484,8 @@ Frontend test-only acceptance:
 Task preview derived shapes:
 ├── `src/frontend/src/features/taskHeatmap/buildCellPreviewLookup.ts` → `CellPreviewData`, `AssessmentError` (owners)
 ├── `src/frontend/src/features/taskHeatmap/assembleTaskPreviewData.ts` → `TaskPreviewData` assembly and `sourceState` derivation
-├── `src/frontend/src/features/taskHeatmap/assembleMergedPreviewData.ts` → merged lookup/status
+├── `src/frontend/src/features/taskHeatmap/heatmapsPreviewQueries.ts` → `AssignmentPreviewInstance`, `AssignmentPreviewResult`, `AssignmentPreviewCombined`, instance pairing
+├── `src/frontend/src/features/taskHeatmap/assembleMergedPreviewData.ts` → merged lookup/status, `buildMergedRowKey`
 ├── `src/frontend/src/features/taskHeatmap/TaskMetricPreviewContent.tsx` → pending/failed/ready popover body; supplies `loading`
 └── `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` → `TaskPreviewData` and `TaskPreviewSourceState` (owners)
 

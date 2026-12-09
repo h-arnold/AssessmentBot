@@ -2,22 +2,31 @@
  * Merged cell-preview lookup / status assembly for the standalone Heatmaps surface.
  *
  * @remarks
- * Merges per-selected-assignment `CellPreviewLookup`s into one
- * `studentId → taskKey → CellPreviewData` map and builds the complete
+ * Merges per-instance `CellPreviewLookup`s into one
+ * `classId::studentId → taskKey → CellPreviewData` map and builds the complete
  * `previewStatusByTaskKey` status map consumed by `TaskHeatmapTable`'s merged mode.
+ * This module owns the merged row identity: {@link buildMergedRowKey} is the single
+ * `classId::studentId` composition in the preview pipeline, exported for the query
+ * builder so no other preview-pipeline module constructs or parses a row key inline.
  *
  * **First-wins in `columnOrder`.** Columns arrive in the merged adapter's stable
- * order (`classFull.assignments` order, deduplicated by `taskKey`). When two
- * assignment instances share a composite `taskKey`, the first occurrence in
- * `columnOrder` wins for both the merged lookup cell and the per-taskKey status,
- * preserving the analyser's accumulator-semantics merge (identical metrics for a
- * shared `taskKey`).
+ * order (selected-class order, then definition order, then `ClassFull.assignments`
+ * order, deduplicated by `taskKey`). When two assignment instances share a
+ * composite `taskKey`, the first occurrence in `columnOrder` wins for the merged
+ * lookup cell, preserving the analyser's accumulator-semantics merge (identical
+ * metrics for a shared `taskKey`). The input lookups are already row-keyed, so the
+ * merge keys rows opaquely and never splits a row by class.
  *
  * **Status coverage.** Every selected assignment's taskKeys are represented in
- * `previewStatusByTaskKey`; a shared `taskKey` takes its first occurrence's status
- * (pending → `isLoading`; errored/null → `hasError`). This is what lets the merged
- * table flag only the affected columns when a single assignment full-read fails,
- * while still rendering every other column's scores.
+ * `previewStatusByTaskKey`; a shared `taskKey` aggregates over EVERY column
+ * sharing it, across all contributing instances, with precedence
+ * error > loading > ready (any instance errored → error; else any pending →
+ * loading; else ready). The merged column list is deduplicated by `taskKey`,
+ * so a column's status additionally folds in every sibling instance of its
+ * definition — one instance's full-read failure or pending load flags the
+ * whole shared column. This is what lets the merged table flag only the affected
+ * columns when an instance full-read fails, while still rendering every other
+ * column's scores.
  */
 
 import type { CellPreviewData, CellPreviewLookup } from './buildCellPreviewLookup';
@@ -25,8 +34,12 @@ import type { MergedHeatmapTaskColumn } from '@/services/dataAnalysis/heatmapAda
 
 /** Per-assignment preview input: its built lookup plus its query state. */
 export type AssignmentPreviewInput = Readonly<{
+  /** The contributing assignment instance's class ID. */
+  classId: string;
   /** The contributing assignment identifier. */
   assignmentId: string;
+  /** The definition the instance was expanded from. */
+  definitionKey: string;
   /** Per-student → taskKey → cell-preview lookup for this assignment. */
   lookup: CellPreviewLookup;
   /** Whether this assignment's full-read query is still pending. */
@@ -47,9 +60,23 @@ export type MergedPreviewAssemblyResult = Readonly<{
   previewStatusByTaskKey: ReadonlyMap<string, PreviewStatus>;
 }>;
 
+/** The separator joining a row's class ID and student ID in its merged `rowKey`. */
+const ROW_KEY_SEPARATOR = '::';
+
+/**
+ * Compose a merged lookup's opaque row key from its class ID and student ID.
+ *
+ * @param {string} classId - The contributing class's ID.
+ * @param {string} studentId - The student's ID within the class.
+ * @returns {string} The composed row key.
+ */
+export function buildMergedRowKey(classId: string, studentId: string): string {
+  return `${classId}${ROW_KEY_SEPARATOR}${studentId}`;
+}
+
 /**
  * Merge a single assignment's lookup into the accumulated merged lookup,
- * first-wins per (student, taskKey).
+ * first-wins per (rowKey, taskKey).
  *
  * @param {Map<string, Map<string, CellPreviewData>>} mergedLookup - The accumulated merged lookup.
  * @param {CellPreviewLookup} lookup - The per-assignment lookup to merge in.
@@ -58,15 +85,15 @@ function mergeLookupInto(
   mergedLookup: Map<string, Map<string, CellPreviewData>>,
   lookup: CellPreviewLookup
 ): void {
-  for (const [studentId, inner] of lookup) {
-    let studentMap = mergedLookup.get(studentId);
-    if (!studentMap) {
-      studentMap = new Map<string, CellPreviewData>();
-      mergedLookup.set(studentId, studentMap);
+  for (const [rowKey, inner] of lookup) {
+    let rowMap = mergedLookup.get(rowKey);
+    if (!rowMap) {
+      rowMap = new Map<string, CellPreviewData>();
+      mergedLookup.set(rowKey, rowMap);
     }
     for (const [taskKey, cell] of inner) {
-      if (!studentMap.has(taskKey)) {
-        studentMap.set(taskKey, cell);
+      if (!rowMap.has(taskKey)) {
+        rowMap.set(taskKey, cell);
       }
     }
   }
@@ -96,8 +123,8 @@ function deriveOrderedAssignmentIds(columnOrder: ReadonlyArray<MergedHeatmapTask
 }
 
 /**
- * Merge per-assignment lookups in `columnOrder` order (first-wins per
- * (student, taskKey)), then apply a defensive secondary pass for any input whose
+ * Merge per-instance lookups in `columnOrder` order (first-wins per
+ * (rowKey, taskKey)), then apply a defensive secondary pass for any input whose
  * `assignmentId` is not represented in `columnOrder` so no cells are dropped.
  *
  * @param {ReadonlyArray<AssignmentPreviewInput>} inputs - Per-assignment lookups and query state.
@@ -127,50 +154,74 @@ function mergeLookupsInColumnOrder(
 }
 
 /**
- * Build the per-taskKey preview-status map from `columnOrder` (every column
- * represented; first occurrence wins for a shared taskKey).
+ * Aggregate one taskKey's status with a further contributing instance's state,
+ * precedence error > loading > ready: any instance errored → error (with
+ * `isLoading` cleared, because `TaskMetricPreviewContent` checks `isLoading`
+ * first); else any pending → loading; else ready.
+ *
+ * @param {PreviewStatus | undefined} existing - The taskKey's status so far, absent on first occurrence.
+ * @param {AssignmentPreviewInput} input - The contributing instance's input.
+ * @returns {PreviewStatus} The aggregated status.
+ */
+function aggregateStatus(
+  existing: PreviewStatus | undefined,
+  input: AssignmentPreviewInput
+): PreviewStatus {
+  const accumulated = existing ?? { isLoading: false, hasError: false };
+  const hasError = accumulated.hasError || input.hasError;
+  return { isLoading: (accumulated.isLoading || input.isLoading) && !hasError, hasError };
+}
+
+/**
+ * Build the per-taskKey preview-status map from `columnOrder`: every distinct
+ * taskKey represented, its status aggregated over EVERY instance input of the
+ * taskKey's definition — since `taskKey = definitionKey::taskId`, instances of
+ * the same definition are the contributing set — with precedence
+ * error > loading > ready.
  *
  * @param {ReadonlyArray<MergedHeatmapTaskColumn>} columnOrder - Stable merged column order.
+ * @param {ReadonlyArray<AssignmentPreviewInput>} inputs - Per-instance preview inputs grouped by definition for status aggregation.
  * @param {ReadonlyMap<string, AssignmentPreviewInput>} inputById - Lookup of input by assignmentId.
  * @returns {Map<string, PreviewStatus>} The per-taskKey status map.
  */
 function buildPreviewStatusByTaskKey(
   columnOrder: ReadonlyArray<MergedHeatmapTaskColumn>,
+  inputs: ReadonlyArray<AssignmentPreviewInput>,
   inputById: ReadonlyMap<string, AssignmentPreviewInput>
 ): Map<string, PreviewStatus> {
   const statusByTaskKey = new Map<string, PreviewStatus>();
   for (const column of columnOrder) {
-    if (statusByTaskKey.has(column.taskKey)) {
-      continue;
-    }
     const input = inputById.get(column.assignmentId);
     if (input === undefined) {
       throw new Error(
         `assembleMergedPreviewData: no preview input for assignmentId "${column.assignmentId}" (taskKey "${column.taskKey}")`
       );
     }
-    statusByTaskKey.set(column.taskKey, {
-      isLoading: input.isLoading,
-      hasError: input.hasError,
-    });
+    let status: PreviewStatus | undefined;
+    for (const instanceInput of inputs) {
+      if (instanceInput.definitionKey === column.definitionKey) {
+        status = aggregateStatus(status, instanceInput);
+      }
+    }
+    statusByTaskKey.set(column.taskKey, status ?? aggregateStatus(undefined, input));
   }
   return statusByTaskKey;
 }
 
 /**
- * Merge per-selected-assignment cell-preview lookups into one
- * `studentId → taskKey → CellPreviewData` map (first-wins in `columnOrder` order)
- * and build `previewStatusByTaskKey` covering EVERY selected assignment's taskKeys
- * (including duplicates' first occurrences), with a shared taskKey taking the FIRST
- * occurrence's status in `columnOrder`.
+ * Merge per-instance cell-preview lookups into one
+ * `classId::studentId → taskKey → CellPreviewData` map (first-wins in
+ * `columnOrder` order) and build `previewStatusByTaskKey` covering EVERY
+ * selected assignment's taskKeys, aggregating a shared taskKey's status over
+ * every column sharing it with precedence error > loading > ready.
  *
  * @remarks
- * Driving the lookup merge by `columnOrder` guarantees the merged cell and the
- * per-taskKey status are sourced from the SAME assignment instance (the first
- * occurrence in stable column order), matching the merged adapter's documented
- * merge-parity contract. A defensive secondary pass then merges any input whose
- * `assignmentId` is not represented in `columnOrder` so no cells are silently
- * dropped.
+ * Driving the lookup merge by `columnOrder` guarantees the merged cell is
+ * sourced from the first column-order occurrence, matching the merged adapter's
+ * documented merge-parity contract. The input lookups are already row-keyed, so
+ * the merge keys rows opaquely. A defensive secondary pass then merges any input
+ * whose `assignmentId` is not represented in `columnOrder` so no cells are
+ * silently dropped.
  *
  * @param {ReadonlyArray<AssignmentPreviewInput>} inputs - Per-assignment lookups and query state.
  * @param {ReadonlyArray<MergedHeatmapTaskColumn>} columnOrder - Stable merged column order
@@ -184,12 +235,13 @@ export function assembleMergedPreviewData(
 ): MergedPreviewAssemblyResult {
   const inputById = new Map(inputs.map((input) => [input.assignmentId, input]));
 
-  // Merge lookups in columnOrder order (first occurrence wins) so the merged cell
-  // and the per-taskKey status are sourced from the SAME assignment instance.
+  // Merge lookups in columnOrder order (first occurrence wins) so the merged
+  // cell is sourced from the first contributing instance in stable column order.
   const mergedLookup = mergeLookupsInColumnOrder(inputs, columnOrder, inputById);
 
-  // Build the per-taskKey status map: every column represented, first occurrence wins.
-  const previewStatusByTaskKey = buildPreviewStatusByTaskKey(columnOrder, inputById);
+  // Build the per-taskKey status map: every distinct taskKey represented, its
+  // status aggregated over every contributing instance of its definition.
+  const previewStatusByTaskKey = buildPreviewStatusByTaskKey(columnOrder, inputs, inputById);
 
   return { mergedLookup, previewStatusByTaskKey };
 }

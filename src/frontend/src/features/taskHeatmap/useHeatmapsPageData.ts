@@ -25,6 +25,10 @@
  *   load/analysis/projection exclusion taxonomy, the analysed-class
  *   `{ classFull, averagingResult }` entries, and the multi-class
  *   `mergedResult` merged from every analysed projection.
+ * - `useHeatmapsPreview` — the per-instance preview stage: one `useQueries`
+ *   entry per expanded `(classId, assignmentId)` instance, the
+ *   deferred-result stabilisation, and the merged-preview lookup/status
+ *   assembly from the merged result's instance-level `sourceAssignments`.
  *
  * **Per-class queries.** Every selected class gets one `getABClass` query keyed
  * `queryKeys.abClass(classId)`; removing a class stops only that query. The
@@ -57,27 +61,23 @@
  * the lag cannot pair mismatched inputs. The multi-class merge combines every
  * analysed projection into one `mergedResult` for the table.
  *
- * **Per-instance preview queries.** One `useQueries` call over the urgent
- * expanded `(classId, assignmentId)` instances across every loaded class keeps
- * the dynamic list inside the rules-of-hooks invariant. The `combine` output is
- * referentially stable (React Query's `replaceEqualDeep`), and the assembly
- * keys on a deferred copy of it, so the urgent render never rebuilds the
- * expensive merged lookup. Pairing is by `assignmentId`; a deferred-selected
- * instance with no matching result yet is synthesised as a pending input by
- * `buildPreviewInputsByAssignmentId`, so `assembleMergedPreviewData`'s
- * missing-input throw stays the fail-loud invariant.
+ * **Per-instance preview queries.** The preview block — expanded
+ * `(classId, assignmentId)` instances, the `useQueries` + `combine` projection,
+ * the deferred-result stabilisation and the merged-preview assembly — is owned
+ * by `useHeatmapsPreview` (a single hook call over the urgent expanded instances
+ * keeps the dynamic list inside the rules-of-hooks invariant). The `combine`
+ * output is referentially stable (React Query's `replaceEqualDeep`), and the
+ * assembly keys on a deferred copy of it, so the urgent render never rebuilds
+ * the expensive merged lookup. Pairing is by `(classId, assignmentId)`; a
+ * deferred-selected instance with no matching result yet is synthesised as a
+ * pending input by `buildPreviewInputsForInstances`, so
+ * `assembleMergedPreviewData`'s missing-input throw stays the fail-loud
+ * invariant.
  */
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  replaceEqualDeep,
-  useQueries,
-  type UseQueryOptions,
-  type UseQueryResult,
-} from '@tanstack/react-query';
-import { getAssignmentQueryOptions } from '@/query/sharedQueries';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { type UseQueryResult } from '@tanstack/react-query';
 import { usePageDataset } from '@/hooks/usePageDataset/usePageDataset';
-import { toError } from '@/errors/normaliseUnknownError';
 import { usePagePostAnalysisTasks } from '@/hooks/usePagePostAnalysisTasks';
 import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
@@ -92,19 +92,11 @@ import {
   useHeatmapsSelectionState,
   type HeatmapsSelectionOption,
 } from './useHeatmapsSelectionModel';
-import {
-  assembleMergedPreviewData,
-  type MergedPreviewAssemblyResult,
-} from './assembleMergedPreviewData';
-import {
-  buildPreviewInputsByAssignmentId,
-  expandDefinitionPreviewInstances,
-  type AssignmentPreviewCombined,
-} from './heatmapsPreviewQueries';
-import { logPipelineError } from './heatmapsPipeline';
+import type { MergedPreviewAssemblyResult } from './assembleMergedPreviewData';
 import { useHeatmapsAnalysis } from './useHeatmapsAnalysis';
 import { type HeatmapsPageError, type HeatmapsSurfaceState } from './heatmapsSurfaceState';
 import { useHeatmapsClassQueries } from './useHeatmapsClassQueries';
+import { useHeatmapsPreview } from './useHeatmapsPreview';
 import {
   computeFirstAnalysedEntryFields,
   computeFirstLoadedClass,
@@ -248,30 +240,19 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // the cached-class-switch guard's stale leftover and is not analysed. The
   // hook also merges every analysed projection into the multi-class
   // `mergedResult` that the table renders.
-  const {
-    analysedClasses,
-    analyserResult,
-    mergedResult,
-    analyserError,
-    adapterError,
-    analysedAssignmentIds,
-  } = useHeatmapsAnalysis({
-    classIds: selection.classIds,
-    queryResults,
-    deferredClassIds: deferredSelection.classIds,
-    deferredDefinitionKeys: deferredSelection.definitionKeys,
-    assignmentDefinitionPartials,
-    adpDatasetState,
-  });
+  const { analysedClasses, analyserResult, mergedResult, analyserError, adapterError } =
+    useHeatmapsAnalysis({
+      classIds: selection.classIds,
+      queryResults,
+      deferredClassIds: deferredSelection.classIds,
+      deferredDefinitionKeys: deferredSelection.definitionKeys,
+      assignmentDefinitionPartials,
+      adpDatasetState,
+    });
 
-  // TRANSITIONAL (Sections 6/9): every analysed class's expanded instance
-  // assignment IDs feed the merged-preview assembly below — functional, not
-  // diagnostic: the merged columns span every analysed class, so a
-  // first-class-only input list would throw for a column first appearing in a
-  // later analysed class. Interim until Section 6's class-aware preview
-  // pipeline; the first analysed entry remains for the post-analysis binding
-  // until Section 9's multi-class lifecycle replaces it. Derived fields stay
-  // memoised on the analysed-classes array.
+  // TRANSITIONAL (Section 9): the first analysed entry remains for the
+  // post-analysis binding until Section 9's multi-class lifecycle replaces it.
+  // Derived fields stay memoised on the analysed-classes array.
   const firstAnalysed = useMemo<FirstAnalysedEntryFields>(
     () => computeFirstAnalysedEntryFields(analysedClasses),
     [analysedClasses]
@@ -279,111 +260,20 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   const firstAnalysedClassId: string | null = firstAnalysed.classId;
 
   // -----------------------------------------------------------------------
-  // 6. Per-instance preview queries (enablement keyed to the urgent selection)
+  // 6. Preview queries + assembly (extracted to useHeatmapsPreview)
   // -----------------------------------------------------------------------
 
-  // Preview queries are driven through `useQueries` (a single hook call over the
-  // urgent expanded (classId, assignmentId) instances across every loaded class) so
-  // the dynamic list never violates the React rules-of-hooks invariant that
-  // `useQuery` must not be called inside a loop.
-  //
-  // The `combine` callback projects each per-assignment `UseQueryResult` into the minimal
-  // `AssignmentPreviewResult` payload the merged-preview assembly actually consumes. React Query
-  // applies `replaceEqualDeep` structural sharing to the combined value, so `previewResults` is
-  // referentially stable when the underlying query data and status are deep-equal. The
-  // merged-preview assembly keys on a deferred copy of `previewResults` (plus the deferred
-  // pipeline inputs) rather than the urgent combined value, so the urgent render never rebuilds
-  // the expensive merged-lookup Map. The raw `UseQueryResult`s stay urgent and are surfaced (under
-  // `rawResults`) for `refetch` / busy derivation.
-  const expandedPreviewInstances = useMemo<readonly { classId: string; assignmentId: string }[]>(
-    () => expandDefinitionPreviewInstances(selection.definitionKeys, classDocuments),
-    [selection.definitionKeys, classDocuments]
-  );
-
-  const assignmentPreviewCombined: AssignmentPreviewCombined = useQueries({
-    queries: expandedPreviewInstances.map(
-      (instance): UseQueryOptions<AssignmentFull | null, Error> => {
-        return getAssignmentQueryOptions(
-          instance.classId,
-          instance.assignmentId
-        ) as unknown as UseQueryOptions<AssignmentFull | null, Error>;
-      }
-    ),
-    combine: (
-      results: ReadonlyArray<UseQueryResult<AssignmentFull | null, Error>>
-    ): AssignmentPreviewCombined => {
-      return {
-        previewResults: results.map((result, index: number) => {
-          return {
-            assignmentId: expandedPreviewInstances[index].assignmentId,
-            isPending: result.isPending,
-            isError: result.isError,
-            data: result.data ?? null,
-          };
-        }),
-        rawResults: results,
-      };
-    },
+  // The preview block — expanded (classId, assignmentId) instances, the
+  // `useQueries` + `combine` projection, the deferred-result stabilisation and
+  // the merged-preview assembly — is owned by `useHeatmapsPreview`, keeping
+  // this facade under the module-size gate. Only the assembly outputs cross
+  // the seam; the raw per-instance query results stay available for the
+  // refresh-busy derivation below.
+  const { mergedPreview, assemblyError, previewQueryResults } = useHeatmapsPreview({
+    selection,
+    classDocuments,
+    mergedResult,
   });
-
-  // The urgent preview results above start fetches immediately, but the expensive
-  // merged-preview assembly must not rebuild on the urgent render. A deferred copy
-  // lets that assembly depend only on deferred inputs; pairing is by `assignmentId`,
-  // so a deferred assignment with no matching result yet is synthesised as
-  // pending by `buildPreviewInputsByAssignmentId`.
-  const deferredPreviewResults = useDeferredValue(assignmentPreviewCombined.previewResults);
-
-  // The deferred preview results are content-stabilised because the warm-up
-  // doubles rebuild a deep-equal combined payload on every render (production
-  // React Query structural-shares combine output; this gate makes the hook
-  // robust to doubles that do not): the assembly memo below must not re-run
-  // while the payload is deep-equal. Identical references short-circuit inside
-  // `replaceEqualDeep`.
-  const [committedPreviewResults, setCommittedPreviewResults] = useState(deferredPreviewResults);
-  const stableDeferredPreviewResults = replaceEqualDeep(
-    committedPreviewResults,
-    deferredPreviewResults
-  );
-  if (stableDeferredPreviewResults !== committedPreviewResults) {
-    setCommittedPreviewResults(stableDeferredPreviewResults);
-  }
-
-  // -----------------------------------------------------------------------
-  // 7. Merged preview lookup + status assembly
-  // -----------------------------------------------------------------------
-
-  // Assemble the merged preview lookup + status map from deferred inputs only, so
-  // the urgent render never rebuilds the expensive O(m·S·I) lookup. Pairing is by
-  // `assignmentId` against the deferred preview results; a deferred assignment with
-  // no matching result is synthesised as pending by `buildPreviewInputsByAssignmentId`,
-  // so assembly's missing-input throw stays a wiring-regression invariant rather
-  // than a removal-during-lag failure. `buildCellPreviewLookup` fails fast (throws)
-  // when an `AssignmentFull` is missing `assignmentDefinition`; that throw is caught
-  // here, logged, and surfaced as the feature's `adapterError` branch rather than
-  // escaping to the app-level error boundary; only the boundary catches.
-  const { mergedPreview, assemblyError } = useMemo<{
-    mergedPreview: MergedPreviewAssemblyResult | null;
-    assemblyError: Error | null;
-  }>(() => {
-    if (mergedResult === null) {
-      return { mergedPreview: null, assemblyError: null };
-    }
-    try {
-      const inputs = buildPreviewInputsByAssignmentId(
-        analysedAssignmentIds,
-        stableDeferredPreviewResults
-      );
-      return {
-        mergedPreview: assembleMergedPreviewData(inputs, mergedResult.taskColumns),
-        assemblyError: null,
-      };
-    } catch (error: unknown) {
-      logPipelineError('useHeatmapsPageData.assembleMergedPreviewData', error, {
-        analysedClassIds: analysedClasses.map((entry) => entry.classFull.classId),
-      });
-      return { mergedPreview: null, assemblyError: toError(error) };
-    }
-  }, [mergedResult, analysedAssignmentIds, stableDeferredPreviewResults, analysedClasses]);
 
   // -----------------------------------------------------------------------
   // 8. Surface state — error precedence, then loading, then ready
@@ -448,7 +338,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   const isRefreshing: boolean = isHeatmapsRefreshing(
     classQueries.isFetching,
     adpQuery,
-    assignmentPreviewCombined.rawResults,
+    previewQueryResults,
     selection,
     deferredSelection
   );
@@ -461,10 +351,10 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   const refetch = useCallback((): void => {
     classQueries.refetch();
     adpQuery.refetch();
-    assignmentPreviewCombined.rawResults.forEach(
-      (query: UseQueryResult<AssignmentFull | null, Error>) => query.refetch()
+    previewQueryResults.forEach((query: UseQueryResult<AssignmentFull | null, Error>) =>
+      query.refetch()
     );
-  }, [classQueries, adpQuery, assignmentPreviewCombined]);
+  }, [classQueries, adpQuery, previewQueryResults]);
 
   // -----------------------------------------------------------------------
   // Return

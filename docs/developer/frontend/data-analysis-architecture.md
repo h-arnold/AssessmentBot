@@ -275,6 +275,7 @@ The standalone Heatmaps page hook is split along its seams so each stays below t
 | `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs.                                                                                                                                                                   |
 | `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                                                                                                                                                                                              |
 | `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, the multi-class merge into `mergedResult`, and the analysed-class `{ classFull, averagingResult }` entries consumed by the page post-analysis wrapper. The first-analysed `analyserResult` and the first-of-kind error scalars stay only for the single-class post-analysis binding and surface state. |
+| `useHeatmapsPreview`          | Owns the per-instance preview stage: the expanded `(classId, assignmentId)` instances, one preview query per instance with a class-aware `combine` projection, the deferred-result stabilisation, and the merged-preview assembly paired from the merged result's instance-level `sourceAssignments`.                                               |
 | `useHeatmapsPageData.helpers` | Owns the first-selected-class surface-state unwrapping and the refresh-busy derivation over the owned query families and the deferral lag.                                                                                                                                                                                                          |
 
 The delivered selection seam derives everything the cascade needs at dispatch time:
@@ -328,10 +329,8 @@ each class's ID, task columns deduplicated by `taskKey` in first-appearance orde
 keyed `classId::studentId` and ordered by resolved class display name then student name — and
 the table renders that `mergedResult`. The shape's contract is owned by the
 [data-shape contract](../data-shapes/frontend-data-analysis-response.md#multi-class-merged-view-model).
-Two inputs stay transitional: the merged-preview assembly receives every analysed class's
-expanded instance assignment IDs until the class-aware preview pipeline lands, and the
-first-analysed `analyserResult` remains only for the single-class post-analysis binding until
-the multi-class post-analysis wrapper lands.
+One input stays transitional: the first-analysed `analyserResult` remains only for the
+single-class post-analysis binding until the multi-class post-analysis wrapper lands.
 
 The error-scoping clamp maps analysis and projection exclusions onto the blocking state only
 while a single class is selected; with two or more, the exclusions stay structured and
@@ -364,11 +363,16 @@ Definition-scoped task identities are built only by
 and cell-preview lookup all consume `buildTaskKey(definitionKey, taskId)`.
 
 Cell-preview data comes from two lookups with one shape. `buildCellPreviewLookup`
-projects each selected assignment's full read; the embedded heatmap additionally
-builds `buildClassPartialPreviewLookup` from the class snapshot's partial items and
-consults it only while the full read is pending or failed, so a settled full read
-always wins. The merged surface uses full reads only and resolves per-column status
-through `previewStatusByTaskKey`. Neither lookup feeds analysis: preview selection
+projects each selected assignment's full read under a required outer-key selector: the
+embedded path keys rows by the submission's `studentId`, the merged path by the merged
+`classId::studentId` row identity composed once by `buildMergedRowKey`. The embedded
+heatmap additionally builds `buildClassPartialPreviewLookup` from the class snapshot's
+partial items and consults it only while the full read is pending or failed, so a
+settled full read always wins. The merged surface uses full reads only: the merged
+result's instance-level `sourceAssignments` pair with the per-instance query results
+by `(classId, assignmentId)`, and `previewStatusByTaskKey` aggregates each column's
+status over every preview instance of the column's definition with precedence
+error > loading > ready. Neither lookup feeds analysis: preview selection
 never changes class scores, summaries or metadata.
 
 The task-heatmap presentation stays feature-local. Zero-weight and

@@ -15,6 +15,10 @@
  * specs, and unsupported TABLE submission bodies remain local under the
  * capability notes in the synthetic test-data guide.
  *
+ * The module also exports `selectSubmissionStudentId`, the embedded-path
+ * outer-key selector the preview suites pass to `buildCellPreviewLookup`, so
+ * the embedded `studentId` keying is stated once for the spec family.
+ *
  * @see docs/developer/testing/synthetic-test-data.md
  * @see docs/developer/frontend/frontend-testing.md
  */
@@ -70,6 +74,23 @@ export const CANONICAL_SHEETS_ASSIGNMENT: AssignmentFull = deepFreeze(
     requireRecord(assignmentsByKey, SHEETS_ASSIGNMENT_ID, 'assignmentsByKey')
   )
 );
+
+/**
+ * Embedded-path outer-key selector for `buildCellPreviewLookup`.
+ *
+ * The lookup builder requires a key selector: the embedded class-page path keys
+ * the outer map by the bare `studentId`, exactly as today, while the merged
+ * multi-class path passes a row-key selector instead. Suites exercising the
+ * embedded behaviour share this selector so the keying contract is stated once.
+ *
+ * @param {AssignmentFull['submissions'][number]} submission - The submission being indexed.
+ * @returns {string} The submission's `studentId`.
+ */
+export function selectSubmissionStudentId(
+  submission: AssignmentFull['submissions'][number]
+): string {
+  return submission.studentId;
+}
 
 /**
  * Identifiers, labels, metric values and content derived from the canonical
@@ -340,7 +361,10 @@ export function cloneCanonicalSheetsAssignment(): AssignmentFull {
  * @returns {CellPreviewData} The derived ready-preview cell data.
  */
 export function buildCanonicalReadyCellData(): CellPreviewData {
-  const lookup = buildCellPreviewLookup(cloneCanonicalSlidesAssignment());
+  const lookup = buildCellPreviewLookup(
+    cloneCanonicalSlidesAssignment(),
+    selectSubmissionStudentId
+  );
   const cellData = lookup.get(CANONICAL_READY_CELL.studentId)?.get(CANONICAL_READY_CELL.taskKey);
   if (cellData == null) {
     throw new Error(
