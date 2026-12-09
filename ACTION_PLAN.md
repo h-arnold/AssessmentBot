@@ -191,99 +191,28 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 4 — Per-class analysis pipeline and failure taxonomy
 
-### Objective
+**Status: complete.** Section checks passed: `src/features/taskHeatmap` 462/462 tests (59 files), `lint:frontend:check` 0 errors and 0 warnings, `typecheck:all` clean; red-phase and green-phase reviews returned PASS.
 
-Run shape → `analyse()` → adapter per loaded selected class, skip zero-instance classes, and classify `load` / `analysis` / `projection` exclusions.
+**Outcome (compacted):** Delivered the per-class analysis stage: `runHeatmapsClassPipeline` in `heatmapsPipeline.ts` (one shape → `analyse()` → merged-adapter pass per class, returning a per-class outcome instead of a positional tuple) and the extracted `useHeatmapsAnalysis.ts` (per-class staging over the deferred selection, classified `load` / `analysis` / `projection` exclusions, and the `analysedClasses` seam). The facade consumes the hook and keeps the transitional single-class render clamp, the interim single-class error scoping and the single-class post-analysis call. Per-class types are local TypeScript; no Zod or transport change. The planned `Not implemented` entry for `useHeatmapsAnalysis` in `data-analysis-architecture.md` is delivered; the doc-marker removal and the per-class-type/seam entries are owned by the docs sync. The section's `@remarks` follow-through (per-class/global split, zero-instance skip) is done in both modules' JSDoc.
 
-### Constraints
+**Retained for later sections:**
 
-- One-class `classes` array and one-class `classIds` filter per call.
-- Zero-instance classes are not analysed and form no post-analysis context.
-- Failures are structured per class; never throw away successful classes.
-- Keep `logPipelineError` dedupe semantics.
-- Split `useHeatmapsAnalysis.ts` out of `useHeatmapsPageData.ts` here, where per-class invocation lands; it exposes the analysed-class entries (`{ classFull, averagingResult }` per class, in selected-class order, excluding zero-instance and failed classes) that Section 9's page wrapper consumes.
-- **Transitional render rule (pinned).** With per-class analysis landing before the multi-class merge, the facade renders only the first analysed class's projections through the existing single-class merge. Section 5 removes this clamp; record it as temporary so no section depends on it.
-
-### Data-shape planning
-
-- Per-class result type is local TypeScript; document it in `data-analysis-architecture.md` during docs sync. No Zod change.
-- The analysed-class entry list is the seam between this pipeline and the page post-analysis wrapper; record it in `data-analysis-architecture.md` in the same sync.
-
-### Canonical fixtures
-
-- `medium` classes; a boundary fixture for an analyser throw and a projection throw.
-
-### Delegation mandatory reads
-
-Testing Specialist mandatory docs:
-
-- @SPEC.md
-- @src/frontend/src/features/taskHeatmap/heatmapsPipeline.ts
-- @src/frontend/src/services/dataAnalysis/dataAnalysisService.ts
-
-Implementation mandatory docs:
-
-- @SPEC.md
-- @docs/developer/frontend/data-analysis-architecture.md
-- @src/frontend/src/features/taskHeatmap/heatmapsPipeline.ts
-
-Code Reviewer mandatory docs:
-
-- @SPEC.md
-- @docs/developer/frontend/data-analysis-architecture.md
-
-### Shared helper plan
-
-1. Helper: `useHeatmapsAnalysis`
-   - Decision: `new` (extraction from `useHeatmapsPageData`)
-   - Owning path: `src/frontend/src/features/taskHeatmap/useHeatmapsAnalysis.ts`
-   - Call-site rationale: keeps the facade below the warn and gives the analysis seam its own spec at the point per-class invocation lands.
-   - Canonical doc target: `docs/developer/frontend/data-analysis-architecture.md`
-   - Planned doc status: `Not implemented`
-2. Helper: `logPipelineError` and the existing analyser/adapter helpers
-   - Decision: `reuse`
-   - Owning path: existing modules, unchanged
-   - Call-site rationale: per-class calls reuse the same adapters and dedupe semantics.
-   - Canonical doc target: none
-   - Planned doc status: not applicable
-
-### Acceptance criteria
-
-- A loaded class with selected instances produces one per-class result.
-- A zero-instance class produces no result, no error and no context.
-- `analyse()` throw and adapter throw are reported as `analysis` and `projection` respectively.
-- A healthy class survives another class's failure.
-- A class whose read rejects is a `load` exclusion even if the query cache still holds its document from an earlier wave; only that wave's successful projections reach the merge.
-- `useHeatmapsAnalysis` exposes one `{ classFull, averagingResult }` entry per analysed class in selected-class order.
-
-### Required test cases (Red first)
-
-Frontend tests:
-
-1. Two classes each shaped to their own instances and analysed once each.
-2. Zero-instance class skipped entirely (no `analyse()` call).
-3. Analyser throw → `analysis` exclusion; other class still returns a result.
-4. Adapter throw → `projection` exclusion.
-5. Stale loaded class outside the deferred set is not analysed.
-6. Read rejection with retained cache data → `load` exclusion and no result for that class.
-7. Analysed-class entries are in selected-class order and omit excluded classes.
-
-### Section checks
-
-- `npm run test:frontend -- src/frontend/src/features/taskHeatmap/heatmapsPipeline.spec.ts src/frontend/src/features/taskHeatmap/useHeatmapsAnalysis.spec.tsx src/frontend/src/features/taskHeatmap/useHeatmapsPageData.spec.ts`
-- `npm run lint:frontend:check`
-- `npm run typecheck:all`
-- LOC check: facade and `useHeatmapsAnalysis.ts` each below 500.
-
-### Optional `@remarks` JSDoc follow-through
-
-- Explain the per-class/global split and why zero-instance classes are skipped.
+- Pipeline contract: `runHeatmapsClassPipeline(classFull, assignmentDefinitionPartials, selectedAssignmentIds)` in `src/frontend/src/features/taskHeatmap/heatmapsPipeline.ts` returns `HeatmapsClassAnalysisOutcome`: `{ status: 'analysed', averagingResult, mergedResult }` | `{ status: 'skipped' }` | `{ status: 'excluded', kind: 'analysis' | 'projection', error }`. Each call shapes to its own class only — a one-class `classes` array under a one-class `classIds` filter in `'absolute'` mode; an empty analyser response is an `analysis` failure; classification reads the step errors before any null-result check (the adapter-throw branch discards the analyser result, so a null-first guard would misclassify every projection failure as `analysis`); diagnostics reuse the single-class steps' contexts and `logPipelineError`'s dedupe semantics (module-global Set capped at `LOGGED_ERROR_KEYS_MAX` 256, FIFO eviction).
+- Hook contract: `useHeatmapsAnalysis` in `src/frontend/src/features/taskHeatmap/useHeatmapsAnalysis.ts` takes `HeatmapsAnalysisInputs` (`classIds`, index-aligned `queryResults`, `deferredClassIds`, `deferredDefinitionKeys`, `assignmentDefinitionPartials`, `adpDatasetState`) and returns `HeatmapsAnalysisResult`: `analysedClasses` (one `{ classFull, averagingResult }` entry per analysed class, in selected-class order — the seam Section 9's page wrapper consumes), `exclusions` (one `{ classId, kind, error }` per excluded class, kinds `load` / `analysis` / `projection`), the transitional single-class clamp scalars (`analyserResult`, `mergedResult`, `analyserError`, `adapterError`) and `firstAnalysedAssignmentIds` (the first analysed class's expanded instance IDs, feeding the merged-preview assembly). Inputs are content-stabilised (read states via guarded set-state-during-render, deferred arrays via `useStableArray`, the registry via `replaceEqualDeep`, the dataset gate on primitive `PageDatasetState` fields: not failed and not untrustworthy) so `analyse()` is not re-invoked while inputs are unchanged; with no usable dataset no class is analysed and none is excluded.
+- Zero-instance skip: a loaded class with no instance for any selected definition returns `skipped` without an `analyse()` call — no rows, no error, no exclusion and no post-analysis context.
+- Deferred-set membership: the per-class stage runs only for a loaded class whose `classId` is in `deferredClassIds`; a loaded class outside the deferred selection (the cached-class-switch guard's stale leftover) is neither analysed nor excluded.
+- Load-with-retained-cache: a query that rejected — including a refetch rejection retaining its cached document — or settled without a document is a `load` exclusion for that wave; a still-pending query is neither analysed nor excluded (the loading state owns that window). Only that wave's successful projections reach the merge.
+- Transitional single-class render clamp (Section 5 removes it): the facade renders only the first analysed class's projections through the existing single-class merge; `analyserResult`/`mergedResult` carry the first analysed class's results and `analyserError`/`adapterError` the first exclusion of each kind. Marked `TRANSITIONAL (Section 4)` in `useHeatmapsAnalysis.ts` and `useHeatmapsPageData.ts`, with `computeFirstAnalysedEntryFields` added to `useHeatmapsPageData.helpers.ts` for it; no later section may depend on it.
+- Interim single-class error scoping (Section 8 owns the full derivation): with two or more classes selected, per-class `analysis`/`projection` exclusions stay structured in `exclusions`, unrendered (`TRANSITIONAL (Section 8)` marker); the surface state receives `isSingleClassSelection ? analyserError : null` and `assemblyError ?? (isSingleClassSelection ? adapterError : null)`, so single-class failures keep today's blocking variants, multi-class failures stay silent, and the global preview-assembly error still blocks either way.
+- Post-analysis single-class call: the facade still calls `usePagePostAnalysisTasks(surfaceState.status, firstAnalysed.classFull, assignmentDefinitionPartials, firstAnalysed.averagingResult, firstAnalysedClassId)` for the first analysed entry; Section 9's multi-class wrapper replaces it, fed by `analysedClasses`.
+- LOC: facade 499, `useHeatmapsAnalysis.ts` 497, `heatmapsPipeline.ts` 316, `useHeatmapsPageData.helpers.ts` 159 — all below the 500-line warn.
+- Tests: the deferred-class-addition pin in `useHeatmapsPageData.deferredClassSelection.spec.ts` was migrated to assert exactly one `analyse()` call per deferred class, each shaped to its own class under a one-class filter and never a class outside the deferred set (shared `TWO_CLASS_ANALYSE_CALLS` in `src/frontend/src/test/taskHeatmap/useHeatmapsAnalysisTestSupport.ts`); new specs `heatmapsPipeline.perClass.spec.ts`, `useHeatmapsAnalysis.spec.tsx` and the error-scoping sibling `useHeatmapsPageData.multiClassErrorScoping.spec.ts` (surface stays `ready` when a second class fails analysis or projection; blocks when the merged preview assembly throws with two classes selected); `heatmapsPipeline.spec.ts` dropped the removed `shouldRunHeatmapsPipeline` guard-branch block and keeps the null-guard, log-dedupe and bounded-eviction pins; shared fixtures in `src/frontend/src/test/taskHeatmap/heatmapsPipelineFixtures.ts`.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** Docs sync updated one existing document and created no pages: `data-analysis-architecture.md` now removes the `useHeatmapsAnalysis` `Not implemented` blockquote, records the seam as delivered, replaces the interim failure-omission sentence with the delivered per-class analysis seam (classification, zero-instance skip, pending/dataset rules, `analysedClasses`/`exclusions`) and documents the two temporary clamps. `frontend-shared-helpers-and-abstraction-standards.md` needed no change (it had no analysis-stage entry), and no documentation references the deleted `shouldRunHeatmapsPipeline`. Plan compaction reduced the Section 4 body from 96 to 23 lines while retaining every future-relevant contract; no other section changed. Section 4 regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-09T04-16-47.534Z/` — GREEN, 8/8 checks passing, 0 regressions, 0 new failures.
+- **Deviations from plan:** The plan's section-check filters are repo-root-relative (`src/frontend/src/...`) and match no files in Vitest; package-relative filters were used. Sub-agent delegations ran on `vibe-agent/zai-glm-5-3-flash`, and handoffs used plain repository paths instead of `@` mentions because the provider caps mentions per prompt. The per-class invocation made the interim post-settle pin in `useHeatmapsPageData.deferredClassSelection.spec.ts` expire (its own comment deferred the migration to this work), so it was migrated to the per-class contract. The green review surfaced a Critical: a non-first class's failure blocked the surface and discarded a healthy class's table; the interim error feed is now scoped to a single-class selection per SPEC's carve-out, with three sibling tests. `shouldRunHeatmapsPipeline` became production-dead and was deleted with its T-6 spec cases. `classDocuments` was removed from `HeatmapsAnalysisInputs`. Two sibling specs (`heatmapsPipeline.perClass.spec.ts`, `useHeatmapsPageData.multiClassErrorScoping.spec.ts`) and two shared test-support modules were added to stay under the 500-line warn. A filtered coverage run cannot meet the global 85% thresholds by design; the full frontend coverage check runs in the section regression gate.
+- **Follow-up implications for later sections:** Section 5 removes the transitional single-class render clamp and the first-analysed-only consumption of `analysedClasses`. Section 8 owns the full multi-class surface-state derivation and the partial-class notification; the `TRANSITIONAL (Section 8)` error-scoping clamp and the `allClassesFailed` blocking variant must be revisited there. Section 9 replaces the single-class `usePagePostAnalysisTasks` call with the multi-class page wrapper fed by `analysedClasses`. `src/frontend/.vitest/json/output.json` is a tracked Vitest artefact that every test run dirties; it is restored before each commit and gitignoring it is a deferred nitpick outside this section's change surface.
 
 ---
 

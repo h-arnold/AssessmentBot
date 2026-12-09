@@ -30,6 +30,7 @@ import {
   type AnalyserCallInput,
   type HeatmapsView,
 } from '@/test/taskHeatmap/useHeatmapsPageDataDeferredHarness';
+import { TWO_CLASS_ANALYSE_CALLS } from '@/test/taskHeatmap/useHeatmapsAnalysisTestSupport';
 import { DEFAULT_CLASS_ID } from '@/test/heatmapsPageDataFixtures';
 
 const { mockAnalyse, mockAdaptMergedHeatmap, mockGetABClassQueryOptions } = heatmapsPageDataMocks;
@@ -163,15 +164,25 @@ describe('useHeatmapsPageData — deferred class addition', () => {
       true
     );
 
+    // The settled wave's analyse calls are asserted in isolation from the
+    // during-lag history.
+    mockAnalyse.mockClear();
+
     await settleDeferredSelection(view.rerender);
 
     // Once the deferral settles, the committed classIds array is exposed as
-    // deferredClassIds — still without analysing the newly added class, whose
-    // per-class analysis arrives with the per-class pipeline work.
+    // deferredClassIds and the per-class pipeline analyses every loaded class
+    // in it: exactly one analyse call per deferred class, each shaped to its
+    // own class under a one-class filter, never a class outside the deferred
+    // set.
     expect(view.result.current.deferredClassIds).toEqual([DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
     const settledAnalyseInputs = mockAnalyse.mock.calls.map((call) => call[0] as AnalyserCallInput);
-    expect(
-      settledAnalyseInputs.every((input) => !input.filter.classIds.includes(OTHER_CLASS_ID))
-    ).toBe(true);
+    expect(settledAnalyseInputs).toHaveLength(TWO_CLASS_ANALYSE_CALLS);
+    [DEFAULT_CLASS_ID, OTHER_CLASS_ID].forEach((classId, index) => {
+      const input = settledAnalyseInputs[index];
+      expect(input.filter.classIds).toEqual([classId]);
+      expect(input.classes).toHaveLength(1);
+      expect(input.classes[0].classId).toBe(classId);
+    });
   });
 });

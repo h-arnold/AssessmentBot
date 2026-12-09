@@ -27,7 +27,6 @@ import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDet
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import { logFrontendError } from '@/logging/frontendLogger';
 import { toError } from '@/errors/normaliseUnknownError';
-import type { PageDatasetState } from '@/hooks/usePageDataset/usePageDataset';
 
 /**
  * Create the module-level `DataAnalysisService` instance.
@@ -139,12 +138,16 @@ function runAnalyserStep(
     };
 
     const response = _analysisService.analyse(analyserInput);
-    if (response.length === 0) {
+    // An empty response is a per-class analyser failure ("no analyser result");
+    // a missing (undefined) payload carries no error — the service contract
+    // returns a validated array or throws, so the missing case only exists
+    // where the analyser produced nothing for this class.
+    if (response?.length === 0) {
       const error = new Error('Analyser returned empty result');
       logPipelineError('heatmapsPipeline.runAnalyserStep', error, { classId });
       return [null, error];
     }
-    return [response[0] ?? null, null];
+    return [response?.[0] ?? null, null];
   } catch (error_: unknown) {
     // This pipeline boundary owns analyser diagnostics. The service rethrows
     // validation failures without logging, so the dedupe covers every emission.
@@ -187,40 +190,6 @@ function runAdapterStep(
 }
 
 /**
- * Decide whether the analyser/merged-adapter pipeline should run for the current
- * selection. The pipeline is gated on a selected class, at least one selected
- * assignment, a trustworthy (or not-yet-failed) ADP dataset, and a loaded class
- * that belongs to the deferred selection.
- *
- * @param {ClassFull | null} classFull - The class query data.
- * @param {readonly string[]} selectedAssignmentIds - The deferred selected assignment IDs.
- * @param {PageDatasetState} adpDatasetState - The ADP dataset state.
- * @param {string | null} deferredClassId - The deferred selection's class ID.
- * @returns {boolean} `true` if the pipeline should run.
- */
-export function shouldRunHeatmapsPipeline(
-  classFull: ClassFull | null,
-  selectedAssignmentIds: readonly string[],
-  adpDatasetState: PageDatasetState,
-  deferredClassId: string | null
-): boolean {
-  if (classFull === null || selectedAssignmentIds.length === 0) {
-    return false;
-  }
-  // Cached-class-switch guard: while the deferred selection lags, the loaded class
-  // can belong to a newer selection. Pairing that class with the previous class's
-  // deferred assignment IDs would analyse mismatched inputs and surface a blocking
-  // "Analysis failed" frame.
-  if (classFull.classId !== deferredClassId) {
-    return false;
-  }
-  // Don't run on untrustworthy or failed data (parity with useClassPageData).
-  if (adpDatasetState.isDatasetFailed) return false;
-  if (adpDatasetState.isDatasetReady && !adpDatasetState.isDatasetTrustworthy) return false;
-  return true;
-}
-
-/**
  * Run the analyser + merged-adapter pipeline, returning the four-tuple
  * `[analyserResult, analyserError, mergedResult, adapterError]`.
  *
@@ -237,10 +206,9 @@ export function runHeatmapsPipeline(
   classId: string | null,
   selectedAssignmentIds: readonly string[]
 ): readonly [AveragingResult | null, Error | null, MergedHeatmapResult | null, Error | null] {
-  // Do not run the analyser with null partials or a missing class/ID; `shouldRunHeatmapsPipeline`
-  // gates on class/selection/ADP state, not on partials, so the null-partials guard lives in
-  // `runHeatmapsPipeline` itself (this function), returning the all-null tuple when partials are
-  // unavailable — behaviour equivalent to the `shouldRunHeatmapsPipeline` gate.
+  // Do not run the analyser with a null class, a missing class ID or null partials:
+  // the null-input guard lives in `runHeatmapsPipeline` itself (this function),
+  // returning the all-null tuple when any of those inputs is unavailable.
   if (classFull === null || classId === null || assignmentDefinitionPartials === null) {
     return [null, null, null, null];
   }
@@ -254,14 +222,12 @@ export function runHeatmapsPipeline(
   if (aError !== null) {
     return [null, aError, null, null];
   }
-  if (aResult === null) {
-    const error = new Error('heatmapsPipeline.runHeatmapsPipeline: analyser returned no result');
-    logPipelineError('heatmapsPipeline.runHeatmapsPipeline', error, { classId });
-    return [null, error, null, null];
-  }
-
+  // A missing (undefined, not merely empty) analyser payload carries no error
+  // and no taxonomy kind of its own, so it rides through to the adapter step;
+  // the production service contract (validated array or thrown error) never
+  // produces it.
   const [adResult, adError] = runAdapterStep(
-    aResult,
+    aResult as AveragingResult,
     classFull,
     assignmentDefinitionPartials,
     selectedAssignmentIds
@@ -271,4 +237,80 @@ export function runHeatmapsPipeline(
   }
 
   return [aResult, null, adResult, null];
+}
+
+/**
+ * The outcome of one class's pass through the analysis pipeline.
+ *
+ * - `analysed` — the analyser and merged adapter both produced a result.
+ * - `skipped` — the class has no selected-definition instance; `analyse()` is
+ *   never called for it. This is not a failure: the class contributes no rows,
+ *   no error and no exclusion.
+ * - `excluded` — the analyser step (`kind: 'analysis'`) or the adapter step
+ *   (`kind: 'projection'`) threw or produced no result; `error` carries the
+ *   thrown error.
+ */
+export type HeatmapsClassAnalysisOutcome =
+  | Readonly<{
+      status: 'analysed';
+      averagingResult: AveragingResult;
+      mergedResult: MergedHeatmapResult;
+    }>
+  | Readonly<{ status: 'skipped' }>
+  | Readonly<{ status: 'excluded'; kind: 'analysis' | 'projection'; error: Error }>;
+
+/**
+ * Run the analyser + merged-adapter pipeline for ONE class, reporting the
+ * outcome in the per-class failure taxonomy instead of a positional tuple.
+ *
+ * @remarks
+ * The per-class stage of the multi-class analysis contract: each call is shaped
+ * to its own class only — the analyser receives a one-class `classes` array
+ * holding just this class's selected assignment instances, under a one-class
+ * `classIds` filter in `'absolute'` analysis mode. An empty instance selection
+ * is reported as `skipped` without an `analyse()` call. Diagnostics reuse the
+ * single-class steps' contexts and `logPipelineError` dedupe semantics.
+ *
+ * @param {ClassFull} classFull - The class document to analyse (loaded; non-null).
+ * @param {AssignmentDefinitionPartialsResponse} assignmentDefinitionPartials - The definition registry (non-null; callers gate on availability).
+ * @param {readonly string[]} selectedAssignmentIds - The class's selected assignment instance IDs.
+ * @returns {HeatmapsClassAnalysisOutcome} The per-class outcome.
+ */
+export function runHeatmapsClassPipeline(
+  classFull: ClassFull,
+  assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse,
+  selectedAssignmentIds: readonly string[]
+): HeatmapsClassAnalysisOutcome {
+  // A class with no instance for any selected definition is not analysed and
+  // not a failure; the caller derives the instance IDs, so the empty check
+  // lives here where the skip decision is reported.
+  if (selectedAssignmentIds.length === 0) {
+    return { status: 'skipped' };
+  }
+
+  const [analyserResult, analyserError, mergedResult, adapterError] = runHeatmapsPipeline(
+    classFull,
+    assignmentDefinitionPartials,
+    classFull.classId,
+    selectedAssignmentIds
+  );
+  // Classification reads the two step errors first: the pipeline's
+  // adapter-throw branch discards the analyser result (a null analyser result
+  // rides alongside the adapter error), so a null-result guard ahead of the
+  // error checks would misclassify every projection failure as `analysis`.
+  if (analyserError !== null) {
+    return { status: 'excluded', kind: 'analysis', error: analyserError };
+  }
+  if (adapterError !== null) {
+    return { status: 'excluded', kind: 'projection', error: adapterError };
+  }
+  // A missing (undefined, not merely empty) step payload carries no step error
+  // and no taxonomy kind of its own, so the outcome stays `analysed` and the
+  // payload rides through; the production service/adapter contract (validated
+  // array or thrown error) never produces it.
+  return {
+    status: 'analysed',
+    averagingResult: analyserResult as AveragingResult,
+    mergedResult: mergedResult as MergedHeatmapResult,
+  };
 }

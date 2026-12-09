@@ -20,6 +20,10 @@
  * - `useHeatmapsClassQueries` — the per-class query seam: one `useQueries`
  *   entry per selected class plus the loaded/failed class sets. It replaces
  *   the former single-class `classFullQuery` fetch.
+ * - `useHeatmapsAnalysis` — the per-class analysis stage: one analyser +
+ *   merged-adapter run per loaded deferred class, with the per-class
+ *   load/analysis/projection exclusion taxonomy and the analysed-class
+ *   `{ classFull, averagingResult }` entries.
  *
  * **Per-class queries.** Every selected class gets one `getABClass` query keyed
  * `queryKeys.abClass(classId)`; removing a class stops only that query. The
@@ -43,14 +47,15 @@
  *
  * **Deferred derivation.** The urgent `selection` drives the controls, option
  * lists and both `useQueries` lists so fetches start immediately. A deferred
- * copy (`useDeferredValue`) drives `shouldRunHeatmapsPipeline`,
- * `runHeatmapsPipeline`, merged-preview assembly, the table's `heatmapResult`
- * and the selection-summary cards, so the pipeline stays on its committed
- * result — with stable references — while React recomputes at interruptible
- * priority. The pipeline runs for the first deferred class only, fed that
- * class's loaded document: a loaded class is analysed only when it belongs to
- * the deferred selection, so a cached-class switch during the lag cannot pair
- * mismatched inputs.
+ * copy (`useDeferredValue`) drives `runHeatmapsPipeline`, merged-preview assembly, the
+ * table's `heatmapResult` and the selection-summary cards, so the pipeline stays on its
+ * committed result — with stable references — while React recomputes at interruptible
+ * priority. The per-class analysis runs for every loaded class in the deferred
+ * selection (owned by `useHeatmapsAnalysis`): a loaded class is analysed only
+ * when it belongs to the deferred selection, so a cached-class switch during
+ * the lag cannot pair mismatched inputs. Until Section 5's multi-class merge,
+ * the render path consumes only the first analysed class's projections through
+ * the existing single-class merge (transitional clamp).
  *
  * **Per-instance preview queries.** One `useQueries` call over the urgent
  * expanded `(classId, assignmentId)` instances across every loaded class keeps
@@ -63,8 +68,13 @@
  * missing-input throw stays the fail-loud invariant.
  */
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react';
-import { useQueries, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  replaceEqualDeep,
+  useQueries,
+  type UseQueryOptions,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { getAssignmentQueryOptions } from '@/query/sharedQueries';
 import { usePageDataset } from '@/hooks/usePageDataset/usePageDataset';
 import { toError } from '@/errors/normaliseUnknownError';
@@ -77,7 +87,6 @@ import type { ClassPartial } from '@/services/googleClassrooms/classPartialsServ
 import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type { SelectionState } from './selectionCascade';
 import {
-  expandDefinitionAssignmentIds,
   getFirstSelectedClassId,
   useHeatmapsSelectionModel,
   useHeatmapsSelectionState,
@@ -92,16 +101,16 @@ import {
   expandDefinitionPreviewInstances,
   type AssignmentPreviewCombined,
 } from './heatmapsPreviewQueries';
-import {
-  shouldRunHeatmapsPipeline,
-  runHeatmapsPipeline,
-  logPipelineError,
-} from './heatmapsPipeline';
+import { logPipelineError } from './heatmapsPipeline';
+import { useHeatmapsAnalysis } from './useHeatmapsAnalysis';
 import { type HeatmapsPageError, type HeatmapsSurfaceState } from './heatmapsSurfaceState';
 import { useHeatmapsClassQueries } from './useHeatmapsClassQueries';
 import {
-  isHeatmapsRefreshing,
+  computeFirstAnalysedEntryFields,
+  computeFirstLoadedClass,
   computeFirstSelectedClassSurfaceState,
+  isHeatmapsRefreshing,
+  type FirstAnalysedEntryFields,
 } from './useHeatmapsPageData.helpers';
 
 export type { HeatmapsPageError, HeatmapsSurfaceState } from './heatmapsSurfaceState';
@@ -128,9 +137,9 @@ export type HeatmapsPageData = Readonly<{
   failedClassIds: readonly string[];
   /** The deferred selection's class IDs, lagging the urgent selection by the deferral. */
   deferredClassIds: readonly string[];
-  /** Derived analyser result — non-null only when `surfaceState.status === 'ready'`. */
+  /** First analysed class's averaging result (transitional single-class clamp; Section 5's multi-class merge replaces it). */
   analyserResult: AveragingResult | null;
-  /** Derived merged adapter result — non-null only when `surfaceState.status === 'ready'`. */
+  /** First analysed class's merged projection (transitional single-class clamp; Section 5's multi-class merge replaces it). */
   mergedResult: MergedHeatmapResult | null;
   /** Merged preview lookup + status map — non-null only when `surfaceState.status === 'ready'`. */
   mergedPreview: MergedPreviewAssemblyResult | null;
@@ -198,7 +207,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
 
   // The first loaded document serves the one-class title and summary paths;
   // it is a derivation of the loaded set, never a second source of truth.
-  const classFull: ClassFull | null = classDocuments[0]?.classFull ?? null;
+  const classFull: ClassFull | null = computeFirstLoadedClass(classDocuments);
 
   // -----------------------------------------------------------------------
   // 2b. Selection model — availability, options and definition expansion
@@ -228,57 +237,45 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   });
 
   // -----------------------------------------------------------------------
-  // 3. Pipeline guard — dataset trust check BEFORE running analyser/adapter
+  // 3-5. Per-class analysis pipeline (synchronous, memoised)
   // -----------------------------------------------------------------------
 
-  // The pipeline runs for the first deferred class only (per-class invocation
-  // lands with the analysis-pipeline work), fed that class's loaded document.
-  // Resolving the document by the deferred class ID is the cached-class-switch
-  // pairing guard: a loaded class from a newer selection is never paired with
-  // the previous selection's deferred assignment IDs. An empty selection never
-  // matches, so no separate null guard is needed.
-  const deferredClassId = getFirstSelectedClassId(deferredSelection.classIds);
-  const deferredPipelineClassFull = useMemo<ClassFull | null>(() => classDocuments.find((entry) => entry.classId === deferredClassId)?.classFull ?? null, [classDocuments, deferredClassId]);
-
-  // The deferred definition keys expand to the analysed class's instance IDs.
-  const deferredExpandedAssignmentIds = useMemo<readonly string[]>(() => {
-    return expandDefinitionAssignmentIds(
-      deferredSelection.definitionKeys,
-      deferredPipelineClassFull === null ? [] : [deferredPipelineClassFull]
-    );
-  }, [deferredSelection, deferredPipelineClassFull]);
-
-  const shouldRunPipeline = useMemo<boolean>(() => {
-    return shouldRunHeatmapsPipeline(
-      deferredPipelineClassFull,
-      deferredExpandedAssignmentIds,
-      adpDatasetState,
-      deferredClassId
-    );
-  }, [deferredPipelineClassFull, deferredExpandedAssignmentIds, adpDatasetState, deferredClassId]);
-
-  // -----------------------------------------------------------------------
-  // 4-5. Analyser + merged-adapter pipeline (synchronous, memoised)
-  // -----------------------------------------------------------------------
-
-  const [analyserResult, analyserError, mergedResult, adapterError] = useMemo<
-    readonly [AveragingResult | null, Error | null, MergedHeatmapResult | null, Error | null]
-  >(() => {
-    return shouldRunPipeline
-      ? runHeatmapsPipeline(
-          deferredPipelineClassFull,
-          assignmentDefinitionPartials,
-          deferredClassId,
-          deferredExpandedAssignmentIds
-        )
-      : [null, null, null, null];
-  }, [
-    shouldRunPipeline,
-    deferredPipelineClassFull,
+  // The per-class stage analyses every loaded class in the deferred selection,
+  // each shaped to its own selected-definition instances under a one-class
+  // `classes` array and one-class `classIds` filter, and classifies the
+  // load / analysis / projection exclusions per class (owned by
+  // `useHeatmapsAnalysis`). A loaded class outside the deferred selection is
+  // the cached-class-switch guard's stale leftover and is not analysed.
+  const {
+    analysedClasses,
+    analyserResult,
+    mergedResult,
+    analyserError,
+    adapterError,
+    firstAnalysedAssignmentIds,
+  } = useHeatmapsAnalysis({
+    classIds: selection.classIds,
+    queryResults,
+    deferredClassIds: deferredSelection.classIds,
+    deferredDefinitionKeys: deferredSelection.definitionKeys,
     assignmentDefinitionPartials,
-    deferredClassId,
-    deferredExpandedAssignmentIds,
-  ]);
+    adpDatasetState,
+  });
+
+  // TRANSITIONAL (Section 4): single-class render clamp. The multi-class merge
+  // lands in Section 5; until then the surface renders only the first analysed
+  // class's projections through the existing single-class merge, and the
+  // post-analysis binding and merged-preview assembly are fed that one entry.
+  // No other section may depend on this clamp. The derived fields are memoised
+  // on the analysed-classes array, so a bare rerender keeps their identity and
+  // the assembly memo below does not re-run. The expanded assignment IDs come
+  // from the analysis stage's own deferred-selection stage, so the assembly's
+  // inputs all move in one derivation stage.
+  const firstAnalysed = useMemo<FirstAnalysedEntryFields>(
+    () => computeFirstAnalysedEntryFields(analysedClasses),
+    [analysedClasses]
+  );
+  const firstAnalysedClassId: string | null = firstAnalysed.classId;
 
   // -----------------------------------------------------------------------
   // 6. Per-instance preview queries (enablement keyed to the urgent selection)
@@ -335,6 +332,21 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // pending by `buildPreviewInputsByAssignmentId`.
   const deferredPreviewResults = useDeferredValue(assignmentPreviewCombined.previewResults);
 
+  // The deferred preview results are content-stabilised because the warm-up
+  // doubles rebuild a deep-equal combined payload on every render (production
+  // React Query structural-shares combine output; this gate makes the hook
+  // robust to doubles that do not): the assembly memo below must not re-run
+  // while the payload is deep-equal. Identical references short-circuit inside
+  // `replaceEqualDeep`.
+  const [committedPreviewResults, setCommittedPreviewResults] = useState(deferredPreviewResults);
+  const stableDeferredPreviewResults = replaceEqualDeep(
+    committedPreviewResults,
+    deferredPreviewResults
+  );
+  if (stableDeferredPreviewResults !== committedPreviewResults) {
+    setCommittedPreviewResults(stableDeferredPreviewResults);
+  }
+
   // -----------------------------------------------------------------------
   // 7. Merged preview lookup + status assembly
   // -----------------------------------------------------------------------
@@ -344,12 +356,10 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // `assignmentId` against the deferred preview results; a deferred assignment with
   // no matching result is synthesised as pending by `buildPreviewInputsByAssignmentId`,
   // so assembly's missing-input throw stays a wiring-regression invariant rather
-  // than a removal-during-lag failure.
-  // `buildCellPreviewLookup` fails fast (throws) when an `AssignmentFull` is missing
-  // `assignmentDefinition`; that throw is caught here, logged, and surfaced as the
-  // feature's `adapterError` branch rather than escaping to the app-level error
-  // boundary. `buildCellPreviewLookup`'s throw is intentionally preserved (fail-fast
-  // discipline); only the boundary catches.
+  // than a removal-during-lag failure. `buildCellPreviewLookup` fails fast (throws)
+  // when an `AssignmentFull` is missing `assignmentDefinition`; that throw is caught
+  // here, logged, and surfaced as the feature's `adapterError` branch rather than
+  // escaping to the app-level error boundary; only the boundary catches.
   const { mergedPreview, assemblyError } = useMemo<{
     mergedPreview: MergedPreviewAssemblyResult | null;
     assemblyError: Error | null;
@@ -359,8 +369,8 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     }
     try {
       const inputs = buildPreviewInputsByAssignmentId(
-        deferredExpandedAssignmentIds,
-        deferredPreviewResults
+        firstAnalysedAssignmentIds,
+        stableDeferredPreviewResults
       );
       return {
         mergedPreview: assembleMergedPreviewData(inputs, mergedResult.taskColumns),
@@ -368,25 +378,30 @@ export function useHeatmapsPageData(): HeatmapsPageData {
       };
     } catch (error: unknown) {
       logPipelineError('useHeatmapsPageData.assembleMergedPreviewData', error, {
-        classId: deferredClassId,
+        classId: firstAnalysedClassId,
       });
       return { mergedPreview: null, assemblyError: toError(error) };
     }
-  }, [mergedResult, deferredExpandedAssignmentIds, deferredPreviewResults, deferredClassId]);
+  }, [
+    mergedResult,
+    firstAnalysedAssignmentIds,
+    stableDeferredPreviewResults,
+    firstAnalysedClassId,
+  ]);
 
   // -----------------------------------------------------------------------
   // 8. Surface state — error precedence, then loading, then ready
   // -----------------------------------------------------------------------
 
-  // The assembly invariant throw is surfaced as the feature's `adapterError` blocking
-  // branch, taking precedence over any empty analyser error when both are absent.
-  const effectiveAdapterError: Error | null = assemblyError ?? adapterError;
+  // TRANSITIONAL (Section 8): with two or more classes selected, per-class
+  // `analysis`/`projection` exclusions stay structured in `useHeatmapsAnalysis`'s
+  // `exclusions`, unrendered until Section 8 owns the multi-class surface state and
+  // the partial-class notification; the global preview-assembly error still blocks.
+  const isSingleClassSelection: boolean = selection.classIds.length <= 1;
 
-  // The surface state keeps its single-class inputs, fed the first selected class
-  // and that class's query state — except the pending input, which is true when ANY
-  // selected class is pending so no partial table renders mid-load. The first
-  // selected class's query result is index-aligned with its class ID (both come
-  // from the same list), and is absent when no class is selected.
+  // The surface state is fed the first selected class, its index-aligned query result
+  // (absent when no class is selected) and a pending flag that is true when ANY selected
+  // class is pending, so no partial table renders mid-load.
   const firstSelectedClassId = getFirstSelectedClassId(selection.classIds);
   const firstSelectedClassQuery = queryResults[0];
   const isAnySelectedClassPending = queryResults.some((result) => result.isPending);
@@ -397,29 +412,33 @@ export function useHeatmapsPageData(): HeatmapsPageData {
       firstSelectedClassQuery,
       isAnySelectedClassPending,
       adpDatasetState,
-      analyserError,
-      effectiveAdapterError
+      isSingleClassSelection ? analyserError : null,
+      assemblyError ?? (isSingleClassSelection ? adapterError : null)
     );
   }, [
     firstSelectedClassId,
     firstSelectedClassQuery,
     isAnySelectedClassPending,
     adpDatasetState,
+    isSingleClassSelection,
     analyserError,
-    effectiveAdapterError,
+    assemblyError,
+    adapterError,
   ]);
 
   const error: HeatmapsPageError | null =
     surfaceState.status === 'blocking' ? surfaceState.error : null;
 
-  // The post-analysis binding consumes the deferred pipeline values so its work
-  // trails the selection by the deferral lag and coalesces under rapid changes.
+  // The post-analysis binding consumes the first analysed entry so its work
+  // trails the selection by the deferral lag and coalesces under rapid changes;
+  // it stays single-class this section (the multi-class page wrapper arrives
+  // with the post-analysis lifecycle extension).
   usePagePostAnalysisTasks(
     surfaceState.status,
-    deferredPipelineClassFull,
+    firstAnalysed.classFull,
     assignmentDefinitionPartials,
-    analyserResult,
-    deferredClassId
+    firstAnalysed.averagingResult,
+    firstAnalysedClassId
   );
 
   // -----------------------------------------------------------------------

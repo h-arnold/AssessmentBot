@@ -2,7 +2,7 @@
  * Tests for the Heatmaps analyser + merged-adapter pipeline (`heatmapsPipeline`).
  *
  * GREEN: the pipeline is fully implemented. These tests pin the review branches
- * (T-4, T-5, T-6) that were previously untested, plus the L-4 log-dedupe and
+ * (T-4, T-5) that were previously untested, plus the L-4 log-dedupe and
  * bounded-memory contract (T-7, T-8, T-9):
  *  - T-4: `runHeatmapsPipeline` short-circuits to `[null, null, null, null]`
  *    when classFull / classId / assignmentDefinitionPartials are null; the
@@ -13,8 +13,6 @@
  *  - T-5: `runAdapterStep` is now non-null-signature (the guard branches were
  *    removed in Batch 2); a thrown `TaskTitlesUnavailableError` from the
  *    adapter is caught and returned as `[null, error]` with a logged error.
- *  - T-6: `shouldRunHeatmapsPipeline` guard branches (null class, empty
- *    selection, untrustworthy / failed dataset → false; valid → true).
  *  - T-7: dedupe within the cap — an identical `(context, message, metadata)`
  *    tuple raised on repeated `runHeatmapsPipeline` calls is logged exactly once
  *    (the agreed L-4 no-double-logging behaviour).
@@ -30,20 +28,17 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runHeatmapsPipeline, shouldRunHeatmapsPipeline } from './heatmapsPipeline';
+import { runHeatmapsPipeline } from './heatmapsPipeline';
 import { TaskTitlesUnavailableError } from '@/services/dataAnalysis/heatmapAdapter';
-import type { PageDatasetState } from '@/hooks/usePageDataset/usePageDataset';
-import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
-import type {
-  AssignmentDefinitionPartial,
-  AssignmentDefinitionPartialsResponse,
-} from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
-import {
-  DataAnalysisResponseSchema,
-  type AveragingResult,
-} from '@/services/dataAnalysis/dataAnalysis.zod';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import { DataAnalysisResponseSchema } from '@/services/dataAnalysis/dataAnalysis.zod';
 import { createMalformedAnalyserOutput } from '@/test/dataAnalysis/diagnosticsFixtures';
+import {
+  makeAveragingResult,
+  makeClassFull,
+  makeClassFullWithId,
+  makeMergedResult,
+  makePartials,
+} from '@/test/taskHeatmap/heatmapsPipelineFixtures';
 
 const { mockAnalyse, mockAdaptMergedHeatmap, mockLogFrontendError } = vi.hoisted(() => {
   return {
@@ -79,148 +74,6 @@ vi.mock('@/logging/frontendLogger', () => {
 afterEach(() => {
   vi.resetAllMocks();
 });
-
-/**
- * Build a minimal `ClassFull` fixture with one assignment.
- *
- * @returns {ClassFull} A class-full fixture.
- */
-function makeClassFull(): ClassFull {
-  return {
-    classId: 'c1',
-    className: 'Class 1',
-    cohortKey: null,
-    courseLength: 1,
-    yearGroupKey: 'yg',
-    classOwner: null,
-    teachers: [],
-    students: [{ id: 's1', name: 'S1', email: 's1@test.com' }],
-    assignments: [
-      {
-        assignmentId: 'a1',
-        assignmentDefinitionKey: 'def1',
-        updatedAt: '2025-01-01T00:00:00.000Z',
-      },
-    ],
-    active: true,
-  } as unknown as ClassFull;
-}
-
-/**
- * Build a minimal `ClassFull` fixture with a caller-supplied class ID.
- *
- * Used by the dedupe/cap cases (T-7/T-8/T-9) so each call can vary the
- * `classId` metadata that forms part of the dedupe key.
- *
- * @param {string} classId - The class ID to stamp on the fixture.
- * @returns {ClassFull} A class-full fixture.
- */
-function makeClassFullWithId(classId: string): ClassFull {
-  return {
-    ...makeClassFull(),
-    classId,
-  } as unknown as ClassFull;
-}
-
-/**
- * Build a minimal `AssignmentDefinitionPartialsResponse` registry.
- *
- * @returns {AssignmentDefinitionPartialsResponse} A partials registry fixture.
- */
-function makePartials(): AssignmentDefinitionPartialsResponse {
-  const partial: AssignmentDefinitionPartial = {
-    definitionKey: 'def1',
-    primaryTitle: 'Title def1',
-    primaryTopic: 'Topic One',
-    primaryTopicKey: 'topic-1',
-    yearGroupKey: 'yg',
-    yearGroupLabel: 'Year 7',
-    alternateTitles: [],
-    alternateTopics: [],
-    documentType: 'doc',
-    referenceDocumentId: null,
-    templateDocumentId: null,
-    assignmentWeighting: 1,
-    tasks: [{ taskId: 'tA', taskWeighting: 1, taskTitle: 'Task A' }],
-    createdAt: null,
-    updatedAt: null,
-  } as unknown as AssignmentDefinitionPartial;
-  return [partial] as unknown as AssignmentDefinitionPartialsResponse;
-}
-
-/**
- * Build a minimal `AveragingResult` fixture.
- *
- * @returns {AveragingResult} An averaging-result fixture.
- */
-function makeAveragingResult(): AveragingResult {
-  return {
-    classId: 'c1',
-    className: 'Class 1',
-    perStudent: [],
-    perStudentTaskMetrics: [],
-    perClass: {
-      completeness: { state: 'computed', value: 4 } as never,
-      accuracy: { state: 'computed', value: 3 } as never,
-      spag: { state: 'computed', value: 2 } as never,
-      overall: { state: 'computed', value: 3 } as never,
-    },
-    appliedCriterionWeightings: { completeness: 0.4, accuracy: 0.4, spag: 0.2 },
-  } as unknown as AveragingResult;
-}
-
-/**
- * Build a minimal `MergedHeatmapResult` fixture.
- *
- * @returns {MergedHeatmapResult} A merged-heatmap-result fixture.
- */
-function makeMergedResult(): MergedHeatmapResult {
-  return {
-    classId: 'c1',
-    className: 'Class 1',
-    sourceAssignments: [
-      { assignmentId: 'a1', definitionKey: 'def1', assignmentName: 'Title def1' },
-    ],
-    taskColumns: [
-      {
-        taskKey: 'def1::tA',
-        taskId: 'tA',
-        taskTitle: 'Task A',
-        assignmentId: 'a1',
-        definitionKey: 'def1',
-        assignmentName: 'Title def1',
-      },
-    ],
-    rows: [],
-  } as unknown as MergedHeatmapResult;
-}
-
-/**
- * Build a `PageDatasetState` fixture for `shouldRunHeatmapsPipeline` assertions.
- *
- * @param {Partial<PageDatasetState>} [overrides] - Field overrides.
- * @returns {PageDatasetState} A dataset state.
- */
-function pipelineDatasetState(
-  overrides: Partial<{
-    hasQueryData: boolean;
-    isQueryError: boolean;
-    isDatasetFailed: boolean;
-    isDatasetReady: boolean;
-    isDatasetTrustworthy: boolean;
-    hasTrustworthyDataset: boolean;
-  }> = {}
-): PageDatasetState {
-  return {
-    hasQueryData: true,
-    isQueryError: false,
-    isDatasetFailed: false,
-    isDatasetReady: true,
-    isDatasetTrustworthy: true,
-    hasTrustworthyDataset: true,
-    ...overrides,
-  };
-}
 
 describe('heatmapsPipeline — runHeatmapsPipeline null short-circuit (T-4)', () => {
   it('returns [null, null, null, null] when classFull is null', () => {
@@ -321,50 +174,6 @@ describe('heatmapsPipeline — non-null adapter signature happy path (T-5)', () 
   });
 });
 
-describe('heatmapsPipeline — shouldRunHeatmapsPipeline guard branches (T-6)', () => {
-  const classFull = makeClassFull();
-  const selected = ['a1'];
-  const ready = pipelineDatasetState({
-    isDatasetReady: true,
-    isDatasetTrustworthy: true,
-    hasTrustworthyDataset: true,
-  });
-  const failed = pipelineDatasetState({
-    isDatasetFailed: true,
-    isDatasetReady: false,
-    isDatasetTrustworthy: false,
-    hasTrustworthyDataset: false,
-    hasQueryData: false,
-  });
-  const untrustworthy = pipelineDatasetState({
-    isDatasetReady: true,
-    isDatasetTrustworthy: false,
-    hasTrustworthyDataset: false,
-  });
-
-  it('returns false when classFull is null', () => {
-    expect(shouldRunHeatmapsPipeline(null, selected, ready, classFull.classId)).toBe(false);
-  });
-
-  it('returns false when the selection is empty', () => {
-    expect(shouldRunHeatmapsPipeline(classFull, [], ready, classFull.classId)).toBe(false);
-  });
-
-  it('returns false when the dataset is failed', () => {
-    expect(shouldRunHeatmapsPipeline(classFull, selected, failed, classFull.classId)).toBe(false);
-  });
-
-  it('returns false when the dataset is untrustworthy', () => {
-    expect(shouldRunHeatmapsPipeline(classFull, selected, untrustworthy, classFull.classId)).toBe(
-      false
-    );
-  });
-
-  it('returns true for a valid class + non-empty selection + trustworthy dataset', () => {
-    expect(shouldRunHeatmapsPipeline(classFull, selected, ready, classFull.classId)).toBe(true);
-  });
-});
-
 describe('heatmapsPipeline — log dedupe within the cap (T-7, L-4)', () => {
   it('logs an identical analyser failure only once across repeated pipeline runs', () => {
     // Same (context, message, metadata) tuple every call: the module-global
@@ -401,7 +210,7 @@ describe('heatmapsPipeline — bounded dedupe set evicts oldest key (T-9)', () =
     // Inserting 257 distinct (context, message, metadata) tuples exceeds
     // LOGGED_ERROR_KEYS_MAX (256). On the 257th add the Set exceeds the cap and
     // drops its oldest (first-inserted) key, so the `evict-1` tuple — pushed
-    // outside the retained last-256 window regardless of keys from earlier cases
+    // outside the retained last-256 window regardless of keys accumulated by earlier cases
     // — is evicted. The 257 loop iterations each log exactly once (257 calls);
     // re-invoking `evict-1` afterwards can therefore only reach 258 calls if the
     // evicted tuple is logged again, which is the bounded-memory contract under test.

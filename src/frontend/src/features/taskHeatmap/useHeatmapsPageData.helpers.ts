@@ -11,10 +11,23 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { AssignmentFull } from '@/services/assignmentAssessment/assignmentAssessment.zod';
+import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { PageDatasetState } from '@/hooks/usePageDataset/usePageDataset';
 import type { SelectionState } from './selectionCascade';
 import { areStringArraysEqual } from './useHeatmapsSelectionModel';
+import type { AnalysedHeatmapsClass } from './useHeatmapsAnalysis';
+import type { HeatmapsClassDocument } from './useHeatmapsClassQueries';
+
+/** The first analysed class's fields for the transitional single-class clamp. */
+export type FirstAnalysedEntryFields = Readonly<{
+  /** The first analysed class's loaded document, or null when nothing is analysed. */
+  classFull: ClassFull | null;
+  /** The first analysed class's selection identity, or null when nothing is analysed. */
+  classId: string | null;
+  /** The first analysed class's averaging result, or null when nothing is analysed. */
+  averagingResult: AveragingResult | null;
+}>;
 import { computeHeatmapsSurfaceState, type HeatmapsSurfaceState } from './heatmapsSurfaceState';
 
 /**
@@ -106,4 +119,41 @@ export function isHeatmapsRefreshing(
     !areStringArraysEqual(urgent.classIds, deferred.classIds) ||
     !areStringArraysEqual(urgent.definitionKeys, deferred.definitionKeys)
   );
+}
+
+/**
+ * Derive the first analysed class's fields for the transitional single-class clamp.
+ *
+ * @remarks
+ * The null-coalescing lives here so the facade's complexity stays within its
+ * budget. The result is memoised by the caller on the analysed-classes array,
+ * so its identity is stable across bare rerenders.
+ *
+ * @param {readonly AnalysedHeatmapsClass[]} analysedClasses - The analysed classes, in selected-class order.
+ * @returns {FirstAnalysedEntryFields} The first analysed entry's fields, or nulls when nothing is analysed.
+ */
+export function computeFirstAnalysedEntryFields(
+  analysedClasses: readonly AnalysedHeatmapsClass[]
+): FirstAnalysedEntryFields {
+  const first = analysedClasses.at(0);
+  if (first === undefined) {
+    return { classFull: null, classId: null, averagingResult: null };
+  }
+  return {
+    classFull: first.classFull,
+    classId: first.classFull.classId,
+    averagingResult: first.averagingResult,
+  };
+}
+
+/**
+ * Derive the first loaded class document, or null when none is loaded.
+ *
+ * @param {ReadonlyArray<HeatmapsClassDocument>} classDocuments - Loaded documents in selected-class order.
+ * @returns {ClassFull | null} The first loaded document, or null.
+ */
+export function computeFirstLoadedClass(
+  classDocuments: ReadonlyArray<HeatmapsClassDocument>
+): ClassFull | null {
+  return classDocuments.at(0)?.classFull ?? null;
 }
