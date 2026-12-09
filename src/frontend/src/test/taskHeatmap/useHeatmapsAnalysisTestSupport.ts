@@ -7,17 +7,15 @@
  * Healthy multi-class cases select schema-validated class documents from the
  * committed synthetic `medium` profile through `heatmapsPipelineFixtures`,
  * and expectations derive from those documents rather than pinning corpus
- * literals. Averaging and merged fixtures are keyed by class ID so identity
+ * literals. Averaging fixtures are keyed by class ID so identity
  * assertions can tell the classes' mocked results apart; the corpus commits
  * no analysis outputs, so those remain mock-keyed builders.
  */
 
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { HeatmapsAnalysisInputs } from '@/features/taskHeatmap/useHeatmapsAnalysis';
-import { createHeatmapMergedResult } from '@/test/dataAnalysis/heatmapFixtures';
 import {
   createAveragingResult,
   createDatasetState,
@@ -114,17 +112,6 @@ export function createAnalysisInputs(
  */
 export function createAveragingResultFor(classId: string): AveragingResult {
   return { ...createAveragingResult(), classId };
-}
-
-/**
- * Build a merged-heatmap result keyed to one class so identity assertions can
- * tell the classes' adapter outputs apart.
- *
- * @param {string} classId - The class ID stamped on the result.
- * @returns {MergedHeatmapResult} A merged-result fixture for that class.
- */
-export function createMergedResultFor(classId: string): MergedHeatmapResult {
-  return createHeatmapMergedResult({ classId, className: `Class ${classId}` });
 }
 
 /**

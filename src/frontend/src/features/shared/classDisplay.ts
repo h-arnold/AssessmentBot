@@ -1,10 +1,14 @@
 /**
  * Shared class display-name rules for the multi-class heatmap.
  *
- * Lives in `features/shared` because three Heatmaps consumers need one label
- * rule (the selection bar's class options, the merged rows and the Class
- * column sorter) and `features/taskHeatmap` must not import
- * `features/classPage`.
+ * Lives in `features/shared` because the services layer consumes it: the
+ * multi-class merge in
+ * `services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` resolves each
+ * merged row's `className` through `resolveClassDisplayName`, so the helper
+ * must sit where the services and feature layers can both reach it without an
+ * inversion. A second reason is the ban on `features/taskHeatmap` importing
+ * `features/classPage`: the selection bar's class options, the merged rows
+ * and the Class column sorter share this one label rule.
  */
 
 /**

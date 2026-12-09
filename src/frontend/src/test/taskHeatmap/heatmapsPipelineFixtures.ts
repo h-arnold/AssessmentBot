@@ -18,7 +18,7 @@ import type {
   AssignmentDefinitionPartialsResponse,
 } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import type { ClassHeatmapProjection } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import { ClassFullSchema } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import { AssignmentDefinitionPartialsResponseSchema } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import { deepFreeze } from '../shared/canonicalFixturePrimitives';
@@ -216,15 +216,19 @@ export function makeAveragingResult(): AveragingResult {
 }
 
 /**
- * Build a minimal `MergedHeatmapResult` fixture.
+ * Build a minimal mocked merged-adapter return fixture.
  *
  * @remarks
  * Boundary fixture: like the averaging result, a mocked adapter return is not
- * corpus data; it carries only the fields the suites assert on.
+ * corpus data; it carries only the fields the suites assert on. The name is
+ * retained for its consumer specs; the value has the delivered per-class
+ * `ClassHeatmapProjection` shape — class identity on `classId`/`className`,
+ * source assignments without `classId`, rows without row identity — so the
+ * multi-class merge stamps real identity instead of `undefined`.
  *
- * @returns {MergedHeatmapResult} A merged-heatmap-result fixture.
+ * @returns {ClassHeatmapProjection} A per-class projection fixture.
  */
-export function makeMergedResult(): MergedHeatmapResult {
+export function makeMergedResult(): ClassHeatmapProjection {
   return {
     classId: 'c1',
     className: 'Class 1',
@@ -236,11 +240,13 @@ export function makeMergedResult(): MergedHeatmapResult {
         taskKey: 'def1::tA',
         taskId: 'tA',
         taskTitle: 'Task A',
+        averageContribution: { effectiveWeight: 1, includedInAverage: true },
+        includedInAttemptBaseline: true,
         assignmentId: 'a1',
         definitionKey: 'def1',
         assignmentName: 'Title def1',
       },
     ],
     rows: [],
-  } as unknown as MergedHeatmapResult;
+  };
 }

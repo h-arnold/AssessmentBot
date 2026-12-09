@@ -9,8 +9,8 @@
  * document (cached data retained across a rejected refetch stays loaded), and
  * `deferredClassIds` reported separately from the loaded and failed sets. Also
  * pins the definition expansion spanning every loaded class, ordered by
- * definition click order first, and the per-class analysis delegation with the
- * transitional single-class clamp. Mock registrations come from the shared
+ * definition click order first, and the per-class analysis delegation feeding
+ * the multi-class merged result. Mock registrations come from the shared
  * `useHeatmapsPageData.mockSetup` module; each class's query settles
  * independently through per-key query doubles.
  */
@@ -38,8 +38,10 @@ import {
 } from '@/test/heatmapsPageDataFixtures';
 import { createAssignmentPartial } from '@/test/dataAnalysis/fixtures';
 import {
+  createClassProjectionFor,
   createHeatmapDefinitionPartial,
   createHeatmapMergedResult as createMergedResult,
+  PROJECTION_STUDENT_ID,
 } from '@/test/dataAnalysis/heatmapFixtures';
 import { createReadyHeatmapsDatasetResult } from '@/test/taskHeatmap/hookMockFactories';
 import { TWO_CLASS_ANALYSE_CALLS } from '@/test/taskHeatmap/useHeatmapsAnalysisTestSupport';
@@ -339,11 +341,11 @@ describe('useHeatmapsPageData — per-class queries across selected classes', ()
 });
 
 // ===========================================================================
-// Per-class analysis delegation and transitional single-class clamp
+// Per-class analysis delegation and multi-class merge
 // ===========================================================================
 
-describe('useHeatmapsPageData — per-class analysis delegation and transitional clamp', () => {
-  it('analyses each selected class once and renders only the first analysed class', () => {
+describe('useHeatmapsPageData — per-class analysis delegation and multi-class merge', () => {
+  it('analyses each selected class once and renders the multi-class merged result', () => {
     mockWarmupDatasetsReady();
     const firstClassFull = createClassFull();
     const secondClassFull = createClassFull({ classId: SECOND_CLASS_ID });
@@ -355,15 +357,13 @@ describe('useHeatmapsPageData — per-class analysis delegation and transitional
     );
     const firstAveragingResult = createAveragingResult();
     const secondAveragingResult = createAveragingResult();
-    const firstMergedResult = createMergedResult();
-    const secondMergedResult = createMergedResult();
     mockAnalyse.mockImplementation((input: { filter: { classIds: readonly string[] } }) => {
       const isFirstClass = input.filter.classIds[0] === DEFAULT_CLASS_ID;
       return [isFirstClass ? firstAveragingResult : secondAveragingResult];
     });
-    mockAdaptMergedHeatmap
-      .mockReturnValueOnce(firstMergedResult)
-      .mockReturnValueOnce(secondMergedResult);
+    mockAdaptMergedHeatmap.mockImplementation((_averagingResult: unknown, classFull: ClassFull) =>
+      createClassProjectionFor(classFull.classId)
+    );
 
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
 
@@ -383,15 +383,28 @@ describe('useHeatmapsPageData — per-class analysis delegation and transitional
     expect(mockAnalyse.mock.calls[1][0]).toMatchObject({
       filter: { classIds: [SECOND_CLASS_ID], analysisMode: 'absolute' },
     });
-    // Transitional single-class clamp: the render path consumes the first
-    // analysed class's projections through the existing single-class merge.
-    expect(result.current.analyserResult).toBe(firstAveragingResult);
-    expect(result.current.mergedResult).toBe(firstMergedResult);
     expect(mockAdaptMergedHeatmap).toHaveBeenCalledWith(
       firstAveragingResult,
       firstClassFull,
       ['a1'],
       expect.anything()
     );
+    // Multi-class render path: the table consumes the merged result built from
+    // BOTH analysed classes' projections, not only the first class's.
+    const merged = result.current.mergedResult;
+    expect(merged).not.toBeNull();
+    expect(merged?.classIds).toEqual([DEFAULT_CLASS_ID, SECOND_CLASS_ID]);
+    expect(merged?.selectedClassCount).toBe(TWO_CLASS_ANALYSE_CALLS);
+    expect(merged?.sourceAssignments.map((entry) => entry.classId)).toEqual([
+      DEFAULT_CLASS_ID,
+      SECOND_CLASS_ID,
+    ]);
+    expect(merged?.rows.map((row) => row.rowKey)).toEqual([
+      `${DEFAULT_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
+      `${SECOND_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
+    ]);
+    // The first analysed entry still feeds the transitional `analyserResult`
+    // until Section 9's multi-class post-analysis wrapper replaces it.
+    expect(result.current.analyserResult).toBe(firstAveragingResult);
   });
 });

@@ -96,7 +96,7 @@ describe('merged heatmap contribution projection', () => {
     expect(result.taskColumns[0].taskTitle).toBe('Task');
   });
 
-  it('falls back to Class Overview when classFull.className is null', () => {
+  it('carries a null class name through as null, leaving resolution to the merge', () => {
     const { classFull, partials, analyserResult } = fixtures();
     const classWithNullName = { ...classFull, className: null };
     const result = adaptMetricsToMergedHeatmap(
@@ -105,7 +105,7 @@ describe('merged heatmap contribution projection', () => {
       [FIRST_ASSIGNMENT],
       partials
     );
-    expect(result.className).toBe('Class Overview');
+    expect(result.className).toBeNull();
   });
 
   it('warns for a merged column with no metric for any student and returns the notAttempted placeholder', () => {

@@ -13,6 +13,7 @@
 
 import { act, type RenderHookResult } from '@testing-library/react';
 import type { StartupWarmupDatasetKey } from '@/query/sharedQueries';
+import type { ClassHeatmapProjection } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { useHeatmapsPageData } from '@/features/taskHeatmap/useHeatmapsPageData';
 import type { AssignmentPreviewInput } from '@/features/taskHeatmap/assembleMergedPreviewData';
@@ -24,7 +25,6 @@ import {
   createMockQueryResult,
 } from '@/test/heatmapsPageDataFixtures';
 import { createReadyHeatmapsDatasetResult } from './hookMockFactories';
-import { createHeatmapMergedResult } from '@/test/dataAnalysis/heatmapFixtures';
 
 const {
   mockUseQuery,
@@ -123,18 +123,31 @@ export function installQueryResults(scenario: QueryScenario): void {
 }
 
 /**
- * Build a merged result tagged with the assignment selection.
+ * Build the per-class projection the mocked merged adapter returns for one
+ * class, keyed to that class and its assignment selection.
+ *
+ * The projection mirrors `adaptMetricsToMergedHeatmap`'s delivered
+ * `ClassHeatmapProjection` shape: the class identity is stamped onto `classId`
+ * and `className` (the multi-class merge reads them when it stamps merged rows
+ * and source assignments), source assignments carry no `classId`, and rows
+ * carry no row identity. The projection holds no rows because the deferred
+ * suites assert merged source-assignment identity and rebuild timing, not
+ * merged rows.
  *
  * A fresh object is returned on every call so a recomputed derived result is
  * detectable by reference.
  *
+ * @param {ClassFull} classFull - The class the analysed result belongs to.
  * @param {readonly string[]} assignmentIds - The selection the adapter ran for.
- * @returns {object} The merged result fixture.
+ * @returns {ClassHeatmapProjection} The per-class projection fixture.
  */
-export function buildMergedResultForAssignments(
+export function buildProjectionForAssignments(
+  classFull: ClassFull,
   assignmentIds: readonly string[]
-): ReturnType<typeof createHeatmapMergedResult> {
-  return createHeatmapMergedResult({
+): ClassHeatmapProjection {
+  return {
+    classId: classFull.classId,
+    className: classFull.className ?? null,
     sourceAssignments: assignmentIds.map((assignmentId) => {
       return {
         assignmentId,
@@ -142,7 +155,20 @@ export function buildMergedResultForAssignments(
         assignmentName: `Title ${assignmentId}`,
       };
     }),
-  });
+    taskColumns: [
+      {
+        taskKey: 'def1::tA',
+        taskId: 'tA',
+        taskTitle: 'Task A',
+        averageContribution: { effectiveWeight: 1, includedInAverage: true },
+        includedInAttemptBaseline: true,
+        assignmentId: 'a1',
+        definitionKey: 'def1',
+        assignmentName: 'Title def1',
+      },
+    ],
+    rows: [],
+  };
 }
 
 /**
@@ -160,8 +186,8 @@ export function installPipelineOutputs(): void {
     return [{ ...createAveragingResult(), classId }];
   });
   mockAdaptMergedHeatmap.mockImplementation(
-    (_analyserResult: unknown, _classFull: ClassFull, assignmentIds: readonly string[]) =>
-      buildMergedResultForAssignments(assignmentIds)
+    (_analyserResult: unknown, classFull: ClassFull, assignmentIds: readonly string[]) =>
+      buildProjectionForAssignments(classFull, assignmentIds)
   );
   mockAssembleMergedPreviewData.mockReturnValue({
     mergedLookup: new Map(),

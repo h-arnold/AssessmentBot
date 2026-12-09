@@ -7,7 +7,7 @@ import type { StartupWarmupDatasetKey } from '@/query/sharedQueries';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import '@/test/abClass/postAnalysisHookMockSetup';
 import { useHeatmapsPageData } from './useHeatmapsPageData';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import type { ClassHeatmapProjection } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import {
   DEFAULT_CLASS_ID,
   createAssignmentDefinitionPartials,
@@ -211,25 +211,30 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
         },
       ] as unknown as ClassFull['assignments'],
     });
-    const duplicateMergedResult: MergedHeatmapResult = {
+    // The delivered per-class adapter deduplicates a repeated definition's
+    // columns by taskKey (identity from the first instance in class order),
+    // so the mocked adapter output models that shape: two source-assignment
+    // entries, one column set. The corpus commits no analysis outputs, so the
+    // projection stays hand-built.
+    const duplicateProjection: ClassHeatmapProjection = {
       classId: DEFAULT_CLASS_ID,
       className: 'Test Class 7A',
       sourceAssignments: [
         { assignmentId: 'a1', definitionKey: 'def1', assignmentName: 'Title def1' },
         { assignmentId: 'a3', definitionKey: 'def1', assignmentName: 'Title def1' },
       ],
-      taskColumns: ['a1', 'a3'].map((assignmentId) => {
-        return {
+      taskColumns: [
+        {
           taskKey: 'def1::tA',
           taskId: 'tA',
           taskTitle: 'Task A',
           averageContribution: { effectiveWeight: 1, includedInAverage: true },
           includedInAttemptBaseline: true,
-          assignmentId,
+          assignmentId: 'a1',
           definitionKey: 'def1',
           assignmentName: 'Title def1',
-        };
-      }),
+        },
+      ],
       rows: [],
     };
     mockWarmupDatasetsReady();
@@ -243,7 +248,7 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
       createMockQueryResult<ClassFull | null>({ data: duplicateClassFull })
     );
     mockAnalyse.mockReturnValue([createAveragingResult()]);
-    mockAdaptMergedHeatmap.mockReturnValue(duplicateMergedResult);
+    mockAdaptMergedHeatmap.mockReturnValue(duplicateProjection);
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
     act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
     // One selected definition expands to every matching instance in the loaded
@@ -255,10 +260,13 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
       ReadonlyArray<{ assignmentId: string }>,
       ReadonlyArray<{ taskKey: string; assignmentId: string }>,
     ];
+    // The assembly receives a preview input for every selected instance even
+    // though the repeated definition's columns are deduplicated by taskKey —
+    // its column status aggregates across the contributing instances.
     expect(inputs.map((input) => input.assignmentId)).toEqual(['a1', 'a3']);
-    expect(columnOrder.map((column) => column.assignmentId)).toEqual(['a1', 'a3']);
+    expect(columnOrder.map((column) => column.assignmentId)).toEqual(['a1']);
     expect(columnOrder.filter((column) => column.taskKey === 'def1::tA')).toHaveLength(
-      duplicateMergedResult.taskColumns.length
+      duplicateProjection.taskColumns.length
     );
   });
 });

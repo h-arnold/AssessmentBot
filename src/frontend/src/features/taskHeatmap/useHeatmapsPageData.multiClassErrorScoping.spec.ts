@@ -5,13 +5,13 @@
  * Pins the interim surface-state contract when more than one class is
  * selected: a per-class `analysis` or `projection` exclusion must not block
  * the surface while another selected class analysed successfully. The facade
- * renders the first analysed class's projections, and the excluded class is
- * reported through the analysis stage's exclusions rather than by replacing a
- * healthy class's table with a blocking frame. TRANSITIONAL: the full
- * multi-class surface-state contract (per-class exclusion handling, the
- * all-classes-failed blocking state and the sticky notification) is Section
- * 8's; these cases only pin that the interim clamp does not let one failed
- * class discard another class's result.
+ * renders the multi-class merged result of the analysed classes' projections,
+ * and the excluded class is reported through the analysis stage's exclusions
+ * rather than by replacing a healthy class's table with a blocking frame.
+ * TRANSITIONAL: the full multi-class surface-state contract (per-class
+ * exclusion handling, the all-classes-failed blocking state and the sticky
+ * notification) is Section 8's; these cases only pin that the interim scoping
+ * does not let one failed class discard another class's result.
  *
  * With exactly one class selected the blocking mapping is unchanged; that
  * carve-out stays with `useHeatmapsPageData.postAnalysis.spec.ts` (analysis
@@ -42,7 +42,10 @@ import {
   type HeatmapsView,
 } from '@/test/taskHeatmap/useHeatmapsPageDataDeferredHarness';
 import { DEFAULT_CLASS_ID, createAveragingResult } from '@/test/heatmapsPageDataFixtures';
-import { createHeatmapMergedResult as createMergedResult } from '@/test/dataAnalysis/heatmapFixtures';
+import {
+  createClassProjectionFor,
+  PROJECTION_STUDENT_ID,
+} from '@/test/dataAnalysis/heatmapFixtures';
 import { TWO_CLASS_ANALYSE_CALLS } from '@/test/taskHeatmap/useHeatmapsAnalysisTestSupport';
 
 vi.mock('@/logging/frontendLogger', () => {
@@ -91,14 +94,15 @@ describe('useHeatmapsPageData — multi-class per-class error scoping (transitio
   it('keeps the surface ready when a second class fails analysis', () => {
     installReadyScenario(['a1']);
     const analysisError = new Error('second-class-analysis-boom');
-    const firstMergedResult = createMergedResult();
     mockAnalyse.mockImplementation((input: AnalyserCallInput) => {
       if (input.filter.classIds[0] === OTHER_CLASS_ID) {
         throw analysisError;
       }
       return [createAveragingResult()];
     });
-    mockAdaptMergedHeatmap.mockReturnValue(firstMergedResult);
+    mockAdaptMergedHeatmap.mockImplementation((_averagingResult: unknown, classFull: ClassFull) =>
+      createClassProjectionFor(classFull.classId)
+    );
 
     const view = renderWithTwoLoadedClasses();
 
@@ -110,19 +114,28 @@ describe('useHeatmapsPageData — multi-class per-class error scoping (transitio
     // the full multi-class surface-state contract is Section 8's.
     expect(view.result.current.surfaceState.status).toBe('ready');
     expect(view.result.current.error).toBeNull();
-    expect(view.result.current.mergedResult).toBe(firstMergedResult);
+    // Failure isolation: the merged result carries only the healthy class's
+    // rows and source assignments, while the selected-class count still
+    // reflects both selected classes.
+    const merged = view.result.current.mergedResult;
+    expect(merged).not.toBeNull();
+    expect(merged?.classIds).toEqual([DEFAULT_CLASS_ID]);
+    expect(merged?.selectedClassCount).toBe(TWO_CLASS_ANALYSE_CALLS);
+    expect(merged?.sourceAssignments.map((entry) => entry.classId)).toEqual([DEFAULT_CLASS_ID]);
+    expect(merged?.rows.map((row) => row.rowKey)).toEqual([
+      `${DEFAULT_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
+    ]);
   });
 
   it('keeps the surface ready when a second class fails projection', () => {
     installReadyScenario(['a1']);
     const projectionError = new Error('second-class-projection-boom');
-    const firstMergedResult = createMergedResult();
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockImplementation((_averagingResult: unknown, classFull: ClassFull) => {
       if (classFull.classId === OTHER_CLASS_ID) {
         throw projectionError;
       }
-      return firstMergedResult;
+      return createClassProjectionFor(classFull.classId);
     });
 
     const view = renderWithTwoLoadedClasses();
@@ -132,7 +145,16 @@ describe('useHeatmapsPageData — multi-class per-class error scoping (transitio
     // frame; Section 8 owns the full multi-class surface state.
     expect(view.result.current.surfaceState.status).toBe('ready');
     expect(view.result.current.error).toBeNull();
-    expect(view.result.current.mergedResult).toBe(firstMergedResult);
+    // Failure isolation (as above): only the healthy class contributes rows
+    // and source assignments to the merged result.
+    const merged = view.result.current.mergedResult;
+    expect(merged).not.toBeNull();
+    expect(merged?.classIds).toEqual([DEFAULT_CLASS_ID]);
+    expect(merged?.selectedClassCount).toBe(TWO_CLASS_ANALYSE_CALLS);
+    expect(merged?.sourceAssignments.map((entry) => entry.classId)).toEqual([DEFAULT_CLASS_ID]);
+    expect(merged?.rows.map((row) => row.rowKey)).toEqual([
+      `${DEFAULT_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
+    ]);
   });
 
   it('blocks when the merged preview assembly throws with two classes selected', () => {

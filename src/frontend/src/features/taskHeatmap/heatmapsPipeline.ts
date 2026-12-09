@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { DataAnalysisService } from '@/services/dataAnalysis/dataAnalysisService';
 import {
   adaptMetricsToMergedHeatmap,
-  type MergedHeatmapResult,
+  type ClassHeatmapProjection,
 } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type {
   AveragingAnalyserInput,
@@ -161,20 +161,21 @@ function runAnalyserStep(
 }
 
 /**
- * Run the merged-adapter step of the pipeline.
+ * Run the merged-adapter step of the pipeline: project one class's analysis
+ * into its `ClassHeatmapProjection`.
  *
  * @param {AveragingResult} analyserResult - The analyser result (non-null, guaranteed by caller).
  * @param {ClassFull} classFull - The class data (non-null, guaranteed by caller).
  * @param {AssignmentDefinitionPartialsResponse} assignmentDefinitionPartials - The definition registry.
  * @param {readonly string[]} selectedAssignmentIds - The selected assignment IDs.
- * @returns {readonly [MergedHeatmapResult | null, Error | null]} The adapter result and optional error.
+ * @returns {readonly [ClassHeatmapProjection | null, Error | null]} The per-class projection and optional error.
  */
 function runAdapterStep(
   analyserResult: AveragingResult,
   classFull: ClassFull,
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse,
   selectedAssignmentIds: readonly string[]
-): readonly [MergedHeatmapResult | null, Error | null] {
+): readonly [ClassHeatmapProjection | null, Error | null] {
   try {
     const result = adaptMetricsToMergedHeatmap(
       analyserResult,
@@ -191,21 +192,21 @@ function runAdapterStep(
 
 /**
  * Run the analyser + merged-adapter pipeline, returning the four-tuple
- * `[analyserResult, analyserError, mergedResult, adapterError]`.
+ * `[analyserResult, analyserError, classProjection, adapterError]`.
  *
  * @param {ClassFull | null} classFull - The class data.
  * @param {AssignmentDefinitionPartialsResponse | null} assignmentDefinitionPartials - The definition registry.
  * @param {string | null} classId - The selected class ID.
  * @param {readonly string[]} selectedAssignmentIds - The selected assignment IDs.
- * @returns {readonly [AveragingResult | null, Error | null, MergedHeatmapResult | null, Error | null]}
- *   The analyser result, analyser error, merged result, and adapter error.
+ * @returns {readonly [AveragingResult | null, Error | null, ClassHeatmapProjection | null, Error | null]}
+ *   The analyser result, analyser error, per-class projection, and adapter error.
  */
 export function runHeatmapsPipeline(
   classFull: ClassFull | null,
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse | null,
   classId: string | null,
   selectedAssignmentIds: readonly string[]
-): readonly [AveragingResult | null, Error | null, MergedHeatmapResult | null, Error | null] {
+): readonly [AveragingResult | null, Error | null, ClassHeatmapProjection | null, Error | null] {
   // Do not run the analyser with a null class, a missing class ID or null partials:
   // the null-input guard lives in `runHeatmapsPipeline` itself (this function),
   // returning the all-null tuple when any of those inputs is unavailable.
@@ -242,7 +243,11 @@ export function runHeatmapsPipeline(
 /**
  * The outcome of one class's pass through the analysis pipeline.
  *
- * - `analysed` — the analyser and merged adapter both produced a result.
+ * - `analysed` — the analyser and merged adapter both produced a result; the
+ *   analysed class carries its averaging result and its per-class projection.
+ *   A step's missing (undefined, not merely empty) payload rides through with
+ *   no error — the production service/adapter contract never produces it — so
+ *   `classProjection` is nullable and the merge stage drops such a class.
  * - `skipped` — the class has no selected-definition instance; `analyse()` is
  *   never called for it. This is not a failure: the class contributes no rows,
  *   no error and no exclusion.
@@ -254,7 +259,7 @@ export type HeatmapsClassAnalysisOutcome =
   | Readonly<{
       status: 'analysed';
       averagingResult: AveragingResult;
-      mergedResult: MergedHeatmapResult;
+      classProjection: ClassHeatmapProjection | null;
     }>
   | Readonly<{ status: 'skipped' }>
   | Readonly<{ status: 'excluded'; kind: 'analysis' | 'projection'; error: Error }>;
@@ -288,7 +293,7 @@ export function runHeatmapsClassPipeline(
     return { status: 'skipped' };
   }
 
-  const [analyserResult, analyserError, mergedResult, adapterError] = runHeatmapsPipeline(
+  const [analyserResult, analyserError, classProjection = null, adapterError] = runHeatmapsPipeline(
     classFull,
     assignmentDefinitionPartials,
     classFull.classId,
@@ -306,11 +311,11 @@ export function runHeatmapsClassPipeline(
   }
   // A missing (undefined, not merely empty) step payload carries no step error
   // and no taxonomy kind of its own, so the outcome stays `analysed` and the
-  // payload rides through; the production service/adapter contract (validated
-  // array or thrown error) never produces it.
+  // payload rides through as null; the production service/adapter contract
+  // (validated array or thrown error) never produces it.
   return {
     status: 'analysed',
     averagingResult: analyserResult as AveragingResult,
-    mergedResult: mergedResult as MergedHeatmapResult,
+    classProjection,
   };
 }

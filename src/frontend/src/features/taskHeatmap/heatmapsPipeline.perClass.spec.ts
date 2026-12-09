@@ -1,23 +1,19 @@
 /**
- * Tests for the `runHeatmapsClassPipeline` per-class entry point (red
- * contract): the pipeline must shape each class to its own instances, analyse
- * it once, and project it through the merged adapter.
+ * Tests for the `runHeatmapsClassPipeline` per-class entry point: the pipeline
+ * shapes each class to its own instances, analyses it once, and projects it
+ * through the merged adapter.
  *
  * @remarks
  * Split from `heatmapsPipeline.spec.ts` so that file stays under the 500-line
- * warn before the green-phase assertions land; the mock registrations mirror
- * the main spec's so the entry point's collaborators resolve the same way.
- * Class documents and the definition registry come from the canonical
- * synthetic `medium` profile; only the mocked analyser and adapter outputs
- * are hand-built, because the corpus commits no analysis outputs.
+ * warn; the mock registrations mirror the main spec's so the entry point's
+ * collaborators resolve the same way. Class documents and the definition
+ * registry come from the canonical synthetic `medium` profile; only the mocked
+ * analyser and adapter outputs are hand-built, because the corpus commits no
+ * analysis outputs.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as heatmapsPipelineModule from './heatmapsPipeline';
-import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
-import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
-import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import { runHeatmapsClassPipeline, type HeatmapsClassAnalysisOutcome } from './heatmapsPipeline';
 import {
   makeAveragingResult,
   makeMergedResult,
@@ -65,23 +61,6 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-/** The per-class outcome union the pipeline must expose (red contract). */
-type HeatmapsClassAnalysisOutcome =
-  | Readonly<{
-      status: 'analysed';
-      averagingResult: AveragingResult;
-      mergedResult: MergedHeatmapResult;
-    }>
-  | Readonly<{ status: 'skipped' }>
-  | Readonly<{ status: 'excluded'; kind: 'analysis' | 'projection'; error: Error }>;
-
-/** The per-class entry-point signature the pipeline must expose. */
-type RunHeatmapsClassPipeline = (
-  classFull: ClassFull,
-  assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse,
-  selectedAssignmentIds: readonly string[]
-) => HeatmapsClassAnalysisOutcome;
-
 type AnalysedClassOutcome = Extract<HeatmapsClassAnalysisOutcome, { status: 'analysed' }>;
 type ExcludedClassOutcome = Extract<HeatmapsClassAnalysisOutcome, { status: 'excluded' }>;
 
@@ -95,25 +74,6 @@ type MockAnalyserInput = {
 };
 
 /**
- * Read the per-class entry point through the module namespace so the suite
- * collects while the export is still missing; the guard names the missing
- * behaviour as the red failure.
- *
- * @returns {RunHeatmapsClassPipeline} The implemented entry point.
- */
-function requireRunHeatmapsClassPipeline(): RunHeatmapsClassPipeline {
-  const entry = (
-    heatmapsPipelineModule as unknown as {
-      runHeatmapsClassPipeline?: RunHeatmapsClassPipeline;
-    }
-  ).runHeatmapsClassPipeline;
-  if (typeof entry !== 'function') {
-    throw new TypeError('runHeatmapsClassPipeline is not implemented on heatmapsPipeline');
-  }
-  return entry;
-}
-
-/**
  * Read one mocked `analyse` call's input by call index.
  *
  * @param {number} callIndex - The call to read.
@@ -125,7 +85,6 @@ function analyserInputForCall(callIndex: number): MockAnalyserInput {
 
 describe('heatmapsPipeline — runHeatmapsClassPipeline per-class entry point', () => {
   it('analyses each class once, shaped to that class only, returning both results', () => {
-    const runHeatmapsClassPipeline = requireRunHeatmapsClassPipeline();
     const [firstResult, secondResult] = [makeAveragingResult(), makeAveragingResult()];
     const [firstMerged, secondMerged] = [makeMergedResult(), makeMergedResult()];
     mockAnalyse.mockReturnValueOnce([firstResult]).mockReturnValueOnce([secondResult]);
@@ -145,12 +104,12 @@ describe('heatmapsPipeline — runHeatmapsClassPipeline per-class entry point', 
     expect(first).toEqual({
       status: 'analysed',
       averagingResult: firstResult,
-      mergedResult: firstMerged,
+      classProjection: firstMerged,
     });
     expect(second).toEqual({
       status: 'analysed',
       averagingResult: secondResult,
-      mergedResult: secondMerged,
+      classProjection: secondMerged,
     });
 
     // Per-class shaping: one analyse call per class, each carrying only that
@@ -179,7 +138,6 @@ describe('heatmapsPipeline — runHeatmapsClassPipeline per-class entry point', 
   });
 
   it('returns skipped and never calls analyse for an empty selection', () => {
-    const runHeatmapsClassPipeline = requireRunHeatmapsClassPipeline();
     expect(
       runHeatmapsClassPipeline(MEDIUM_FIRST_CLASS, MEDIUM_ASSIGNMENT_DEFINITION_PARTIALS, [])
     ).toEqual({ status: 'skipped' });
@@ -187,7 +145,6 @@ describe('heatmapsPipeline — runHeatmapsClassPipeline per-class entry point', 
   });
 
   it('reports an analyser throw as an analysis exclusion carrying the thrown error', () => {
-    const runHeatmapsClassPipeline = requireRunHeatmapsClassPipeline();
     const analysisError = new Error('analyser-boom-perclass');
     mockAnalyse.mockImplementation(() => {
       throw analysisError;
@@ -203,7 +160,6 @@ describe('heatmapsPipeline — runHeatmapsClassPipeline per-class entry point', 
   });
 
   it('reports an adapter throw as a projection exclusion carrying the thrown error', () => {
-    const runHeatmapsClassPipeline = requireRunHeatmapsClassPipeline();
     const projectionError = new Error('projection-boom-perclass');
     mockAnalyse.mockReturnValue([makeAveragingResult()]);
     mockAdaptMergedHeatmap.mockImplementation(() => {

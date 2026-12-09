@@ -7,6 +7,11 @@
  * assignmentDefinitionPartials)` function in `./heatmapAdapter.merged`. The function is imported
  * statically and every behavioural assertion below passes against the implemented behaviour.
  *
+ * Under the projection contract the function returns one class's
+ * `ClassHeatmapProjection` (raw `classId`/`className`, class-scoped rows and
+ * columns); the multi-class `MergedHeatmapResult` those projections merge into
+ * is pinned by `heatmapAdapter.merged.multiClass.spec.ts`.
+ *
  * The merged-adapter contract covered by this suite:
  * - Column identity: every merged column carries the full identity
  *   `{ taskKey, taskId, taskTitle, assignmentId, definitionKey, assignmentName }`.
@@ -306,7 +311,7 @@ describe('adaptMetricsToMergedHeatmap — merged column construction and identit
       },
     ]);
 
-    // classId and className metadata are carried through.
+    // The raw class identity is carried through (className is the stored name).
     expect(result.classId).toBe(CLASS_ID);
     expect(result.className).toBe(CLASS_NAME);
   });

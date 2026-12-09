@@ -63,15 +63,20 @@ function renderEmbeddedZeroWeightTable() {
  */
 function buildMergedZeroWeightResult(): MergedHeatmapResult {
   return {
-    classId: 'class-1',
-    className: 'Class A',
+    classIds: ['class-1'],
     sourceAssignments: [
       {
+        classId: 'class-1',
         assignmentId: 'assignment-1',
         definitionKey: 'definition-1',
         assignmentName: 'Parent tier',
       },
-      { assignmentId: 'assignment-2', definitionKey: 'definition-2', assignmentName: 'Other tier' },
+      {
+        classId: 'class-1',
+        assignmentId: 'assignment-2',
+        definitionKey: 'definition-2',
+        assignmentName: 'Other tier',
+      },
     ],
     taskColumns: [
       {
@@ -95,8 +100,12 @@ function buildMergedZeroWeightResult(): MergedHeatmapResult {
         assignmentName: 'Other tier',
       },
     ],
+    selectedClassCount: 1,
     rows: [
       {
+        rowKey: 'class-1::student-1',
+        classId: 'class-1',
+        className: 'Class A',
         studentId: 'student-1',
         studentName: 'Student One',
         cells: [buildCell({ completenessValue: 4 }), buildCell({ completenessValue: 3 })],

@@ -19,11 +19,11 @@
  * that rejected — a refetch rejection retaining its cached document included —
  * or settled without a document is a `load` exclusion for that wave.
  *
- * **Transitional render clamp (Section 4).** Until the multi-class merge lands
- * (Section 5), the scalar `analyserResult` / `mergedResult` fields surface the
- * FIRST analysed class's projections through the existing single-class merge,
- * and `analyserError` / `adapterError` surface the first exclusion of each
- * kind. No later section may depend on this clamp.
+ * **Multi-class merge.** Section 5's `mergeClassHeatmaps` merges every
+ * analysed projection into the multi-class `mergedResult`; the transitional
+ * first-analysed `analyserResult` and first-of-kind error scalars last until
+ * Section 8 (multi-class surface state) and Section 9 (multi-class
+ * post-analysis wrapper) replace them.
  *
  * **Memoisation.** The per-class read states are re-derived each render (the
  * `queryResults` array identity is not stable across renders), so they are
@@ -37,7 +37,11 @@
 import { useMemo, useState } from 'react';
 import { replaceEqualDeep, type UseQueryResult } from '@tanstack/react-query';
 import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import type {
+  ClassHeatmapProjection,
+  MergedHeatmapResult,
+} from '@/services/dataAnalysis/heatmapAdapter.merged';
+import { mergeClassHeatmaps } from '@/services/dataAnalysis/heatmapAdapter.merged.multiClass';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { PageDatasetState } from '@/hooks/usePageDataset/usePageDataset';
@@ -84,20 +88,21 @@ export type HeatmapsAnalysisResult = Readonly<{
   analysedClasses: readonly AnalysedHeatmapsClass[];
   /** One entry per excluded class, naming the class and its failure kind. */
   exclusions: readonly HeatmapsAnalysisExclusion[];
-  /** Transitional single-class clamp: the first analysed class's averaging result. */
+  /** The first analysed class's averaging result (transitional until Section 9's multi-class post-analysis wrapper). */
   analyserResult: AveragingResult | null;
-  /** Transitional single-class clamp: the first analysed class's merged projection. */
+  /** The merged multi-class heatmap built from every analysed projection; null when nothing is analysed. */
   mergedResult: MergedHeatmapResult | null;
-  /** The first analysis-kind exclusion's error, or null. */
+  /** The first analysis-kind exclusion's error; removed by Section 8's multi-class surface state. */
   analyserError: Error | null;
-  /** The first projection-kind exclusion's error, or null. */
+  /** The first projection-kind exclusion's error; removed by Section 8's multi-class surface state. */
   adapterError: Error | null;
   /**
-   * The first analysed class's expanded instance assignment IDs, from the same
-   * deferred-selection stage the analysis ran in, so the merged-preview
-   * assembly's inputs move in one derivation stage.
+   * Every analysed class's expanded instance assignment IDs, in analysed
+   * (selected-class) order, from the same deferred-selection stage the
+   * analysis ran in, so the merged-preview assembly's inputs cover all of
+   * them and move in one derivation stage.
    */
-  firstAnalysedAssignmentIds: readonly string[];
+  analysedAssignmentIds: readonly string[];
 }>;
 
 /** One class's read state, classified per render from its query result. */
@@ -109,11 +114,12 @@ type HeatmapsClassReadState = Readonly<{
   error: Error | null;
 }>;
 
-/** An analysed class with the merged projection the render clamp consumes. */
+/** An analysed class with the per-class projection the multi-class merge consumes. */
 type AnalysedClassWithProjection = Readonly<{
   classFull: ClassFull;
   averagingResult: AveragingResult;
-  mergedResult: MergedHeatmapResult;
+  /** The class's projection; null when a step's missing payload rode through. */
+  classProjection: ClassHeatmapProjection | null;
   selectedAssignmentIds: readonly string[];
 }>;
 
@@ -122,17 +128,6 @@ type ClassStageOutcome =
   | { readonly status: 'skip' }
   | { readonly status: 'analysed'; readonly analysed: AnalysedClassWithProjection }
   | { readonly status: 'excluded'; readonly exclusion: HeatmapsAnalysisExclusion };
-
-/** The transitional single-class clamp's derived scalar fields. */
-type FirstClassClamp = Readonly<{
-  analyserResult: AveragingResult | null;
-  mergedResult: MergedHeatmapResult | null;
-  analyserError: Error | null;
-  adapterError: Error | null;
-}>;
-
-/** The empty instance-ID placeholder, kept at module scope for identity stability. */
-const EMPTY_ASSIGNMENT_IDS: readonly string[] = [];
 
 /**
  * Derive one selected class's read state from its index-aligned query result.
@@ -254,7 +249,7 @@ function classifyClassStage(
       analysed: {
         classFull,
         averagingResult: outcome.averagingResult,
-        mergedResult: outcome.mergedResult,
+        classProjection: outcome.classProjection,
         selectedAssignmentIds,
       },
     };
@@ -342,26 +337,6 @@ function analyseDeferredClasses(stageInputs: {
   kind: HeatmapsClassFailureKind
 ): Error | null {
   return exclusions.find((exclusion) => exclusion.kind === kind)?.error ?? null;
-}
-
-/**
- * Derive the transitional single-class clamp's scalar fields.
- *
- * @param {ReadonlyArray<AnalysedClassWithProjection>} analysed - The analysed classes.
- * @param {ReadonlyArray<HeatmapsAnalysisExclusion>} exclusions - The exclusions.
- * @returns {FirstClassClamp} The clamp's scalar fields.
- */
-function deriveFirstClassClamp(
-  analysed: ReadonlyArray<AnalysedClassWithProjection>,
-  exclusions: ReadonlyArray<HeatmapsAnalysisExclusion>
-): FirstClassClamp {
-  const first = analysed.at(0);
-  return {
-    analyserResult: first?.averagingResult ?? null,
-    mergedResult: first?.mergedResult ?? null,
-    analyserError: firstExclusionError(exclusions, 'analysis'),
-    adapterError: firstExclusionError(exclusions, 'projection'),
-  };
 }
 
 /**
@@ -467,31 +442,47 @@ export function useHeatmapsAnalysis(inputs: HeatmapsAnalysisInputs): HeatmapsAna
     hasUsableDataset,
   ]);
 
-  // TRANSITIONAL (Section 4): single-class render clamp — the facade renders
-  // only the first analysed class's projections through the existing
-  // single-class merge; Section 5's multi-class merge removes this clamp. The
-  // returned derivation is memoised on the analysis result so a bare rerender
-  // returns the same array and entry objects, keeping consumers' downstream
-  // memos referentially stable.
+  // TRANSITIONAL (Sections 8/9): the multi-class merge below owns the render
+  // path's `mergedResult`; no single-class render clamp remains. The
+  // first-analysed `analyserResult` and first-of-kind error scalars stay
+  // until Section 8 (surface state) and Section 9 (post-analysis wrapper)
+  // replace them. Derived fields are memoised on the analysis result.
   const analysedClasses = useMemo<readonly AnalysedHeatmapsClass[]>(
     () => analysed.map(({ classFull, averagingResult }) => ({ classFull, averagingResult })),
     [analysed]
   );
 
-  const firstAnalysedAssignmentIds = useMemo<readonly string[]>(
-    () => analysed.at(0)?.selectedAssignmentIds ?? EMPTY_ASSIGNMENT_IDS,
+  const analysedAssignmentIds = useMemo<readonly string[]>(
+    () => analysed.flatMap((entry) => entry.selectedAssignmentIds),
     [analysed]
   );
 
-  const clamp = deriveFirstClassClamp(analysed, exclusions);
+  // Multi-class merge (Section 5): every analysed projection, in selected-
+  // class order, merged into one `MergedHeatmapResult`. The deferred selection
+  // built them, so its length is `selectedClassCount` (it counts excluded and
+  // zero-instance classes too). A step's missing (undefined, not merely empty)
+  // payload rides through the pipeline with no error — the production
+  // service/adapter contract never produces it — so such an analysed class
+  // contributes no projection and no rows, exactly as the old clamp's `?? null`
+  // did; the merge itself requires defined projections.
+  const mergedResult = useMemo<MergedHeatmapResult | null>(() => {
+    const definedProjections = analysed.flatMap((entry) =>
+      entry.classProjection === null ? [] : [entry.classProjection]
+    );
+    if (definedProjections.length === 0) {
+      return null;
+    }
+    return mergeClassHeatmaps(definedProjections, stableDeferredClassIds.length);
+  }, [analysed, stableDeferredClassIds]);
 
+  const firstAnalysedClass = analysed.at(0);
   return {
     analysedClasses,
     exclusions,
-    analyserResult: clamp.analyserResult,
-    mergedResult: clamp.mergedResult,
-    analyserError: clamp.analyserError,
-    adapterError: clamp.adapterError,
-    firstAnalysedAssignmentIds,
+    analyserResult: firstAnalysedClass?.averagingResult ?? null,
+    mergedResult,
+    analyserError: firstExclusionError(exclusions, 'analysis'),
+    adapterError: firstExclusionError(exclusions, 'projection'),
+    analysedAssignmentIds,
   };
 }

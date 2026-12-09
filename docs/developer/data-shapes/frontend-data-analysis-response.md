@@ -803,18 +803,20 @@ set from its own result's mode echo under the Baseline narrowing rule's
 fail-fast, while the merged chain passes `null` (absolute mode), so every merged
 column is included. In merged heatmaps, a definition-scoped duplicate
 `taskKey` has one unambiguous contribution value: duplicate columns are collapsed
-by `taskKey`, and every collapsed instance shares the same definition-scoped
-effective weighting.
+by `taskKey`, every collapsed instance shares the same definition-scoped
+effective weighting, and the surviving column keeps the first occurrence's
+assignment identity.
 
-#### Multi-class merged view model (planned)
+#### Multi-class merged view model
 
-> **Not implemented.** Planned for the multi-class Heatmaps work. Remove this marker when the
-> implementation lands.
-
-`MergedHeatmapResult` (owner `services/dataAnalysis/heatmapAdapter.merged.ts`) is replaced by:
+`MergedHeatmapResult` (owner `services/dataAnalysis/heatmapAdapter.merged.ts`) is the
+multi-class merged heatmap. The per-class stage projects each analysed class through
+`adaptMetricsToMergedHeatmap` into a `ClassHeatmapProjection` (same owner), and
+`mergeClassHeatmaps` in `services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` merges
+those projections, in selected-class order, into:
 
 ```ts
-type MergedHeatmapResult = Readonly<{
+interface MergedHeatmapResult {
   classIds: readonly string[];
   sourceAssignments: ReadonlyArray<{
     classId: string;
@@ -836,30 +838,48 @@ type MergedHeatmapResult = Readonly<{
       spag: TaskDisplayMetric;
     }>;
   }>;
-}>;
+}
 ```
+
+`ClassHeatmapProjection` (same owner) is the per-class stage's output. The merge stamps its
+identity onto the merged rows and source assignments:
+
+| Field               | Type                        | Notes                                                                                     |
+| ------------------- | --------------------------- | ----------------------------------------------------------------------------------------- |
+| `classId`           | `string`                    | Stamped onto the merged rows and source assignments.                                      |
+| `className`         | `string\|null`              | Raw stored name; display resolution belongs to the merge.                                 |
+| `sourceAssignments` | instance entries            | The class's selected assignment instances in selection order, without `classId`.          |
+| `taskColumns`       | `MergedHeatmapTaskColumn[]` | The class's union, deduplicated by `taskKey` in `ClassFull.assignments` order.            |
+| `rows`              | per-student rows            | One row per class student, without row identity; the merge adds it and expands the cells. |
 
 Rules:
 
-- The top-level `classId` / `className` fields are removed; no production consumer reads them.
-- `sourceAssignments` stays instance level, one entry per contributing class assignment
-  instance, and is not deduplicated by definition. Ordering is selected-class order, then the
-  definition's position in the Assignments selection, then `ClassFull.assignments` order. This
-  keeps `buildAdaptiveTierGroups`' instance counts and first-appearance group order intact.
-- `rowKey` is the row identity; the table keys rows on `record.rowKey ?? record.studentId`, so
-  the embedded path keeps `studentId`.
-- `TaskHeatmapRow` gains optional `rowKey` and `classId`; `TaskHeatmapData` gains optional
-  `selectedClassCount`, the Class-column visibility signal (visible when it exceeds 1). The
-  student-name pre-sort becomes conditional on rows carrying `classId`.
-- `className` falls back to `(unnamed class)` through the shared
-  `features/shared/classDisplay.ts` helper; it deliberately does not reuse
-  `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL`.
-- `taskColumns` is deduplicated by `taskKey` across classes and ordered by first appearance; each
-  row's `cells` array is expanded to that list, with the shared not-attempted metric for columns
+- There are no top-level `classId` / `className` fields; class identity is carried per row and
+  per source-assignment entry.
+- `sourceAssignments` is instance level, one entry per contributing class assignment instance,
+  and is not deduplicated by definition. Ordering is selected-class order, then the definition's
+  position in the Assignments selection, then `ClassFull.assignments` order. This keeps
+  `buildAdaptiveTierGroups`' instance counts and first-appearance group order intact.
+- `rowKey` is the row identity; `studentId` remains present for accessible labels and
+  embedded-path compatibility.
+- `className` is the resolved display name: the stored name when non-null, otherwise
+  `(unnamed class)` through the shared `features/shared/classDisplay.ts` helper; it deliberately
+  does not reuse `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL`.
+- `taskColumns` is deduplicated by `taskKey` across classes and ordered by first appearance in
+  selected-class order; the surviving column keeps the first occurrence's identity. Each row's
+  `cells` array is index-aligned with that list, with the shared not-attempted metric for columns
   the row's class does not contribute.
+- Rows are ordered by resolved class display name ascending, then the shared
+  `compareStudentNames` ordering.
 - `classIds` lists the classes that contributed rows, in selection order.
-- `selectedClassCount` is the number of classes selected when the result was built, including
-  excluded and zero-instance classes; the Class column is rendered when it exceeds 1.
+- `selectedClassCount` is counted separately from `classIds`: it is the number of classes selected
+  when the result was built, including excluded and zero-instance classes, so it can exceed
+  `classIds.length`.
+
+The merged table's consumption of this shape is planned (**Not implemented**): `TaskHeatmapRow`
+gains optional `rowKey` and `classId`, `TaskHeatmapData` gains optional `selectedClassCount` as
+the Class-column visibility signal, rows key on `record.rowKey ?? record.studentId`, and the
+student-name pre-sort becomes conditional on rows carrying `classId`.
 
 ### Task preview derived shapes
 
@@ -1421,7 +1441,7 @@ Analyser: `src/frontend/src/services/dataAnalysis/analysers/`
 
 Class summary analyser: `src/frontend/src/services/dataAnalysis/classSummaryAnalyser.ts` (single-owner `ClassSummaryAnalyser`), `src/frontend/src/services/dataAnalysis/classSummary.zod.ts` (strict in-memory `ClassSummarySchema`)
 
-Heatmap adapters: `src/frontend/src/services/dataAnalysis/heatmapAdapter.ts`, `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts`
+Heatmap adapters: `src/frontend/src/services/dataAnalysis/heatmapAdapter.ts`, `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts` (per-class `ClassHeatmapProjection`), `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` (`mergeClassHeatmaps`)
 Class display-name helper: `src/frontend/src/features/shared/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
 Metric display: `src/frontend/src/services/dataAnalysis/metricDisplay/`
 Class-page adapter schema: `src/frontend/src/features/classPage/classPageAdapter.zod.ts`
@@ -1455,5 +1475,4 @@ Task preview derived shapes:
 └── `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` → `TaskPreviewData` and `TaskPreviewSourceState` (owners)
 
 Planned multi-class additions (**Not implemented**):
-├── multi-class merge and per-class result shaping modules under `src/frontend/src/services/dataAnalysis/` and `src/frontend/src/features/taskHeatmap/` (names fixed in `ACTION_PLAN.md`)
 └── `src/frontend/src/features/shared/classHeatmapColumns.tsx` → Class column construction, kept out of `taskHeatmapTableColumns.tsx`

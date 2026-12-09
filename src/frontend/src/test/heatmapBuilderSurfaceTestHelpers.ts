@@ -24,11 +24,11 @@ import type { ClassPartial } from '../services/googleClassrooms/classPartialsSer
 import mediumClassPartialsRaw from '@synthetic/medium/classPartials.json?raw';
 import mediumDefinitionPartialsRaw from '@synthetic/medium/assignmentDefinitionPartials.json?raw';
 import mediumClassesByIdRaw from '@synthetic/medium/classesById.json?raw';
-import { createNotAttemptedMetricResult } from './dataAnalysis/fixtures';
 import {
   createHeatmapClassFull,
   createHeatmapDefinitionPartial,
   createHeatmapMergedResult,
+  createHeatmapMergedRow,
 } from './dataAnalysis/heatmapFixtures';
 
 export const PAGE_TITLE = pageContent.heatmaps.heading;
@@ -40,23 +40,21 @@ export const CLASS_PLACEHOLDER = 'Select classes';
 export const TOPICS_PLACEHOLDER = 'Select topics';
 export const ASSIGNMENTS_PLACEHOLDER = 'Select assignments';
 
-export const NOT_ATTEMPTED_CELL = {
-  completeness: createNotAttemptedMetricResult(),
-  accuracy: createNotAttemptedMetricResult(),
-  spag: createNotAttemptedMetricResult(),
-} as const;
-
 /**
  * Build a minimal merged heatmap fixture for surface rendering.
  *
  * @returns {MergedHeatmapResult} A small merged heatmap view-model fixture.
  */
 export function buildMergedResult(): MergedHeatmapResult {
-  return createHeatmapMergedResult({
-    classId: 'class-1',
-    className: 'Test Class 7A',
-    rows: [{ studentId: 's-1', studentName: 'Student One', cells: [NOT_ATTEMPTED_CELL] }],
+  const result = createHeatmapMergedResult({
+    classIds: ['class-1'],
+    selectedClassCount: 1,
+    rows: [createHeatmapMergedRow({ rowKey: 'class-1::s-1', classId: 'class-1' })],
   });
+  return {
+    ...result,
+    sourceAssignments: result.sourceAssignments.map((entry) => ({ ...entry, classId: 'class-1' })),
+  };
 }
 
 /** Definition partials used to provide realistic assignment labels in selectors. */
@@ -443,7 +441,12 @@ export function renderHeatmapsSelectionBarHarness(
   properties: HeatmapsSelectionBarHarnessProperties
 ): void {
   const availableDefinitions = new Map(
-    properties.assignmentDefinitionPartials.map((partial) => [partial.definitionKey, partial.primaryTopicKey])
+    properties.assignmentDefinitionPartials.map((partial) => {
+      return [
+        partial.definitionKey,
+        partial.primaryTopicKey,
+      ];
+    })
   );
 
   /**

@@ -3,6 +3,8 @@ import { renderHook } from '@testing-library/react';
 import { useHeatmapSelectionSummary } from './useHeatmapSelectionSummary';
 import { DataAnalysisService } from '@/services/dataAnalysis/dataAnalysisService';
 import { adaptMetricsToMergedHeatmap } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import { mergeClassHeatmaps } from '@/services/dataAnalysis/heatmapAdapter.merged.multiClass';
 import * as frontendLogger from '@/logging/frontendLogger';
 import * as summaryAdapter from '@/services/dataAnalysis/assignmentSummaryAdapter';
 import {
@@ -42,11 +44,11 @@ const INPUT = buildInput([
 ]);
 
 /**
- * Build a real selection-scoped heatmap from a minimal shared-definition boundary case.
+ * Build a real selection-scoped merged heatmap from a minimal shared-definition boundary case.
  * @param {string[]} assignmentIds - Selected assignment instances.
- * @returns {ReturnType<typeof adaptMetricsToMergedHeatmap>} Real merged presentation model.
+ * @returns {MergedHeatmapResult} Real merged presentation model for one selected class.
  */
-function selectedHeatmap(assignmentIds: string[]) {
+function selectedHeatmap(assignmentIds: string[]): MergedHeatmapResult {
   const classFull = INPUT.classes[0];
   const scopedInput = {
     ...INPUT,
@@ -60,12 +62,16 @@ function selectedHeatmap(assignmentIds: string[]) {
     ],
   };
   const analysis = new DataAnalysisService().analyse(scopedInput)[0];
-  return adaptMetricsToMergedHeatmap(
+  const projection = adaptMetricsToMergedHeatmap(
     analysis,
     classFull,
     assignmentIds,
     INPUT.assignmentDefinitionPartials
   );
+  // The surface's summary path consumes the multi-class merged result: with
+  // one selected class the class's single projection is merged with a
+  // selected-class count of 1.
+  return mergeClassHeatmaps([projection], 1);
 }
 
 afterEach(() => vi.restoreAllMocks());

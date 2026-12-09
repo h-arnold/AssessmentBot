@@ -20,13 +20,16 @@ import { renderHook } from '@testing-library/react';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import { useHeatmapsAnalysis } from './useHeatmapsAnalysis';
 import type { HeatmapsAnalysisInputs } from './useHeatmapsAnalysis';
-import { createTestQueryClient } from '@/test/dataAnalysis/heatmapFixtures';
+import {
+  createClassProjectionFor,
+  createTestQueryClient,
+  PROJECTION_STUDENT_ID,
+} from '@/test/dataAnalysis/heatmapFixtures';
 import { createDatasetState, createTestWrapper } from '@/test/heatmapsPageDataFixtures';
 import {
   createAnalysisInputs,
   createAveragingResultFor,
   createLoadedClassQuery,
-  createMergedResultFor,
   createRefetchRejectedClassQuery,
   FIRST_CLASS,
   FIRST_CLASS_ID,
@@ -115,7 +118,7 @@ function mockHealthyAnalysis(): void {
     return [averagingResult];
   });
   mockAdaptMergedHeatmap.mockImplementation((_averagingResult: unknown, classFull: ClassFull) =>
-    createMergedResultFor(classFull.classId)
+    createClassProjectionFor(classFull.classId)
   );
 }
 
@@ -135,7 +138,7 @@ function mockHealthyAnalysisWithThrowFor(excludedClassId: string, analysisError:
     return [createAveragingResultFor(input.filter.classIds[0])];
   });
   mockAdaptMergedHeatmap.mockImplementation((_averagingResult: unknown, classFull: ClassFull) =>
-    createMergedResultFor(classFull.classId)
+    createClassProjectionFor(classFull.classId)
   );
 }
 
@@ -204,10 +207,22 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
       { classFullClassId: FIRST_CLASS_ID, averagingResultClassId: FIRST_CLASS_ID },
       { classFullClassId: SECOND_CLASS_ID, averagingResultClassId: SECOND_CLASS_ID },
     ]);
-    // Transitional single-class clamp: the render path surfaces the first
-    // analysed class's own analyser and adapter outputs.
+    // The first analysed entry feeds the transitional `analyserResult` until
+    // Section 9's multi-class post-analysis wrapper replaces it; `mergedResult`
+    // is the multi-class merge built from BOTH classes' projections.
     expect(result.current.analyserResult).toBe(mockAnalyse.mock.results[0].value[0]);
-    expect(result.current.mergedResult).toBe(mockAdaptMergedHeatmap.mock.results[0].value);
+    const merged = result.current.mergedResult;
+    expect(merged).not.toBeNull();
+    expect(merged?.classIds).toEqual([FIRST_CLASS_ID, SECOND_CLASS_ID]);
+    expect(merged?.selectedClassCount).toBe(TWO_CLASS_ANALYSE_CALLS);
+    expect(merged?.sourceAssignments.map((entry) => entry.classId)).toEqual([
+      FIRST_CLASS_ID,
+      SECOND_CLASS_ID,
+    ]);
+    expect(merged?.rows.map((row) => row.rowKey)).toEqual([
+      `${FIRST_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
+      `${SECOND_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
+    ]);
   });
 
   it('isolates an analyser throw to its own class and keeps the healthy class analysed', () => {
@@ -237,7 +252,7 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
       if (classFull.classId === SECOND_CLASS_ID) {
         throw projectionError;
       }
-      return createMergedResultFor(classFull.classId);
+      return createClassProjectionFor(classFull.classId);
     });
     const firstClassFull = FIRST_CLASS;
 

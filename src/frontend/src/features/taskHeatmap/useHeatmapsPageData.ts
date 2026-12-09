@@ -22,8 +22,9 @@
  *   the former single-class `classFullQuery` fetch.
  * - `useHeatmapsAnalysis` — the per-class analysis stage: one analyser +
  *   merged-adapter run per loaded deferred class, with the per-class
- *   load/analysis/projection exclusion taxonomy and the analysed-class
- *   `{ classFull, averagingResult }` entries.
+ *   load/analysis/projection exclusion taxonomy, the analysed-class
+ *   `{ classFull, averagingResult }` entries, and the multi-class
+ *   `mergedResult` merged from every analysed projection.
  *
  * **Per-class queries.** Every selected class gets one `getABClass` query keyed
  * `queryKeys.abClass(classId)`; removing a class stops only that query. The
@@ -33,9 +34,9 @@
  * is never a second source of truth. A still-selected class settling with no
  * document fires `onLoadedSetShrink`, bound to the selection model's
  * `pruneToAvailable`, so topic/definition selections prune against the
- * shrunken loaded set; until the partial-class failure work lands, a failed
- * class is otherwise omitted from the analysis rows without notification and
- * without a blocking taxonomy of its own.
+ * shrunken loaded set; until Section 8 owns the partial-class failure work, a
+ * failed class is otherwise omitted from the merged rows without notification
+ * and without a blocking taxonomy of its own.
  *
  * **Analyser input shaping.** `classes` is passed as the analysed `ClassFull`
  * with its `assignments` replaced by the expanded instance assignment IDs (the
@@ -53,9 +54,8 @@
  * priority. The per-class analysis runs for every loaded class in the deferred
  * selection (owned by `useHeatmapsAnalysis`): a loaded class is analysed only
  * when it belongs to the deferred selection, so a cached-class switch during
- * the lag cannot pair mismatched inputs. Until Section 5's multi-class merge,
- * the render path consumes only the first analysed class's projections through
- * the existing single-class merge (transitional clamp).
+ * the lag cannot pair mismatched inputs. The multi-class merge combines every
+ * analysed projection into one `mergedResult` for the table.
  *
  * **Per-instance preview queries.** One `useQueries` call over the urgent
  * expanded `(classId, assignmentId)` instances across every loaded class keeps
@@ -137,9 +137,9 @@ export type HeatmapsPageData = Readonly<{
   failedClassIds: readonly string[];
   /** The deferred selection's class IDs, lagging the urgent selection by the deferral. */
   deferredClassIds: readonly string[];
-  /** First analysed class's averaging result (transitional single-class clamp; Section 5's multi-class merge replaces it). */
+  /** First analysed class's averaging result (transitional until Section 9's multi-class post-analysis wrapper). */
   analyserResult: AveragingResult | null;
-  /** First analysed class's merged projection (transitional single-class clamp; Section 5's multi-class merge replaces it). */
+  /** Multi-class merged result over every analysed projection; null when nothing is analysed. */
   mergedResult: MergedHeatmapResult | null;
   /** Merged preview lookup + status map — non-null only when `surfaceState.status === 'ready'`. */
   mergedPreview: MergedPreviewAssemblyResult | null;
@@ -245,14 +245,16 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // `classes` array and one-class `classIds` filter, and classifies the
   // load / analysis / projection exclusions per class (owned by
   // `useHeatmapsAnalysis`). A loaded class outside the deferred selection is
-  // the cached-class-switch guard's stale leftover and is not analysed.
+  // the cached-class-switch guard's stale leftover and is not analysed. The
+  // hook also merges every analysed projection into the multi-class
+  // `mergedResult` that the table renders.
   const {
     analysedClasses,
     analyserResult,
     mergedResult,
     analyserError,
     adapterError,
-    firstAnalysedAssignmentIds,
+    analysedAssignmentIds,
   } = useHeatmapsAnalysis({
     classIds: selection.classIds,
     queryResults,
@@ -262,15 +264,14 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     adpDatasetState,
   });
 
-  // TRANSITIONAL (Section 4): single-class render clamp. The multi-class merge
-  // lands in Section 5; until then the surface renders only the first analysed
-  // class's projections through the existing single-class merge, and the
-  // post-analysis binding and merged-preview assembly are fed that one entry.
-  // No other section may depend on this clamp. The derived fields are memoised
-  // on the analysed-classes array, so a bare rerender keeps their identity and
-  // the assembly memo below does not re-run. The expanded assignment IDs come
-  // from the analysis stage's own deferred-selection stage, so the assembly's
-  // inputs all move in one derivation stage.
+  // TRANSITIONAL (Sections 6/9): every analysed class's expanded instance
+  // assignment IDs feed the merged-preview assembly below — functional, not
+  // diagnostic: the merged columns span every analysed class, so a
+  // first-class-only input list would throw for a column first appearing in a
+  // later analysed class. Interim until Section 6's class-aware preview
+  // pipeline; the first analysed entry remains for the post-analysis binding
+  // until Section 9's multi-class lifecycle replaces it. Derived fields stay
+  // memoised on the analysed-classes array.
   const firstAnalysed = useMemo<FirstAnalysedEntryFields>(
     () => computeFirstAnalysedEntryFields(analysedClasses),
     [analysedClasses]
@@ -369,7 +370,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     }
     try {
       const inputs = buildPreviewInputsByAssignmentId(
-        firstAnalysedAssignmentIds,
+        analysedAssignmentIds,
         stableDeferredPreviewResults
       );
       return {
@@ -378,16 +379,11 @@ export function useHeatmapsPageData(): HeatmapsPageData {
       };
     } catch (error: unknown) {
       logPipelineError('useHeatmapsPageData.assembleMergedPreviewData', error, {
-        classId: firstAnalysedClassId,
+        analysedClassIds: analysedClasses.map((entry) => entry.classFull.classId),
       });
       return { mergedPreview: null, assemblyError: toError(error) };
     }
-  }, [
-    mergedResult,
-    firstAnalysedAssignmentIds,
-    stableDeferredPreviewResults,
-    firstAnalysedClassId,
-  ]);
+  }, [mergedResult, analysedAssignmentIds, stableDeferredPreviewResults, analysedClasses]);
 
   // -----------------------------------------------------------------------
   // 8. Surface state — error precedence, then loading, then ready

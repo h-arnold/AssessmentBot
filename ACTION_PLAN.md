@@ -219,101 +219,27 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 5 — Multi-class merge and merged result contract
 
-### Objective
+**Status: complete.** Section checks passed: the three merged-adapter section-check specs 24/24 (`heatmapAdapter.merged.multiClass.spec.ts` 7, `heatmapAdapter.merged.spec.ts` 7, `heatmapAdapter.merged.contribution.spec.ts` 10), `src/frontend/src/features/taskHeatmap` 463 tests (60 files), `lint:frontend:check` clean, `typecheck:all` clean; the red-phase and green-phase reviews returned PASS, the green pass after repairing one Critical (preview-input mismatch) and two Improvements and nitpicks.
 
-Merge per-class projections into the multi-class `MergedHeatmapResult` with instance-level `sourceAssignments`, deduplicated task columns, expanded row cells and class ordering.
+**Outcome (compacted):** Delivered the multi-class merge: `adaptMetricsToMergedHeatmap` now returns the per-class `ClassHeatmapProjection`, and the new `heatmapAdapter.merged.multiClass.ts` merges every analysed projection into the multi-class `MergedHeatmapResult`; the analysed pipeline outcome's `mergedResult` field is renamed `classProjection`. `useHeatmapsAnalysis` returns the multi-class `mergedResult` over the whole deferred selection and the facade renders it; Section 4's transitional single-class render clamp is deleted. The section's `@remarks` follow-through (instance-level `sourceAssignments` and the adaptive-tier dedupe rationale) is done in both adapter modules' JSDoc. The merge's `Not implemented` entry in `frontend-data-analysis-response.md` is delivered in code; the doc-marker removal is owned by the separate docs sync.
 
-### Constraints
+**Retained for later sections:**
 
-- Replace the merged shape (remove top-level `classId`/`className`); no production consumer reads them.
-- `sourceAssignments` stays instance-level with `classId`; ordering is class → definition selection order → class assignment order.
-- Deduplicate `taskColumns` by `taskKey`; expand every row's cells to the merged column list.
-- Rows ordered class name → `compareStudentNames` → `studentId`; `className` via `resolveClassDisplayName`.
-- `selectedClassCount` records the number of classes selected when the result was built, including excluded and zero-instance classes.
-- Delete Section 4's temporary single-class render clamp once the multi-class merge is in place.
-
-### Data-shape planning
-
-- Update `@docs/developer/data-shapes/frontend-data-analysis-response.md` multi-class merged view model: remove `Not implemented` when delivered, keep the shape accurate, and record `selectedClassCount` separately from `classIds`.
-
-### Canonical fixtures
-
-- `medium` profile: four classes, shared definitions, repeated definitions in class-0/class-2 and class-1/class-3, one null class name.
-
-### Delegation mandatory reads
-
-Testing Specialist mandatory docs:
-
-- @SPEC.md
-- @src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts
-- @src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx
-
-Implementation mandatory docs:
-
-- @SPEC.md
-- @docs/developer/data-shapes/frontend-data-analysis-response.md
-- @src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts
-
-Code Reviewer mandatory docs:
-
-- @SPEC.md
-- @docs/developer/data-shapes/frontend-data-analysis-response.md
-
-### Shared helper plan
-
-1. Helper: multi-class merge (`mergeClassHeatmaps` or equivalent)
-   - Decision: `new`
-   - Owning path: `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.multiClass.ts`
-   - Call-site rationale: keeps `heatmapAdapter.merged.ts` below the split target and isolates merge rules.
-   - Canonical doc target: `frontend-data-analysis-response.md`
-   - Planned doc status: `Not implemented`
-
-### Acceptance criteria
-
-- One row per `(classId, studentId)` with `rowKey = classId::studentId`.
-- Repeated `studentId` across classes yields two rows.
-- Shared definition yields one column set and two source-assignment entries.
-- `classIds` lists contributing classes in selection order.
-- `selectedClassCount` equals the number of classes selected when the result was built, including zero-instance and excluded classes; it is distinct from `classIds.length`.
-- Single-class output renders identically, including `buildAdaptiveTierGroups` behaviour.
-
-### Required test cases (Red first)
-
-Frontend tests:
-
-1. Two classes merge to ordered rows and `classIds` with both IDs.
-2. Same student ID in both classes produces distinct row keys and cells.
-3. Shared definition dedupes columns by `taskKey` and keeps two source entries.
-4. Column union expands a class's short cells with not-attempted metrics.
-5. Null class name resolves to `(unnamed class)` and sorts accordingly.
-6. Single-class merge reproduces today's tier grouping and order.
-7. Two selected classes with one zero-instance class: `selectedClassCount` is 2 while `classIds` holds the one contributing class.
-
-### Section checks
-
-- `npm run test:frontend -- src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.spec.ts src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.contribution.spec.ts`
-- `npm run test:frontend -- src/frontend/src/features/taskHeatmap/TaskHeatmapTable.merged.spec.tsx src/frontend/src/features/taskHeatmap/TaskHeatmapTable.baseline.spec.tsx src/frontend/src/features/taskHeatmap/TaskHeatmapTable.zeroWeight.spec.tsx`
-- `npm run lint:frontend:check`
-- `npm run typecheck:all`
-- Data-shape entry updated.
-
-### Existing-suite migration (red phase)
-
-Removing the top-level `classId`/`className` breaks typed result fixtures, so they move in this section:
-
-- `src/frontend/src/test/dataAnalysis/heatmapFixtures.ts` (`createHeatmapMergedResult`);
-- `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts` (`buildMergedResult`);
-- the local result builders in `TaskHeatmapTable.merged.spec.tsx`, `TaskHeatmapTable.baseline.spec.tsx` and `TaskHeatmapTable.zeroWeight.spec.tsx`.
-
-### Optional `@remarks` JSDoc follow-through
-
-- Explain instance-level `sourceAssignments` and why dedupe would break adaptive tiers.
+- Result shapes (in `heatmapAdapter.merged.ts`): `ClassHeatmapProjection` is one analysed class's projection — `classId`, raw `className` (`string | null`; display resolution stays with the merge), `sourceAssignments` without `classId` (the merge stamps it), the class's `taskColumns` and rows — produced by `adaptMetricsToMergedHeatmap(analyserResult, classFull, selectedAssignmentIds, assignmentDefinitionPartials)`. `MergedHeatmapResult` is the multi-class result: `classIds`, instance-level `sourceAssignments` (`{ classId, assignmentId, definitionKey, assignmentName }`), `taskColumns`, `selectedClassCount` and rows with `rowKey = classId::studentId`. The embedded `HeatmapResult` is unchanged.
+- Merge contract: `mergeClassHeatmaps(projections, selectedClassCount)` in `heatmapAdapter.merged.multiClass.ts` — `classIds` lists contributing classes only, in selection order; `sourceAssignments` is concatenated in projection (selected-class) order with each entry stamped with its projection's `classId`, deliberately never deduplicated by definition (`buildAdaptiveTierGroups` counts instances per `definitionKey` for the `(shared definition)` header, so a deduplicated list would make the count permanently 1); `taskColumns` deduplicate by `taskKey` in first-appearance order; cells are matched by `taskKey` (not column position) and expanded to the merged column list, filling the shared not-attempted cell for columns the row's class does not contribute; rows are ordered resolved class name ascending, then `compareStudentNames` (tie-break `studentId`), with sort stability keeping projection order for equal rows; `(unnamed class)` comes from the shared `resolveClassDisplayName`.
+- `selectedClassCount` is sourced in `useHeatmapsAnalysis` from the deferred selection's length (`stableDeferredClassIds.length`), so it counts excluded and zero-instance classes and is distinct from `classIds.length`; Sections 7 (Class column) and 8 (summary gate) read it, never `classIds.length`.
+- Hook/facade seam: `useHeatmapsAnalysis` returns the multi-class `mergedResult` (null when nothing is analysed) over every analysed projection, and the facade renders and exposes it. Retained scalars: the first-analysed `analyserResult` (transitional until Section 9's multi-class post-analysis wrapper) and the first-of-kind `analyserError`/`adapterError` (Section 8's surface state removes them); the `TRANSITIONAL (Section 8)` error-scoping clamp is still in place. The deleted render clamp's `computeFirstAnalysedEntryFields` remains only for the single-class post-analysis binding until Section 9.
+- `analysedAssignmentIds` (renamed from `firstAnalysedAssignmentIds`): every analysed class's expanded instance assignment IDs in analysed order, feeding `buildPreviewInputsByAssignmentId` — a first-class-only list would throw for a column first appearing in a later analysed class (the repaired green-review Critical). Section 6's class-aware preview pipeline replaces this input seam.
+- Missing-payload ride-through: an analysed entry whose `classProjection` is `null` (a step's missing payload) contributes no projection and no rows — the merge requires defined projections — but stays `analysed`: no exclusion, and a post-analysis context in Section 9.
+- Shared fixture `createClassProjectionFor` in `src/frontend/src/test/dataAnalysis/heatmapFixtures.ts` builds a one-definition `ClassHeatmapProjection` for any class ID; the migrated result builders (`createHeatmapMergedResult`, `buildMergedResult` and the three `TaskHeatmapTable.*.spec.tsx` local builders) now produce the multi-class shape for later sections to reuse.
+- Synthetic `medium` profile suitability proven: four classes, `definition-0-slides` repeated in class-0/class-2, `definition-2-slides` in class-1/class-3, one null class name; no generator change.
+- LOC: `useHeatmapsPageData.ts` sits at the 500-line boundary (Section 6 splits it); `heatmapAdapter.merged.ts` 338, `heatmapAdapter.merged.multiClass.ts` 216.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** The green review surfaced one Critical (the merged-preview assembly received multi-class columns while its inputs stayed first-analysed-class-only, so `assembleMergedPreviewData` threw and blocked the surface), two Improvements and three nitpicks; all were repaired and the final re-review passed. Final state: `src/features/taskHeatmap` 60 files / 463 tests, `lint:frontend:check` clean, `typecheck:all` clean. Docs sync updated three existing documents and created no pages: `frontend-data-analysis-response.md` (multi-class merged view model delivered: marker removed, `ClassHeatmapProjection` contract and merge rules added, `selectedClassCount` recorded separately from `classIds`; the table-consumption entries stay `Not implemented` for Section 7), `data-analysis-architecture.md` (hook-seams row and the temporary-clamp paragraph reconciled to the delivered multi-class render path), and `frontend-shared-helpers-and-abstraction-standards.md` (heatmap-projection register entry now names `mergeClassHeatmaps`). Plan compaction reduced the Section 5 body from 100 to 26 lines while retaining every future-relevant contract; no other section changed. Section 5 regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-09T10-37-45.768Z/` — GREEN, 8/8 checks passing, 0 regressions, 0 new failures.
+- **Deviations from plan:** The plan's section-check filters are repo-root-relative (`src/frontend/src/...`) and match no files in Vitest; package-relative filters were used. Sub-agent delegations ran on `vibe-agent/zai-glm-5-3-flash`, and handoffs used plain repository paths instead of `@` mentions because the provider caps mentions per prompt. The green review's Critical was repaired by exposing every analysed class's expanded instance IDs (`analysedAssignmentIds`, renamed from `firstAnalysedAssignmentIds`) and adding a facade spec that runs the real assembly and fails without the fix. The per-class pipeline outcome field was renamed `mergedResult` → `classProjection` so "merged" means the multi-class result. `classDisplay.ts`'s module docblock was revised per Section 1's follow-up. One repair round renamed a shared fixture and mechanically updated two consumer specs outside the authorised surface; the orchestrator reverted those consumer edits and restored the fixture's export name while keeping its shape fix. The canonical `medium` profile already matched the section's fixture note (four classes, repeated definitions, one null class name), so no generator change was needed. `useHeatmapsPageData.ts` sits exactly on the 500-line boundary; Section 6 splits it.
+- **Follow-up implications for later sections:** Section 6 replaces the interim all-analysed preview input IDs and owns the class-aware preview pipeline (row-keyed lookups, aggregated column status, `rowKey` → `(classId, studentId)` translation). Section 7 renders the Class column, switches the table row key to `record.rowKey ?? record.studentId`, applies class-aware ordering and reads `selectedClassCount`, never `classIds.length`. Section 8 replaces the `TRANSITIONAL (Section 8)` error-scoping clamp, owns the partial-class notification and removes the first-of-kind `analyserError`/`adapterError` scalars. Section 9 replaces the single-class post-analysis binding fed by `analyserResult` and `computeFirstAnalysedEntryFields`. Section 4's compacted record keeps its as-delivered field names (`mergedResult`, `firstAnalysedAssignmentIds`); this record documents the renames.
 
 ---
 
