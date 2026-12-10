@@ -38,9 +38,10 @@
  * is never a second source of truth. A still-selected class settling with no
  * document fires `onLoadedSetShrink`, bound to the selection model's
  * `pruneToAvailable`, so topic/definition selections prune against the
- * shrunken loaded set; until Section 8 owns the partial-class failure work, a
- * failed class is otherwise omitted from the merged rows without notification
- * and without a blocking taxonomy of its own.
+ * shrunken loaded set. Exclusion is never silent: the settled per-class
+ * failures (a cached refetch rejection included) are named in the set-keyed
+ * partial-class notice, and only every selected class failing blocks the
+ * surface as `allClassesFailed`.
  *
  * **Analyser input shaping.** `classes` is passed as the analysed `ClassFull`
  * with its `assignments` replaced by the expanded instance assignment IDs (the
@@ -75,8 +76,9 @@
  * invariant.
  */
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react';
-import { type UseQueryResult } from '@tanstack/react-query';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { App } from 'antd';
+import { replaceEqualDeep, type UseQueryResult } from '@tanstack/react-query';
 import { usePageDataset } from '@/hooks/usePageDataset/usePageDataset';
 import { usePagePostAnalysisTasks } from '@/hooks/usePagePostAnalysisTasks';
 import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
@@ -86,26 +88,33 @@ import type { AssignmentDefinitionPartialsResponse } from '@/services/assignment
 import type { ClassPartial } from '@/services/googleClassrooms/classPartialsService';
 import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type { SelectionState } from './selectionCascade';
+import { resolveClassDisplayName } from '../shared/classDisplay';
 import {
-  getFirstSelectedClassId,
   useHeatmapsSelectionModel,
   useHeatmapsSelectionState,
   type HeatmapsSelectionOption,
 } from './useHeatmapsSelectionModel';
 import type { MergedPreviewAssemblyResult } from './assembleMergedPreviewData';
 import { useHeatmapsAnalysis } from './useHeatmapsAnalysis';
-import { type HeatmapsPageError, type HeatmapsSurfaceState } from './heatmapsSurfaceState';
+import {
+  type HeatmapsPageError,
+  type HeatmapsSurfaceState,
+  computeMultiClassSurfaceState,
+} from './heatmapsSurfaceState';
 import { useHeatmapsClassQueries } from './useHeatmapsClassQueries';
 import { useHeatmapsPreview } from './useHeatmapsPreview';
+import { PartialClassNoticeOwner, type PartialClassNoticeEntry } from './partialClassNotice';
 import {
   computeFirstAnalysedEntryFields,
   computeFirstLoadedClass,
-  computeFirstSelectedClassSurfaceState,
   isHeatmapsRefreshing,
   type FirstAnalysedEntryFields,
 } from './useHeatmapsPageData.helpers';
 
 export type { HeatmapsPageError, HeatmapsSurfaceState } from './heatmapsSurfaceState';
+
+/** The selected-class count from which the multi-class gates apply. */
+const MULTI_CLASS_SELECTION_COUNT = 2;
 
 /** Complete typed return value of {@link useHeatmapsPageData}. */
 export type HeatmapsPageData = Readonly<{
@@ -239,16 +248,16 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // `useHeatmapsAnalysis`). A loaded class outside the deferred selection is
   // the cached-class-switch guard's stale leftover and is not analysed. The
   // hook also merges every analysed projection into the multi-class
-  // `mergedResult` that the table renders.
-  const { analysedClasses, analyserResult, mergedResult, analyserError, adapterError } =
-    useHeatmapsAnalysis({
-      classIds: selection.classIds,
-      queryResults,
-      deferredClassIds: deferredSelection.classIds,
-      deferredDefinitionKeys: deferredSelection.definitionKeys,
-      assignmentDefinitionPartials,
-      adpDatasetState,
-    });
+  // `mergedResult` that the table renders, and reports each excluded class
+  // with its failure kind for the partial-class notice above.
+  const { analysedClasses, analyserResult, mergedResult, exclusions } = useHeatmapsAnalysis({
+    classIds: selection.classIds,
+    queryResults,
+    deferredClassIds: deferredSelection.classIds,
+    deferredDefinitionKeys: deferredSelection.definitionKeys,
+    assignmentDefinitionPartials,
+    adpDatasetState,
+  });
 
   // TRANSITIONAL (Section 9): the first analysed entry remains for the
   // post-analysis binding until Section 9's multi-class lifecycle replaces it.
@@ -279,41 +288,98 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // 8. Surface state — error precedence, then loading, then ready
   // -----------------------------------------------------------------------
 
-  // TRANSITIONAL (Section 8): with two or more classes selected, per-class
-  // `analysis`/`projection` exclusions stay structured in `useHeatmapsAnalysis`'s
-  // `exclusions`, unrendered until Section 8 owns the multi-class surface state and
-  // the partial-class notification; the global preview-assembly error still blocks.
-  const isSingleClassSelection: boolean = selection.classIds.length <= 1;
-
-  // The surface state is fed the first selected class, its index-aligned query result
-  // (absent when no class is selected) and a pending flag that is true when ANY selected
-  // class is pending, so no partial table renders mid-load.
-  const firstSelectedClassId = getFirstSelectedClassId(selection.classIds);
-  const firstSelectedClassQuery = queryResults[0];
+  // The failed set is the per-class analysis stage's exclusions: per-class
+  // query and service failures never block while another selected class may
+  // still settle — they are named in the partial-class notice instead, and
+  // only every selected class failing collapses into `allClassesFailed`.
   const isAnySelectedClassPending = queryResults.some((result) => result.isPending);
+  const firstSelectedClassQuery = queryResults[0];
 
   const surfaceState: HeatmapsSurfaceState = useMemo<HeatmapsSurfaceState>(() => {
-    return computeFirstSelectedClassSurfaceState(
-      firstSelectedClassId,
+    return computeMultiClassSurfaceState({
+      classIds: selection.classIds,
       firstSelectedClassQuery,
       isAnySelectedClassPending,
+      exclusions,
       adpDatasetState,
-      isSingleClassSelection ? analyserError : null,
-      assemblyError ?? (isSingleClassSelection ? adapterError : null)
-    );
+      assemblyError,
+    });
   }, [
-    firstSelectedClassId,
+    selection.classIds,
     firstSelectedClassQuery,
     isAnySelectedClassPending,
+    exclusions,
     adpDatasetState,
-    isSingleClassSelection,
-    analyserError,
     assemblyError,
-    adapterError,
   ]);
 
   const error: HeatmapsPageError | null =
     surfaceState.status === 'blocking' ? surfaceState.error : null;
+
+  // -----------------------------------------------------------------------
+  // 8b. Partial-class notice — one set-keyed sticky warning per failed class set
+  // -----------------------------------------------------------------------
+
+  const noticeOwnerId = useId();
+  const [noticeOwner] = useState(() => new PartialClassNoticeOwner(noticeOwnerId));
+  const { notification } = App.useApp();
+  useEffect(() => noticeOwner.mount(), [noticeOwner]);
+
+  // The entries follow the partial-state contract: at least one selected class
+  // analysed successfully AND at least one was excluded, on a settled wave.
+  // They are gated off while nothing has been analysed yet (the deferral's
+  // catch-up frames, or a no-definitions selection) and for a single selected
+  // class, whose failures keep today's blocking mapping. Each label resolves
+  // the class display name from its loaded document, or from the warm-up class
+  // partials while it has none.
+  const hasAnalysedClasses = analysedClasses.length > 0;
+  const noticeEntries = useMemo<readonly PartialClassNoticeEntry[]>(() => {
+    if (
+      surfaceState.status !== 'ready' ||
+      selection.classIds.length < MULTI_CLASS_SELECTION_COUNT ||
+      !hasAnalysedClasses
+    ) {
+      return [];
+    }
+    return exclusions.map((exclusion) => {
+      const document = classDocuments.find((entry) => entry.classId === exclusion.classId);
+      const partial =
+        classPartials?.find((candidate) => candidate.classId === exclusion.classId) ?? null;
+      return {
+        classId: exclusion.classId,
+        classLabel: resolveClassDisplayName(
+          document?.classFull.className ?? partial?.className ?? null
+        ),
+        kind: exclusion.kind,
+      };
+    });
+  }, [
+    surfaceState,
+    selection.classIds,
+    hasAnalysedClasses,
+    exclusions,
+    classDocuments,
+    classPartials,
+  ]);
+
+  // The entries are content-stabilised (mirroring the preview assembly's gate)
+  // so the sync effect below runs on a changed failed-class set or gate, not
+  // on the query doubles' per-render payload identities. The `exclusions`
+  // array itself stays in the effect's inputs as the settlement wave's
+  // identity: a new wave with the same set re-syncs and updates the notice in
+  // place, while a pure re-render holds the committed reference and syncs
+  // nothing.
+  const [committedNoticeEntries, setCommittedNoticeEntries] = useState<
+    readonly PartialClassNoticeEntry[]
+  >([]);
+  const stableNoticeEntries = replaceEqualDeep(committedNoticeEntries, noticeEntries);
+  if (stableNoticeEntries !== committedNoticeEntries) {
+    setCommittedNoticeEntries(stableNoticeEntries);
+  }
+
+  useEffect(() => {
+    noticeOwner.sync(notification, stableNoticeEntries);
+  }, [noticeOwner, notification, exclusions, stableNoticeEntries]);
 
   // The post-analysis binding consumes the first analysed entry so its work
   // trails the selection by the deferral lag and coalesces under rapid changes;

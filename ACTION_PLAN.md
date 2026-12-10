@@ -295,115 +295,25 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 8 — Surface states, notification and summary gating
 
-### Objective
+**Status: complete.** Section checks passed: targeted section suites 87/87, the `src/features/taskHeatmap` feature suite 531/531, `lint:frontend:check` clean, `typecheck:all` exit 0; the red-phase and green-phase reviews returned PASS — the green pass after repairing its three in-scope findings, and the re-review passed with none.
 
-Deliver the partial-class notification, the all-classes-failed blocking mapping, the multi-class summary gate and selector state rules.
+**Outcome (compacted):** Delivered the multi-class surface state, the partial-class notification and the summary gate: `computeMultiClassSurfaceState` in `heatmapsSurfaceState.ts` (a single selected class keeps today's blocking mapping; two or more: dataset → `heatmapAssemblyError` → `allClassesFailed`), the `allClassesFailed` / `heatmapAssemblyError` union members with their `HEATMAPS_BLOCKING_CONFIG` entries in `HeatmapBuilderSurface.tsx`, the set-keyed sticky notice owned by `PartialClassNoticeOwner` in `partialClassNotice.ts`, the definition-keyed summary decision with its two notice variants in `useHeatmapSelectionSummary.ts`, and the section's copy rows in `pageContent.ts`. No schema change. The section's planned `Not implemented` helper entry (`PartialClassNoticeOwner`) is delivered in code, with the doc-marker removal owned by the separate docs sync; the section's `@remarks` follow-through (set-keying, settle gating) is done in both modules' JSDoc.
 
-### Constraints
+**Retained for later sections:**
 
-- Sticky `notification.warning` via `App.useApp()`: `duration: 0`, `closable`, `role: 'status'`, set-keyed; destroy the old key on set change.
-- Re-evaluate the failed set on every settlement wave, including a manual Refresh that leaves the surface `ready`; never publish while any class is pending.
-- **Pending** = a selected class query with no data (`isPending`), not refetch-in-flight (`isFetching`). That distinction is what keeps a manual Refresh out of `loading`.
-- Blocking with class documents loaded: option content follows `assignmentDefinitionPartials`' presence, not the blocking reason, and only once at least one class document is loaded (the loaded-set rule still governs disabled/enabled while zero are loaded). `null` → empty options with existing `notFoundContent`; non-null (merge/preview failure, untrustworthy dataset, dataset refetch error with cached data) → populated options. Only the content region blocks. A warm-up `classPartials` failure does not block; Classes stays enabled with no options (pre-existing, preserved).
-- `No class data available` applies only when every selected class has settled as failed **with no cached document**.
-- `pruneToAvailable` keys on data presence: a class with a cached document is still in the loaded set even if its refetch rejected.
-- Refetch rejection on an already-loaded class: rows drop for that wave and it joins the notice as a `load` failure, but availability is unchanged so nothing is pruned.
-- Summary and Class column both key on the **selected** class count; the table reads `selectedClassCount`, never `classIds.length`.
-- `useHeatmapSelectionSummary` keeps its `(classFull, partials, heatmap, isReady)` signature but its single-assignment decision moves to instance level (`definitionKey`) and the summary notice splits into two variants: one when the class has more than one definition, one when a single definition repeats across assignments. Called only for one selected class.
-- New `HeatmapsPageError` variant `allClassesFailed` → warning, retryable; new `heatmapAssemblyError` for a global merge/preview-assembly throw → warning, retryable. Both need `HEATMAPS_BLOCKING_CONFIG` entries in the same edit (total record lookup, no fallback), so the union extension and the config record change together. `adapterError` keeps `retryable: false`; on this surface it now only covers a single class's projection failure.
-- Remove Section 3's interim single-class surface-state and summary calls: the surface-state derivation takes the multi-class inputs and the summary hook is called only when exactly one class is selected, using `classDocuments[0].classFull`.
-- Copy ownership is limited to this section's rows in the copy-ownership map, which includes correcting the unrendered `pageContent.heatmaps.summary` string and the `noClassEmpty` copy (no behaviour change; confirm nothing renders the summary string).
-
-### Data-shape planning
-
-- No schema change. `HeatmapsPageError` union extension is documented in `data-analysis-architecture.md`.
-
-### Canonical fixtures
-
-- `medium` classes with one forced load failure; a local fixture for all-failed.
-
-### Delegation mandatory reads
-
-Testing Specialist mandatory docs:
-
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.tsx
-- @src/frontend/src/features/taskHeatmap/heatmapsSurfaceState.ts
-- @src/frontend/src/features/taskHeatmap/useHeatmapSelectionSummary.ts
-- @src/frontend/src/hooks/postAnalysisFeedback.ts
-- @src/frontend/src/pages/pageContent.ts
-
-Implementation mandatory docs:
-
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @docs/developer/frontend/frontend-logging-and-error-handling.md
-- @docs/developer/frontend/frontend-loading-and-width-standards.md
-- @src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.tsx
-- @src/frontend/src/features/taskHeatmap/useHeatmapSelectionSummary.ts
-
-Code Reviewer mandatory docs:
-
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @src/frontend/src/features/taskHeatmap/heatmapsSurfaceState.ts
-
-### Shared helper plan
-
-1. Helper: `PartialClassNoticeOwner`
-   - Decision: `new`
-   - Owning path: `src/frontend/src/features/taskHeatmap/partialClassNotice.ts`
-   - Call-site rationale: Heatmaps-only notice copy and failed-set identity; mirrors `PostAnalysisFeedback`'s mount/dismissal contract without widening a class typed to `PostAnalysisTaskOutcome`.
-   - Canonical doc target: `frontend-shared-helpers-and-abstraction-standards.md`
-   - Planned doc status: `Not implemented`
-
-`SelectAllDropdownHeader` and the notification host are reused; no other new helper.
-
-### Acceptance criteria
-
-- One class failing yields a table from the successful classes plus a sticky notice naming the failed class.
-- All failing yields the blocking `Result` with retry, no notice.
-- Notice re-issues on set change only; dismissal memory clears on change.
-- Entering blocking or an empty excluded set destroys the outstanding notice without opening a new one; re-loading after a class add/remove destroys it immediately.
-- Summary absent for two selected classes even when only one contributed.
-- With no class selected the empty state shows the plural `noClassEmpty` copy.
-- Copy rows owned by this section (see the copy-ownership map) match the spec exactly, and reason nodes follow the layout spec.
-
-### Required test cases (Red first)
-
-Frontend tests:
-
-1. Partial success renders rows plus one notification naming the failed class.
-2. All failed renders blocking `Result` with `allClassesFailed` and retry.
-3. Notification key changes with the failed set and the old notice is destroyed.
-4. Notification not raised while any class is pending.
-5. Manual Refresh that fixes the failed class destroys the notice; a refresh that keeps it updates in place.
-6. Summary gating: 2 selected → absent; 1 selected → present; 2 selected with 1 failed → absent.
-7. Selector states across none/loading/settled-failed; an enabled control has no `aria-describedby` reason node.
-8. Notice owner: dismissal survives re-render, is cleared on set change, and destroys only owned keys.
-9. Manual Refresh on already-loaded classes keeps the surface `ready` (no skeleton) and the table rendered.
-10. Blocking with loaded class documents: definition partials `null` leaves Topics/Assignments empty; non-null (merge/preview failure, untrustworthy dataset, dataset refetch error with cached data) leaves them populated.
-11. Refresh refetch rejection on an already-loaded class drops its rows, names it in the notice and prunes nothing.
-12. Single selected class: rejected read → `classQueryError`, analyser throw → `analyserError`, adapter throw → `adapterError`, no notice.
-13. Global merge or preview-assembly throw → `heatmapAssemblyError`, retryable Result; `adapterError` stays non-retryable.
-14. Summary notice, one class with more than one definition → the multiple-definitions copy variant.
-15. Summary notice, one class with a single definition repeated across instances → the repeated-instance copy variant.
-16. The `useHeatmapSelectionSummary` decision keys on distinct `definitionKey` values, not `sourceAssignments.length`.
-17. `heatmapsSurfaceState`: two selected classes with one failed yields the partial state naming it; all failed yields `allClassesFailed`; a global merge/preview throw yields `heatmapAssemblyError`; a single-class failure keeps today's variants.
-
-### Section checks
-
-- `npm run test:frontend -- src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.spec.tsx src/frontend/src/features/taskHeatmap/heatmapsSurfaceState.spec.ts src/frontend/src/features/taskHeatmap/useHeatmapSelectionSummary.spec.ts`
-- `npm run lint:frontend:check`
-- `npm run typecheck:all`
-
-### Optional `@remarks` JSDoc follow-through
-
-- Explain why the notice is set-keyed and only raised after settle.
+- Surface-state contract (`heatmapsSurfaceState.ts`): `computeMultiClassSurfaceState({ classIds, firstSelectedClassQuery, isAnySelectedClassPending, exclusions, adpDatasetState, assemblyError })` — with two or more classes selected, precedence is dataset → assembly → all-classes-failed: per-class failures never block and only every selected class failing collapses into `allClassesFailed`; a global merge/preview-assembly throw is `heatmapAssemblyError`. A single selected class keeps today's blocking mapping (`classQueryError` / `classNotFound` / `analyserError` / `adapterError`, query → dataset → assembly → service precedence) and raises no notice. Both new union members gained their `HEATMAPS_BLOCKING_CONFIG` entries in the same edit; `adapterError` stays `retryable: false` and now covers only a single class's projection failure.
+- Notice owner (`partialClassNotice.ts`): `PartialClassNoticeOwner(ownerId)` — `mount()` is StrictMode-replay-safe (a synchronous replay cancels disposal) and `sync(host, entries)` publishes through the caller's existing App host as a sticky `role: 'status'` warning (`duration: 0`, closable). Entries are `{ classId, classLabel, kind }` keyed on the sorted `(classId, kind)` pairs, so an unchanged set updates the notice in place (a dismissed one stays dismissed), a changed set destroys the owned key and clears dismissal memory, and an empty set or the blocking state destroys without re-opening. Callers gate entries on a settled wave with at least one analysed class (nothing is published while a class is pending) and resolve labels through `resolveClassDisplayName` (loaded document, else the warm-up class partials).
+- Summary gate (`useHeatmapSelectionSummary.ts`): the `(classFull, partials, heatmap, isReady)` signature is kept and the hook is called only when exactly one class is selected, with that class's loaded document (the merged result carries no top-level `classId`); the decision keys on distinct `definitionKey` values with two notice variants (multiple definitions; one repeated instance). Sections 9–10 must not re-derive it.
+- Removed interim seams: the `TRANSITIONAL (Section 8)` error-scoping clamp, Section 3's interim single-class surface-state call, `computeFirstSelectedClassSurfaceState` (`useHeatmapsPageData.helpers.ts`) and `getFirstSelectedClassId` (`useHeatmapsSelectionModel.ts`) are deleted as production-dead.
+- Facade seam for Section 9: the single-class `usePagePostAnalysisTasks(...)` call for the first analysed entry stays until Section 9's multi-class wrapper (fed by `analysedClasses`) replaces it; `useHeatmapsAnalysis` still returns the now-unconsumed `analyserError` / `adapterError` scalars, which Section 9 or the hardening round may drop.
+- Copy (`pageContent.ts`): `pageContent.heatmaps.summary` and `noClassEmpty` are plural; `summary` stays unrendered and the single-class reason strings are unchanged. Section 10 asserts against the delivered copy.
+- Test support: `heatmapsSurfaceState.spec.ts` and `useHeatmapSelectionSummary.spec.ts` were extended; the section's new suites are `HeatmapBuilderSurface.multiClassSelectors.spec.tsx`, `HeatmapBuilderSurface.multiClassStates.spec.tsx`, `partialClassNotice.spec.ts`, `useHeatmapsPageData.multiClassBlockingStates.spec.tsx` and `useHeatmapsPageData.partialClassNotice.spec.tsx`, sharing `src/frontend/src/test/taskHeatmap/heatmapsMultiClassStateTestSupport.tsx`.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** Docs sync updated three existing documents and created no pages: `data-analysis-architecture.md` (new "Heatmaps surface states and blocking errors" section covering `computeMultiClassSurfaceState`'s precedence, the `HeatmapsPageError` extension with the total `HEATMAPS_BLOCKING_CONFIG` rule, the single-class carve-out, the `isPending` refresh rule, the notice lifecycle and the blocking option-content rule, plus refreshed hook-seam rows and the single-assignment-summaries paragraph), `frontend-shared-helpers-and-abstraction-standards.md` (the planned `PartialClassNoticeOwner` entry reconciled to its delivered contract) and `frontend-testing.md` (`heatmapsMultiClassStateTestSupport.tsx` registered). It also corrected comment-only JSDoc drift in `heatmapsSurfaceState.ts`, `useHeatmapsPageData.helpers.ts`, `useHeatmapsAnalysis.ts` and `useHeatmapsPreview.ts`, whose comments still described the pre-Section-8 contract; no code changed and lint, typecheck and the focused suites stayed green afterwards. `frontend-logging-and-error-handling.md` and `frontend-loading-and-width-standards.md` were read and intentionally not updated: the generic notification idiom stays accurate and the notice contract is owned by `data-analysis-architecture.md`. Plan compaction reduced the Section 8 body from 114 to 24 lines (backup: `.opencode/scratchpad/feat-multi-class-analysis-section-8-pre-compaction.md`); no other section and not the deferred ledger changed. The first Section 8 regression gate run was FAILING on the E2E check (`.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T10-53-09.556Z/`): two E2E specs still asserted the superseded copy (`navigation-screenshots.spec.ts` singular `noClassEmpty`, `task-heatmap-summary.spec.ts` generic multiple-assignments message), so they were migrated to the delivered plural copy and repeated-instance notice, the heatmaps-builder screenshot baseline was refreshed for the copy change (0.9% of pixels changed, inside the test's 10% tolerance), and one post-analysis feedback case was load-sensitive flaky (stable 13/13 standalone runs with retries disabled, not reproduced). The superseding run is GREEN: 8/8 checks, 0 regressions, 0 new failures (`.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T12-37-53.208Z/`).
+- **Deviations from plan:** File sizes exceed the projections but stay under the 500 warn: `partialClassNotice.ts` 198 (projected ~80), `heatmapsSurfaceState.ts` 407 (~238), `useHeatmapsPageData.ts` 446 (the file-size plan projected ~160 after Sections 2–4) and `HeatmapBuilderSurface.tsx` 343 (~318); the overrun is JSDoc and retained legacy code, not bloat. "The summary hook is not called" for multi-class selections is implemented as rules-of-hooks-compliant "given no work": `useHeatmapSelectionSummary` runs unconditionally but receives a document only when exactly one class is selected, and the summary region renders only then. Notice entries additionally require at least one analysed class, matching SPEC's partial-state definition. A single-class selection's global assembly throw also maps to `heatmapAssemblyError` (no test pins it either way). Two pre-existing tests were migrated to the new contract: the `multiClassErrorScoping` assembly-throw case and the summary repeated-definition case. The red-phase notice-owner spec's two `destroy` assertions were unpassable as written (Vitest mock assertions on a non-spy), so green added a `destroy` spy without changing their intent. The shared hook harness `useHeatmapsPageDataSpecMocks.ts` now mounts the real antd `<App>` because the facade publishes through `App.useApp()`. The medium-derived summary fixture filters to submission-bearing instances because the corpus completion bands leave class-0's index-0 assignment with zero submissions, which otherwise emitted the adapter's missing-metric diagnostic.
+- **Follow-up implications for later sections:** Section 9 replaces the single-class post-analysis binding and may drop the production-unconsumed `analyserError` / `adapterError` scalars. `computeHeatmapsSurfaceState` (the old positional function) now has no production caller beyond its spec; keep or delete it in a later cleanup (recorded as a nitpick). The accepted E2E flakes and pre-existing documentation drift remain in the deferred ledger and nitpicks log. Section 10 asserts against the delivered copy.
 
 ---
 

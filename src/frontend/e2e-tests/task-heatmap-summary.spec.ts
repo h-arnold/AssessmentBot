@@ -121,7 +121,7 @@ test.describe('Task Heatmap assignment summaries', () => {
     const completeness = page.getByRole('region', { name: 'Completeness summary' });
     const accuracy = page.getByRole('region', { name: 'Accuracy summary' });
     const notice =
-      'Multiple assignments are selected. Summaries are available for one assignment at a time. Select a single assignment to view its completeness and accuracy summaries.';
+      'This assignment definition covers more than one assignment in this class, so no single summary is shown.';
     for (const card of [completeness, accuracy]) {
       await expect(card.getByText(notice, { exact: true })).toBeVisible();
       await expect(card.getByRole('listitem')).toHaveCount(0);

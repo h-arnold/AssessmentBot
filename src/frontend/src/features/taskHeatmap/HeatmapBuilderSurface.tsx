@@ -46,6 +46,7 @@ import {
 } from './useHeatmapSelectionSummary';
 import type { HeatmapsPageError } from './heatmapsSurfaceState';
 import type { SelectionState } from './selectionCascade';
+import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { BlockingConfig } from '@/errors/blockingConfig';
 import { resolveBlockingResultConfig } from '@/errors/blockingConfig';
 
@@ -76,6 +77,16 @@ const HEATMAPS_BLOCKING_CONFIG: Record<HeatmapsPageError['type'], BlockingConfig
     retryable: true,
   },
   analyserError: { status: 'warning', title: 'Analysis failed', retryable: true },
+  allClassesFailed: {
+    status: 'warning',
+    title: 'We could not analyse the selected classes',
+    retryable: true,
+  },
+  heatmapAssemblyError: {
+    status: 'warning',
+    title: 'The heatmap could not be built',
+    retryable: true,
+  },
 };
 
 /**
@@ -179,6 +190,28 @@ function areAllSelectedClassesFailed(
 }
 
 /**
+ * Derive the builder card's title: the selected class's name when exactly one
+ * class is selected, its document is loaded and its name is non-null;
+ * otherwise the page heading (the null-name case falls through to the heading,
+ * never a raw fallback label for the missing name).
+ *
+ * @param {number} selectedClassCount - How many classes are selected.
+ * @param {ClassFull | null} classFull - The first loaded class document.
+ * @param {string} heading - The page heading.
+ * @returns {string} The title.
+ */
+function computeBuilderTitle(
+  selectedClassCount: number,
+  classFull: ClassFull | null,
+  heading: string
+): string {
+  if (selectedClassCount !== 1 || classFull?.className == null) {
+    return heading;
+  }
+  return classFull.className;
+}
+
+/**
  * Feature-owned entry component for the standalone Heatmaps builder surface.
  *
  * @returns {JSX.Element} The rendered builder surface.
@@ -207,8 +240,14 @@ export function HeatmapBuilderSurface(): JSX.Element {
     failedClassIds
   );
 
+  // The summary hook is supplied the selected class's document only when
+  // exactly one class is selected; for two or more the region is hidden — the
+  // gate keys on the selected class count, never on how many classes
+  // contributed rows.
+  const singleClassFull = selection.classIds.length === 1 ? classFull : null;
+
   const summaryResult = useHeatmapSelectionSummary(
-    classFull,
+    singleClassFull,
     assignmentDefinitionPartials,
     mergedResult,
     surfaceState.status === 'ready'
@@ -218,10 +257,11 @@ export function HeatmapBuilderSurface(): JSX.Element {
   // document is loaded and its `className` is non-null; otherwise the page
   // heading (the null-name case falls through to the heading, never a raw
   // fallback label for the missing name).
-  const title =
-    selection.classIds.length === 1 && classFull !== null && classFull.className !== null
-      ? classFull.className
-      : pageContent.heatmaps.heading;
+  const title = computeBuilderTitle(
+    selection.classIds.length,
+    classFull,
+    pageContent.heatmaps.heading
+  );
 
   const cellPreviewLookup = mergedPreview?.mergedLookup ?? null;
   const previewStatusByTaskKey = mergedPreview?.previewStatusByTaskKey;
@@ -246,7 +286,7 @@ export function HeatmapBuilderSurface(): JSX.Element {
     if (mergedResult !== null) {
       return (
         <Flex vertical gap={APP_GAP_MD}>
-          <SelectionSummary result={summaryResult} />
+          {selection.classIds.length === 1 && <SelectionSummary result={summaryResult} />}
           <Card size="small">
             <TaskHeatmapTable
               heatmapResult={mergedResult}

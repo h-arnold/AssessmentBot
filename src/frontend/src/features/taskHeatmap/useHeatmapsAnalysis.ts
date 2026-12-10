@@ -20,10 +20,12 @@
  * or settled without a document is a `load` exclusion for that wave.
  *
  * **Multi-class merge.** Section 5's `mergeClassHeatmaps` merges every
- * analysed projection into the multi-class `mergedResult`; the transitional
- * first-analysed `analyserResult` and first-of-kind error scalars last until
- * Section 8 (multi-class surface state) and Section 9 (multi-class
- * post-analysis wrapper) replace them.
+ * analysed projection into the multi-class `mergedResult`. The surface state
+ * derives blocking errors from the settled `exclusions`; the transitional
+ * first-analysed `analyserResult` stays only for the single-class
+ * post-analysis binding until Section 9 (multi-class post-analysis wrapper)
+ * replaces it, and the first-of-kind error scalars keep no production
+ * consumer beyond their spec pins.
  *
  * **Memoisation.** The per-class read states are re-derived each render (the
  * `queryResults` array identity is not stable across renders), so they are
@@ -92,9 +94,19 @@ export type HeatmapsAnalysisResult = Readonly<{
   analyserResult: AveragingResult | null;
   /** The merged multi-class heatmap built from every analysed projection; null when nothing is analysed. */
   mergedResult: MergedHeatmapResult | null;
-  /** The first analysis-kind exclusion's error; removed by Section 8's multi-class surface state. */
+  /**
+   * The first analysis-kind exclusion's error, derived from `exclusions`.
+   * @remarks Transitional: the multi-class surface state derives blocking errors from
+   * `exclusions`, leaving this scalar without a production consumer; retained only by
+   * the hook's spec pins.
+   */
   analyserError: Error | null;
-  /** The first projection-kind exclusion's error; removed by Section 8's multi-class surface state. */
+  /**
+   * The first projection-kind exclusion's error, derived from `exclusions`.
+   * @remarks Transitional: the multi-class surface state derives blocking errors from
+   * `exclusions`, leaving this scalar without a production consumer; retained only by
+   * the hook's spec pins.
+   */
   adapterError: Error | null;
 }>;
 
@@ -361,8 +373,9 @@ function useStableArray<T>(value: ReadonlyArray<T>): ReadonlyArray<T> {
  * analysis memo re-runs only when an input's content actually changes.
  *
  * @param {HeatmapsAnalysisInputs} inputs - The per-class analysis inputs.
- * @returns {HeatmapsAnalysisResult} The analysed-class entries and the
- *   transitional single-class clamped results.
+ * @returns {HeatmapsAnalysisResult} The analysed-class entries, the settled
+ *   exclusions and the transitional first-analysed `analyserResult` (the
+ *   single-class post-analysis binding).
  */
 export function useHeatmapsAnalysis(inputs: HeatmapsAnalysisInputs): HeatmapsAnalysisResult {
   const {
@@ -435,11 +448,12 @@ export function useHeatmapsAnalysis(inputs: HeatmapsAnalysisInputs): HeatmapsAna
     hasUsableDataset,
   ]);
 
-  // TRANSITIONAL (Sections 8/9): the multi-class merge below owns the render
-  // path's `mergedResult`; no single-class render clamp remains. The
-  // first-analysed `analyserResult` and first-of-kind error scalars stay
-  // until Section 8 (surface state) and Section 9 (post-analysis wrapper)
-  // replace them. Derived fields are memoised on the analysis result.
+  // TRANSITIONAL (Section 9): the multi-class merge below owns the render
+  // path's `mergedResult`, and the multi-class surface state derives blocking
+  // errors from `exclusions`. The first-analysed `analyserResult` stays only
+  // for the single-class post-analysis binding until the multi-class page
+  // wrapper lands; the first-of-kind error scalars keep no production
+  // consumer. Derived fields are memoised on the analysis result.
   const analysedClasses = useMemo<readonly AnalysedHeatmapsClass[]>(
     () => analysed.map(({ classFull, averagingResult }) => ({ classFull, averagingResult })),
     [analysed]

@@ -1,17 +1,16 @@
 /**
- * Interim multi-class per-class error scoping at the Heatmaps facade.
+ * Multi-class per-class error scoping at the Heatmaps facade.
  *
  * @remarks
- * Pins the interim surface-state contract when more than one class is
+ * Pins the surface-state contract when more than one class is
  * selected: a per-class `analysis` or `projection` exclusion must not block
  * the surface while another selected class analysed successfully. The facade
  * renders the multi-class merged result of the analysed classes' projections,
  * and the excluded class is reported through the analysis stage's exclusions
  * rather than by replacing a healthy class's table with a blocking frame.
- * TRANSITIONAL: the full multi-class surface-state contract (per-class
- * exclusion handling, the all-classes-failed blocking state and the sticky
- * notification) is Section 8's; these cases only pin that the interim scoping
- * does not let one failed class discard another class's result.
+ * The remaining multi-class surface-state contract (the all-classes-failed
+ * blocking state and the sticky notification) is pinned in
+ * `useHeatmapsPageData.multiClassBlockingStates.spec.tsx`.
  *
  * With exactly one class selected the blocking mapping is unchanged; that
  * carve-out stays with `useHeatmapsPageData.postAnalysis.spec.ts` (analysis
@@ -90,7 +89,7 @@ function renderWithTwoLoadedClasses(): HeatmapsView {
   return view;
 }
 
-describe('useHeatmapsPageData — multi-class per-class error scoping (transitional)', () => {
+describe('useHeatmapsPageData — multi-class per-class error scoping', () => {
   it('keeps the surface ready when a second class fails analysis', () => {
     installReadyScenario(['a1']);
     const analysisError = new Error('second-class-analysis-boom');
@@ -109,9 +108,8 @@ describe('useHeatmapsPageData — multi-class per-class error scoping (transitio
     // Both classes reached the analyser, so the throw is the second class's
     // own analysis failure rather than a skipped or unloaded class.
     expect(mockAnalyse).toHaveBeenCalledTimes(TWO_CLASS_ANALYSE_CALLS);
-    // TRANSITIONAL: with two or more classes selected, a per-class exclusion
-    // must not block the surface while another class analysed successfully;
-    // the full multi-class surface-state contract is Section 8's.
+    // With two or more classes selected, a per-class exclusion must not block
+    // the surface while another class analysed successfully.
     expect(view.result.current.surfaceState.status).toBe('ready');
     expect(view.result.current.error).toBeNull();
     // Failure isolation: the merged result carries only the healthy class's
@@ -140,9 +138,8 @@ describe('useHeatmapsPageData — multi-class per-class error scoping (transitio
 
     const view = renderWithTwoLoadedClasses();
 
-    // TRANSITIONAL (as above): the projection exclusion is scoped to its own
-    // class and does not replace the healthy class's table with a blocking
-    // frame; Section 8 owns the full multi-class surface state.
+    // The projection exclusion is scoped to its own class: it does not replace
+    // the healthy class's table with a blocking frame.
     expect(view.result.current.surfaceState.status).toBe('ready');
     expect(view.result.current.error).toBeNull();
     // Failure isolation (as above): only the healthy class contributes rows
@@ -170,6 +167,9 @@ describe('useHeatmapsPageData — multi-class per-class error scoping (transitio
     // even with two classes selected — per-class error scoping does not
     // weaken the global-stage blocking contract.
     expect(view.result.current.surfaceState.status).toBe('blocking');
-    expect(view.result.current.error).toEqual({ type: 'adapterError', cause: assemblyError });
+    expect(view.result.current.error).toEqual({
+      type: 'heatmapAssemblyError',
+      cause: assemblyError,
+    });
   });
 });

@@ -98,7 +98,7 @@ test.describe('Navigation screenshot tests', () => {
     await page.getByRole('menuitem', { name: 'Heatmaps' }).click();
 
     await expect(page.getByRole('heading', { level: 2, name: 'Heatmaps' })).toBeVisible();
-    await expect(page.getByText('Select a class to build a heatmap.')).toHaveCount(1);
+    await expect(page.getByText('Select one or more classes to build a heatmap.')).toHaveCount(1);
     // The Heatmaps builder surface never shows the attempt-baseline mode
     // control (no mode control exists off the Class page), so this baseline
     // must remain unchanged by the feature.

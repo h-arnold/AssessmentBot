@@ -90,23 +90,6 @@ export type HeatmapsSelectionStateApi = Readonly<{
 }>;
 
 /**
- * The first selected class ID, or null when no class is selected.
- *
- * @remarks Read as the first deferred class (single-class pipeline invocation
- * until the per-class analysis work) and as the first selected class
- * (surface-state inputs), so it lives with the selection seam.
- *
- * @param {readonly string[]} classIds - The selected class IDs in selection order.
- * @returns {string | null} The first selected class ID, or null when none is selected.
- */
-export function getFirstSelectedClassId(classIds: readonly string[]): string | null {
-  if (classIds.length === 0) {
-    return null;
-  }
-  return classIds[0];
-}
-
-/**
  * Compares two string lists element-wise.
  *
  * @remarks Lives with the selection seam: its only consumer is the facade's

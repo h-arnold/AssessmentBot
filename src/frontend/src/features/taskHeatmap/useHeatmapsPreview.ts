@@ -149,8 +149,8 @@ export function useHeatmapsPreview(inputs: HeatmapsPreviewInputs): HeatmapsPrevi
   // wiring-regression invariant rather than a removal-during-lag failure.
   // `buildCellPreviewLookup` fails fast (throws) when an `AssignmentFull` is
   // missing `assignmentDefinition`; that throw is caught here, logged, and
-  // surfaced as the feature's `adapterError` branch rather than escaping to the
-  // app-level error boundary; only the boundary catches.
+  // surfaced as the feature's `heatmapAssemblyError` blocking branch rather
+  // than escaping to the app-level error boundary; only the boundary catches.
   const { mergedPreview, assemblyError } = useMemo<{
     mergedPreview: MergedPreviewAssemblyResult | null;
     assemblyError: Error | null;

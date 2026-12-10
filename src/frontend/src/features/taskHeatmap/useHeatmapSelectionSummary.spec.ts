@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useHeatmapSelectionSummary } from './useHeatmapSelectionSummary';
+import { runHeatmapsClassPipeline } from './heatmapsPipeline';
 import { DataAnalysisService } from '@/services/dataAnalysis/dataAnalysisService';
 import { adaptMetricsToMergedHeatmap } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import { mergeClassHeatmaps } from '@/services/dataAnalysis/heatmapAdapter.merged.multiClass';
+import type { AveragingAnalyserInput } from '@/services/dataAnalysis/dataAnalysis.zod';
+import type {
+  AssignmentPartial,
+  ClassFull,
+} from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import * as frontendLogger from '@/logging/frontendLogger';
 import * as summaryAdapter from '@/services/dataAnalysis/assignmentSummaryAdapter';
 import {
@@ -13,6 +19,11 @@ import {
   createSubmission,
   createSubmissionItem,
 } from '@/test/dataAnalysis/fixtures';
+import {
+  MEDIUM_ASSIGNMENT_DEFINITION_PARTIALS,
+  MEDIUM_FIRST_CLASS,
+  mediumSelectedInstanceIds,
+} from '@/test/taskHeatmap/heatmapsPipelineFixtures';
 
 const FIRST_ACCURACY = 4;
 const SECOND_ACCURACY = 1;
@@ -44,14 +55,19 @@ const INPUT = buildInput([
 ]);
 
 /**
- * Build a real selection-scoped merged heatmap from a minimal shared-definition boundary case.
+ * Build a real selection-scoped merged heatmap from the supplied input, filtered
+ * to the supplied assignment instances.
+ * @param {AveragingAnalyserInput} input - The source input whose class and partials are reused.
  * @param {string[]} assignmentIds - Selected assignment instances.
  * @returns {MergedHeatmapResult} Real merged presentation model for one selected class.
  */
-function selectedHeatmap(assignmentIds: string[]): MergedHeatmapResult {
-  const classFull = INPUT.classes[0];
+function selectedHeatmapFrom(
+  input: AveragingAnalyserInput,
+  assignmentIds: string[]
+): MergedHeatmapResult {
+  const classFull = input.classes[0];
   const scopedInput = {
-    ...INPUT,
+    ...input,
     classes: [
       {
         ...classFull,
@@ -66,13 +82,27 @@ function selectedHeatmap(assignmentIds: string[]): MergedHeatmapResult {
     analysis,
     classFull,
     assignmentIds,
-    INPUT.assignmentDefinitionPartials
+    input.assignmentDefinitionPartials
   );
   // The surface's summary path consumes the multi-class merged result: with
   // one selected class the class's single projection is merged with a
   // selected-class count of 1.
   return mergeClassHeatmaps([projection], 1);
 }
+
+/**
+ * Build a real selection-scoped merged heatmap from the shared minimal
+ * single-definition input.
+ * @param {string[]} assignmentIds - Selected assignment instances.
+ * @returns {MergedHeatmapResult} Real merged presentation model for one selected class.
+ */
+function selectedHeatmap(assignmentIds: string[]): MergedHeatmapResult {
+  return selectedHeatmapFrom(INPUT, assignmentIds);
+}
+
+/** The repeated-instance notice copy the multi-class plan assigns. */
+const REPEATED_INSTANCE_NOTICE =
+  'This assignment definition covers more than one assignment in this class, so no single summary is shown.';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -113,7 +143,7 @@ describe('Heatmaps selection summaries', () => {
           true
         );
       });
-      expect(result.current.view?.message).toContain('Multiple assignments are selected.');
+      expect(result.current.view?.message).toBe(REPEATED_INSTANCE_NOTICE);
       expect(result.current.view?.summary).toBeUndefined();
       expect(result.current.error).toBeNull();
       unmount();
@@ -299,5 +329,167 @@ describe('Heatmaps selection summaries', () => {
       assignmentId: ASSIGNMENT_IDS[1],
     });
     expect(logError).toHaveBeenCalledTimes(SECOND_CALL);
+  });
+});
+
+// Canonical `medium` derivation for the assignment-definition decision: the
+// profile covers both summary decisions inside one class (class-0 repeats the
+// shared definition; several distinct definitions exist) and each heatmap is
+// built through the real per-class pipeline and merge. Submission-bearing
+// instances only, because the corpus completion bands leave some instances
+// empty and a definition with no analysed evidence would project the adapter's
+// missing-metric diagnostic, which this suite does not pin.
+
+/** The canonical `medium` class document the summary decisions exercise. */
+const SUMMARY_CLASS: ClassFull = MEDIUM_FIRST_CLASS;
+
+/** The canonical `medium` definition registry the summary decisions exercise. */
+const SUMMARY_CLASS_PARTIALS = MEDIUM_ASSIGNMENT_DEFINITION_PARTIALS;
+
+/**
+ * Read one assignment instance back from the class document.
+ * @param {ClassFull} classFull - The class document to read.
+ * @param {string} assignmentId - The instance's ID.
+ * @returns {AssignmentPartial} The instance record.
+ */
+function instanceRecord(classFull: ClassFull, assignmentId: string): AssignmentPartial {
+  const assignment = classFull.assignments.find(
+    (candidate) => candidate.assignmentId === assignmentId
+  );
+  if (assignment === undefined) {
+    throw new Error(`Summary fixture: ${classFull.classId} carries no ${assignmentId}.`);
+  }
+  return assignment;
+}
+
+/**
+ * Derive two instances of distinct definitions that carry submission evidence,
+ * in class order, with their definition keys read back for the expectation.
+ * @returns {{ instanceIds: string[]; definitionKeys: string[] }} The first two
+ *   distinct evidence-bearing definitions' instance IDs and keys.
+ */
+function twoDistinctDefinitionInstances(): {
+  instanceIds: string[];
+  definitionKeys: string[];
+} {
+  const evidenceBearing = SUMMARY_CLASS.assignments.filter(
+    (assignment) => assignment.submissions.length > 0
+  );
+  const picked: Array<{ assignmentId: string; definitionKey: string }> = [];
+  for (const assignment of evidenceBearing) {
+    if (picked.every((entry) => entry.definitionKey !== assignment.assignmentDefinitionKey)) {
+      picked.push({
+        assignmentId: assignment.assignmentId,
+        definitionKey: assignment.assignmentDefinitionKey,
+      });
+    }
+  }
+  if (picked.length < TWO_ASSIGNMENTS) {
+    throw new Error(
+      `Summary fixture: ${SUMMARY_CLASS.classId} must carry two submission-bearing definitions.`
+    );
+  }
+  return {
+    instanceIds: picked.slice(0, TWO_ASSIGNMENTS).map((entry) => entry.assignmentId),
+    definitionKeys: picked.slice(0, TWO_ASSIGNMENTS).map((entry) => entry.definitionKey),
+  };
+}
+
+/**
+ * Build a real merged heatmap for the single selected corpus class, scoped to
+ * the supplied assignment instances.
+ * @param {readonly string[]} instanceIds - The selected assignment instances.
+ * @returns {MergedHeatmapResult} The merged result the surface would hold.
+ */
+function corpusClassHeatmap(instanceIds: readonly string[]): MergedHeatmapResult {
+  const outcome = runHeatmapsClassPipeline(SUMMARY_CLASS, SUMMARY_CLASS_PARTIALS, instanceIds);
+  if (outcome.status !== 'analysed' || outcome.classProjection === null) {
+    throw new Error(
+      `Summary fixture: ${SUMMARY_CLASS.classId} did not project (status "${outcome.status}").`
+    );
+  }
+  return mergeClassHeatmaps([outcome.classProjection], 1);
+}
+
+describe('Heatmaps selection summaries — assignment-definition decision', () => {
+  /** The multiple-definitions notice copy the multi-class plan assigns. */
+  const MULTIPLE_DEFINITIONS_NOTICE =
+    'Multiple assignments are selected. Summaries are available for one assignment at a time. Select a single assignment definition to view its completeness and accuracy summaries.';
+
+  it('uses the multiple-definitions notice when one class has more than one selected definition', () => {
+    const analyseSummary = vi.spyOn(DataAnalysisService.prototype, 'analyseAssignmentSummary');
+    // Two selected instances across two DISTINCT definitions in the class.
+    const distinct = twoDistinctDefinitionInstances();
+    const heatmap = corpusClassHeatmap(distinct.instanceIds);
+    expect(heatmap.sourceAssignments.map((entry) => entry.definitionKey)).toEqual(
+      distinct.definitionKeys
+    );
+
+    const { result } = renderHook(() =>
+      useHeatmapSelectionSummary(SUMMARY_CLASS, SUMMARY_CLASS_PARTIALS, heatmap, true)
+    );
+
+    expect(result.current.view?.message).toBe(MULTIPLE_DEFINITIONS_NOTICE);
+    expect(result.current.view?.summary).toBeUndefined();
+    expect(result.current.error).toBeNull();
+    expect(analyseSummary).not.toHaveBeenCalled();
+  });
+
+  it('uses the repeated-instance notice when one definition covers more than one assignment in the class', () => {
+    const analyseSummary = vi.spyOn(DataAnalysisService.prototype, 'analyseAssignmentSummary');
+    // Two selected instances of the SAME definition in the class: the corpus
+    // repeats the selected definition inside the class.
+    const repeatedIds = mediumSelectedInstanceIds(SUMMARY_CLASS);
+    if (repeatedIds.length < TWO_ASSIGNMENTS) {
+      throw new Error('Summary fixture: the selected definition must repeat within the class.');
+    }
+    const selectedKeys = repeatedIds.map(
+      (instanceId) => instanceRecord(SUMMARY_CLASS, instanceId).assignmentDefinitionKey
+    );
+    if (new Set(selectedKeys).size !== 1) {
+      throw new Error('Summary fixture: the derived instances must share one definition.');
+    }
+    const heatmap = corpusClassHeatmap(repeatedIds);
+    expect(heatmap.sourceAssignments.map((entry) => entry.definitionKey)).toEqual(selectedKeys);
+
+    const { result } = renderHook(() =>
+      useHeatmapSelectionSummary(SUMMARY_CLASS, SUMMARY_CLASS_PARTIALS, heatmap, true)
+    );
+
+    expect(result.current.view?.message).toBe(REPEATED_INSTANCE_NOTICE);
+    expect(result.current.view?.summary).toBeUndefined();
+    expect(result.current.error).toBeNull();
+    expect(analyseSummary).not.toHaveBeenCalled();
+  });
+
+  it('decides the notice by distinct definition keys, not the selected instance count', () => {
+    const analyseSummary = vi.spyOn(DataAnalysisService.prototype, 'analyseAssignmentSummary');
+    const repeatedInstanceIds = mediumSelectedInstanceIds(SUMMARY_CLASS);
+    const distinctInstances = twoDistinctDefinitionInstances();
+    const repeatedDefinition = corpusClassHeatmap(repeatedInstanceIds);
+    const distinctDefinitions = corpusClassHeatmap(distinctInstances.instanceIds);
+
+    const repeated = renderHook(() => {
+      return useHeatmapSelectionSummary(
+        SUMMARY_CLASS,
+        SUMMARY_CLASS_PARTIALS,
+        repeatedDefinition,
+        true
+      );
+    });
+    const distinct = renderHook(() => {
+      return useHeatmapSelectionSummary(
+        SUMMARY_CLASS,
+        SUMMARY_CLASS_PARTIALS,
+        distinctDefinitions,
+        true
+      );
+    });
+
+    // Both selections hold two instances; only the distinct-definition one is
+    // "multiple assignments" in the definition-keyed decision.
+    expect(repeated.result.current.view?.message).toBe(REPEATED_INSTANCE_NOTICE);
+    expect(distinct.result.current.view?.message).toBe(MULTIPLE_DEFINITIONS_NOTICE);
+    expect(analyseSummary).not.toHaveBeenCalled();
   });
 });

@@ -197,13 +197,15 @@ controls expose the remaining tasks independently for each card. Information
 buttons explain the thresholds and summary groups; N values remain distinct
 from assessment errors. Error counts appear in red only when non-zero.
 
-The standalone Heatmaps builder also renders these cards above the table.
-`useHeatmapSelectionSummary` connects the selected assignment to the analysis
-service and presentation adaptor. A single selected assignment displays its
-summaries; multiple selected assignments display a notice in each card asking
-the user to select one assignment. This also applies to assignments sharing a
-definition. The existing merged heatmap remains unchanged. SPaG summaries are
-not part of this summary analyser.
+The standalone Heatmaps builder also renders these cards above the table, but only when
+exactly one class is selected: with two or more the region is not rendered at all, keyed on
+the selected class count rather than how many classes contributed rows.
+`useHeatmapSelectionSummary` connects the selected assignments to the analysis service and
+presentation adaptor, and decides the no-summary explanation by distinct selected
+`definitionKey` values: more than one selected definition shows the multiple-definitions
+notice, and one selected definition that maps to more than one assignment instance in the
+class shows the repeated-instance notice; only a single instance of a single definition has a
+summary. SPaG summaries are not part of this summary analyser.
 
 Summary analysis or adaptor failures preserve the valid heatmap and replace only
 the summary cards with a local `Alert` titled 'The summary could not be built'.
@@ -270,13 +272,13 @@ full contract is in
 The standalone Heatmaps page hook is split along its seams so each stays below the
 500-line warn and can be tested alone:
 
-| Module                        | Responsibility                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs.                                                                                                                                                                   |
-| `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                                                                                                                                                                                              |
-| `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, the multi-class merge into `mergedResult`, and the analysed-class `{ classFull, averagingResult }` entries consumed by the page post-analysis wrapper. The first-analysed `analyserResult` and the first-of-kind error scalars stay only for the single-class post-analysis binding and surface state. |
-| `useHeatmapsPreview`          | Owns the per-instance preview stage: the expanded `(classId, assignmentId)` instances, one preview query per instance with a class-aware `combine` projection, the deferred-result stabilisation, and the merged-preview assembly paired from the merged result's instance-level `sourceAssignments`.                                               |
-| `useHeatmapsPageData.helpers` | Owns the first-selected-class surface-state unwrapping and the refresh-busy derivation over the owned query families and the deferral lag.                                                                                                                                                                                                          |
+| Module                        | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs.                                                                                                                                                                                                                                    |
+| `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                                                                                                                                                                                                                                                               |
+| `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, the multi-class merge into `mergedResult`, the settled `exclusions` that the surface state and partial-class notice consume, and the analysed-class `{ classFull, averagingResult }` entries consumed by the page post-analysis wrapper. The first-analysed `analyserResult` stays only for the single-class post-analysis binding until the multi-class wrapper lands. |
+| `useHeatmapsPreview`          | Owns the per-instance preview stage: the expanded `(classId, assignmentId)` instances, one preview query per instance with a class-aware `combine` projection, the deferred-result stabilisation, and the merged-preview assembly paired from the merged result's instance-level `sourceAssignments`.                                                                                                                |
+| `useHeatmapsPageData.helpers` | Owns the refresh-busy derivation over the owned query families and the deferral lag, and the first-analysed-entry fields for the single-class post-analysis binding.                                                                                                                                                                                                                                                 |
 
 The delivered selection seam derives everything the cascade needs at dispatch time:
 `deriveHeatmapsSelectionOptions` is the single derivation of the class, topic and
@@ -332,11 +334,45 @@ the table renders that `mergedResult`. The shape's contract is owned by the
 One input stays transitional: the first-analysed `analyserResult` remains only for the
 single-class post-analysis binding until the multi-class post-analysis wrapper lands.
 
-The error-scoping clamp maps analysis and projection exclusions onto the blocking state only
-while a single class is selected; with two or more, the exclusions stay structured and
-unrendered until the surface state owns the multi-class partial result and the partial-class
-notification. A `load` failure is not scoped: it still reaches the surface state through the
-first selected class's query, keeping today's `classQueryError` / `classNotFound` mapping.
+### Heatmaps surface states and blocking errors
+
+`computeMultiClassSurfaceState` in `heatmapsSurfaceState.ts` derives the combined state from
+the selected classes, the first selected class's query, the any-selected-class pending flag,
+the analysis stage's settled `exclusions`, the definition dataset state and the global
+merge/preview-assembly error. Error precedence runs: definition dataset failures, then the
+global-stage throw, then per-class failures. `HeatmapsPageError` gains two union members for
+that stage, and `HEATMAPS_BLOCKING_CONFIG` in `HeatmapBuilderSurface.tsx` maps every member
+(a total record lookup with no fallback, so a new member needs its config entry in the same
+edit):
+
+- `allClassesFailed` — two or more classes selected and every one failed (`load`, `analysis`
+  or `projection`). Warning, retryable; it does not enumerate per-class kinds, because there
+  are no successful classes to contrast them with.
+- `heatmapAssemblyError` — the global merge or preview assembly threw. Warning, retryable, so
+  Retry re-runs the owned queries.
+
+A single selected class keeps today's blocking mapping — rejected read → `classQueryError`,
+a `null` resolution → `classNotFound`, analyser throw → `analyserError`, projection throw →
+`adapterError` — and raises no partial-class notice. `adapterError` stays non-retryable:
+on this surface it only covers a single class's projection failure, where retrying the read
+cannot help.
+
+A selected class query is pending only while it holds no data (`isPending`), so a manual
+Refresh on loaded classes keeps the surface `ready` and the table rendered. The settled
+exclusions surface as the partial-class notice instead of blocking: the facade publishes one
+sticky, set-keyed `App.useApp()` warning through the feature-local `PartialClassNoticeOwner`
+(see [shared helpers](frontend-shared-helpers-and-abstraction-standards.md#33-feature-shared-helpers-existing-local-precedents))
+when at least one selected class analysed successfully and at least one was excluded, naming
+each excluded class with its failure kind. No notice is published while any selected class is
+pending, and entering the blocking state, an empty excluded set or a re-load after a class
+add/removal destroys the outstanding notice without opening a new one.
+
+With class documents loaded, the selector bar's option content follows
+`assignmentDefinitionPartials`' presence rather than the blocking reason: a `null` dataset
+leaves the enabled controls empty with their existing `notFoundContent` copy, while a non-null
+one — a global-stage failure, an untrustworthy dataset, or a dataset refetch error that
+retained cached data — leaves populated options. Only the content region blocks; the Classes
+control stays enabled so the teacher can change the selection.
 
 ## Analyser module boundaries
 
