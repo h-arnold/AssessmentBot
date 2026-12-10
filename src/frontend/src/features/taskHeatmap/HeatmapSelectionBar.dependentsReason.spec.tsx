@@ -8,19 +8,18 @@
  * no loaded document, and `No class data available` once every selected class
  * has settled as failed, plus the state where a loaded document references
  * neither node. The nodes render unconditionally, so the suites assert both
- * the `aria-describedby` reference and the node copy in each state. Fixtures
- * and the `ResizeObserver` double come from the canonical synthetic `medium`
- * profile through `@/test/heatmapBuilderSurfaceTestHelpers`; the render and
- * lookup helpers come from the shared
- * `@/test/taskHeatmap/heatmapSelectionBarHarness`.
+ * the `aria-describedby` reference and the node copy in each state. Fixtures,
+ * the `ResizeObserver` double, and the render and lookup helpers come from the
+ * shared `@/test/taskHeatmap/heatmapSelectionBarHarness`.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { LayoutResizeObserver, LOADED_CLASS_ID } from '@/test/heatmapBuilderSurfaceTestHelpers';
 import {
   combobox,
+  LayoutResizeObserver,
+  LOADED_CLASS_ID,
   renderSelectionBar,
   selectWrapper,
 } from '@/test/taskHeatmap/heatmapSelectionBarHarness';

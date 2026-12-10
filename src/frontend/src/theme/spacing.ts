@@ -60,6 +60,13 @@ export const APP_COL_WIDTH_FORENAME = 104 as const;
 export const APP_COL_WIDTH_SURNAME = 96 as const;
 
 /**
+ * Fixed width (px) for the Class column in the multi-class Task Heatmap
+ * table. Sized to keep class labels readable while the column stays pinned
+ * at the table's start edge beside the fixed student-name pair.
+ */
+export const APP_COL_WIDTH_CLASS = 160 as const;
+
+/**
  * Fixed width (px) for a single metric column (e.g. Completeness, Accuracy, SPaG)
  * in the Task Heatmap table. Shows a single-digit score.
  */

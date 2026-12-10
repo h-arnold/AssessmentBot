@@ -23,7 +23,7 @@
  * regenerates. Deliberate boundary inputs (an unresolvable definition key) are
  * local clones of the corpus records. The render harness, corpus expectations
  * and the `ResizeObserver` double are shared through
- * `@/test/heatmapBuilderSurfaceTestHelpers`.
+ * `@/test/taskHeatmap/heatmapSelectionBarHarness`.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,22 +31,22 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   ASSIGNMENTS_PLACEHOLDER,
+  CLASS_PLACEHOLDER,
+  TOPICS_PLACEHOLDER,
+} from '@/test/heatmapBuilderSurfaceTestHelpers';
+import {
   BOUNDARY_ASSIGNMENT_ID,
   CLASS_LABELS_SORTED,
-  CLASS_PLACEHOLDER,
+  combobox,
   EXPECTED_DEFINITION_OPTIONS,
   EXPECTED_TOPIC_OPTIONS,
   LayoutResizeObserver,
   LOADED_CLASS_ID,
   makeLoadedClassWithUnresolvableDefinition,
   readHeatmapsSelectionProbe,
+  renderSelectionBar,
   REPEATED_DEFINITION,
   resolveClassOptionId,
-  TOPICS_PLACEHOLDER,
-} from '@/test/heatmapBuilderSurfaceTestHelpers';
-import {
-  combobox,
-  renderSelectionBar,
   selectWrapper,
 } from '@/test/taskHeatmap/heatmapSelectionBarHarness';
 import { requireElement } from '@/test/shared/domGuards';

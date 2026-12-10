@@ -876,10 +876,16 @@ Rules:
   when the result was built, including excluded and zero-instance classes, so it can exceed
   `classIds.length`.
 
-The merged table's consumption of this shape is planned (**Not implemented**): `TaskHeatmapRow`
-gains optional `rowKey` and `classId`, `TaskHeatmapData` gains optional `selectedClassCount` as
-the Class-column visibility signal, rows key on `record.rowKey ?? record.studentId`, and the
-student-name pre-sort becomes conditional on rows carrying `classId`.
+The merged table consumes this shape structurally. `TaskHeatmapRow` (owner
+`features/taskHeatmap/taskHeatmapTableColumns.tsx`) carries optional `rowKey`, `classId` and
+`className`, and `TaskHeatmapData` carries optional `selectedClassCount` — the Class-column
+visibility signal, read instead of `classIds.length` because it counts excluded and
+zero-instance classes too. The Class column, built by the shared
+`features/shared/classHeatmapColumns.tsx` → `buildClassColumn`, renders first and fixed at the
+start when `selectedClassCount` exceeds 1; an absent count (the embedded path) renders no Class
+column. Rows key on `record.rowKey ?? record.studentId`, and the table pre-sorts by student name
+only when rows carry no `classId`, so merged rows keep the merge's class → student-name →
+`studentId` order while the embedded path is unchanged.
 
 ### Task preview derived shapes
 
@@ -959,10 +965,9 @@ content beside the error.
   consumer checks loading first, so a settled failure must not keep rendering the loading state.
   This changes the repeated-definition single-class case: a ready-first, loading-second column now
   reports loading.
-
-> **Not implemented.** The table's consumption: `buildTaskMetricSubColumns` resolves a row's
-> preview with `record.rowKey ?? record.studentId`, so the embedded path is unchanged and a
-> student in two classes cannot collide.
+- The table resolves a row's preview through its lookup key `record.rowKey ?? record.studentId`:
+  `buildTaskMetricSubColumns` passes that key to both the full and class-snapshot lookups, so the
+  embedded path is unchanged and a student in two classes resolves their own class's evidence.
 
 ### `TaskPreviewData`
 
@@ -1456,6 +1461,7 @@ Analyser: `src/frontend/src/services/dataAnalysis/analysers/`
 Class summary analyser: `src/frontend/src/services/dataAnalysis/classSummaryAnalyser.ts` (single-owner `ClassSummaryAnalyser`), `src/frontend/src/services/dataAnalysis/classSummary.zod.ts` (strict in-memory `ClassSummarySchema`)
 
 Heatmap adapters: `src/frontend/src/services/dataAnalysis/heatmapAdapter.ts`, `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts` (per-class `ClassHeatmapProjection`), `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` (`mergeClassHeatmaps`)
+Heatmap table contract: `src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx` → `TaskHeatmapRow`, `TaskHeatmapData`; Class column builder `src/frontend/src/features/shared/classHeatmapColumns.tsx` → `buildClassColumn`
 Class display-name helper: `src/frontend/src/features/shared/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
 Metric display: `src/frontend/src/services/dataAnalysis/metricDisplay/`
 Class-page adapter schema: `src/frontend/src/features/classPage/classPageAdapter.zod.ts`
@@ -1488,6 +1494,3 @@ Task preview derived shapes:
 ├── `src/frontend/src/features/taskHeatmap/assembleMergedPreviewData.ts` → merged lookup/status, `buildMergedRowKey`
 ├── `src/frontend/src/features/taskHeatmap/TaskMetricPreviewContent.tsx` → pending/failed/ready popover body; supplies `loading`
 └── `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` → `TaskPreviewData` and `TaskPreviewSourceState` (owners)
-
-Planned multi-class additions (**Not implemented**):
-└── `src/frontend/src/features/shared/classHeatmapColumns.tsx` → Class column construction, kept out of `taskHeatmapTableColumns.tsx`

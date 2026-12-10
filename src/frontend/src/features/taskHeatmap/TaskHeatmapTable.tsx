@@ -2,12 +2,16 @@
  * Task Heatmap table component.
  *
  * Renders a grouped-header Ant Design Table from a structurally-narrowed
- * heatmap view model (`TaskHeatmapData`). The first two columns (Forename,
- * Surname) are fixed at the start: both derive their display values from the stored
+ * heatmap view model (`TaskHeatmapData`). The leading columns — the Class
+ * column when more than one class is selected (via the shared
+ * `buildClassColumn` helper), then Forename and Surname — are fixed at the
+ * start: the name columns derive their display values from the stored
  * single-string `studentName` via the shared `splitStudentName` helper and
  * sort by their own derived value with a `studentId` tie-break. The default
  * initial order remains full-name ascending via the `rows.toSorted`
- * pre-sort with the unchanged `compareStudentNames` comparator. Each task
+ * pre-sort with the unchanged `compareStudentNames` comparator, applied only
+ * when rows carry no class identity: merged rows keep the adapter's class →
+ * student-name → `studentId` order. Each task
  * column groups three metric sub-columns (Completeness, Accuracy, SPaG) with
  * score-range filters and a SPEC-ordered metric comparator.
  *
@@ -28,6 +32,7 @@ import type { TableColumnsType } from 'antd';
 import type { FilterValue } from 'antd/es/table/interface';
 
 import { compareStudentNames } from '@/services/dataAnalysis/compareStudentNames';
+import { buildClassColumn } from '../shared/classHeatmapColumns';
 import { buildStudentNameColumns } from '../shared/studentNameTableColumns';
 import {
   buildAdaptiveTierGroups,
@@ -63,10 +68,23 @@ import { BASELINE_CAPTION, buildTaskHeaderPresentation } from './taskHeatmapColu
  * column element requires only `{ taskKey; taskId; taskTitle;
  * averageContribution; includedInAttemptBaseline }` plus optional
  * assignment-identity fields, and the result requires only `rows` /
- * `taskColumns` plus an optional `sourceAssignments` signal. A generic would
+ * `taskColumns` plus optional `sourceAssignments` and `selectedClassCount`
+ * signals. A generic would
  * force callers to thread the adapter type through every render path for no
  * behavioural gain — the table reads only the subset it needs and branches on
  * the optional `sourceAssignments` count, never on surface identity.
+ *
+ * **Record-driven row identity.** Rows key on `record.rowKey ??
+ * record.studentId`: merged rows carry `${classId}::${studentId}`, so a
+ * student in two classes renders as two distinct rows whose previews resolve
+ * through their own class row key, while the embedded path's rows carry no
+ * row key and keep today's `studentId` keys.
+ *
+ * **Conditional Class column.** The Class column renders first, fixed at the
+ * start before Forename, only when `selectedClassCount` exceeds 1 — the count
+ * of classes selected when the result was built, including excluded and
+ * zero-instance classes — never the contributing `classIds`; an absent count
+ * (the embedded path) means no Class column.
  *
  * **Two-mode preview-status contract.** Preview status resolves per
  * `taskKey` via the optional `previewStatusByTaskKey` map when supplied
@@ -97,7 +115,7 @@ export function TaskHeatmapTable({
   showAssignmentError: boolean;
   previewStatusByTaskKey?: ReadonlyMap<string, PreviewStatus>;
 }>): JSX.Element {
-  const { taskColumns, rows, sourceAssignments } = heatmapResult;
+  const { taskColumns, rows, sourceAssignments, selectedClassCount } = heatmapResult;
 
   // ── Table-level filter state lifted from the onChange callback ──────────
   const [tableFilters, setTableFilters] = useState<Record<string, FilterValue | null>>({});
@@ -105,9 +123,21 @@ export function TaskHeatmapTable({
   // ── Memoised derived values ─────────────────────────────────────────────
 
   // Pre-sort by student name ascending so the default sort order is applied
-  // to the initial render. Ant Design Table applies subsequent sorter changes
-  // over the dataSource prop.
-  const sortedRows = useMemo(() => rows.toSorted(compareStudentNames), [rows]);
+  // to the initial render — only when rows carry no class identity. Merged
+  // rows keep the adapter's class → student-name → studentId order. Ant
+  // Design Table applies subsequent sorter changes over the dataSource prop.
+  const sortedRows = useMemo(() => {
+    if (rows.some((row) => row.classId !== undefined)) {
+      return rows;
+    }
+    return rows.toSorted(compareStudentNames);
+  }, [rows]);
+
+  // The Class column keys on the selected class count — the count of classes
+  // selected when the result was built, including excluded and zero-instance
+  // classes, never the contributing classIds. The explicit guard below treats
+  // an absent count (the embedded path) as no Class column.
+  const shouldShowClassColumn = selectedClassCount !== undefined && selectedClassCount > 1;
 
   // Determine whether every cell across every row is not-attempted (the "no
   // submissions" empty-state variant). The guard includes `taskColumns.length > 0`
@@ -145,6 +175,11 @@ export function TaskHeatmapTable({
   }, [sourceAssignments, taskColumns]);
 
   const columns: TableColumnsType<TaskHeatmapRow> = useMemo(() => {
+    // ── Class (conditional fixed leading column, multi-class only) ──
+    // Rendered first, before Forename, only when more than one class is
+    // selected; its construction lives in the shared helper module.
+    const classColumn = shouldShowClassColumn ? buildClassColumn<TaskHeatmapRow>() : null;
+
     // ── Forename / Surname (top-level fixed columns, no children) ──
     // Both columns stay fixed at the start so the split name pair scrolls as
     // one unit while the table itself carries the sticky behaviour. Neither
@@ -153,6 +188,11 @@ export function TaskHeatmapTable({
     // `compareStudentNames`), and Ant Design applies the per-column derived
     // sorter only after a header click.
     const [forenameColumn, surnameColumn] = buildStudentNameColumns<TaskHeatmapRow>();
+
+    const leadingColumns: TableColumnsType<TaskHeatmapRow> =
+      classColumn === null
+        ? [forenameColumn, surnameColumn]
+        : [classColumn, forenameColumn, surnameColumn];
 
     // ── Per-task group columns (built once, indexed by task position) ─
     const groupedTaskColumns = taskColumns.map((taskColumn: TaskHeatmapColumn, taskIndex) => {
@@ -191,10 +231,10 @@ export function TaskHeatmapTable({
           children: group.columnIndices.map((index) => groupedTaskColumns[index]!),
         };
       });
-      return [forenameColumn, surnameColumn, ...taskTierColumns];
+      return [...leadingColumns, ...taskTierColumns];
     }
 
-    return [forenameColumn, surnameColumn, ...groupedTaskColumns];
+    return [...leadingColumns, ...groupedTaskColumns];
   }, [
     taskColumns,
     tableFilters,
@@ -204,6 +244,7 @@ export function TaskHeatmapTable({
     showAssignmentError,
     previewStatusByTaskKey,
     tierGroups,
+    shouldShowClassColumn,
   ]);
 
   return (
@@ -219,7 +260,7 @@ export function TaskHeatmapTable({
         </Typography.Paragraph>
       )}
       <Table<TaskHeatmapRow>
-        rowKey="studentId"
+        rowKey={(record) => record.rowKey ?? record.studentId}
         columns={columns}
         dataSource={sortedRows}
         pagination={{ pageSize: 50, showSizeChanger: true }}

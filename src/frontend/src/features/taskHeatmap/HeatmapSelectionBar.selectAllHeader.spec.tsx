@@ -6,7 +6,7 @@
  * The tests drive the behaviour through the real `HeatmapSelectionBar` surface,
  * asserting the rendered behaviour rather than importing the wrapper directly
  * (`SPEC.md` decision 5, `MULTI_CLASS_HEATMAP_LAYOUT.md` §2). The shared
- * harness (`@/test/heatmapBuilderSurfaceTestHelpers`) applies the component's
+ * harness (`@/test/taskHeatmap/heatmapSelectionBarHarness`) applies the component's
  * callbacks through the real `selectionCascadeReducer`, so union, cascade and
  * select-none outcomes are pinned as observable selection state rather than as
  * callback spies.
@@ -24,7 +24,7 @@ import {
   MEDIUM_CLASS_PARTIALS,
   readHeatmapsSelectionProbe,
   renderHeatmapsSelectionBarHarness,
-} from '@/test/heatmapBuilderSurfaceTestHelpers';
+} from '@/test/taskHeatmap/heatmapSelectionBarHarness';
 import { createAssignmentPartial, createDefinitionPartial } from '@/test/dataAnalysis/fixtures';
 import { createHeatmapClassFull } from '@/test/dataAnalysis/heatmapFixtures';
 import { requireElement } from '@/test/shared/domGuards';

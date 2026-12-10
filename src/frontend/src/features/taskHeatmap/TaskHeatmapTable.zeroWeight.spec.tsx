@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { TaskHeatmapTable } from './TaskHeatmapTable';
@@ -273,9 +273,7 @@ describe('TaskHeatmapTable zero-weight presentation', () => {
     expect(completeness[0]).toHaveClass(EXCLUDED_COLUMN_FIRST_CLASS);
     expect(completeness[1]).not.toHaveClass(EXCLUDED_COLUMN_FIRST_CLASS);
 
-    const studentRow = container.querySelector(':scope tbody tr[data-row-key="student-1"]');
-    expect(studentRow).not.toBeNull();
-    const scoreMatches = within(studentRow as HTMLElement).getAllByLabelText(
+    const scoreMatches = screen.getAllByLabelText(
       'Student One, Merged zero-weight task, Completeness: 4'
     );
     expect(scoreMatches[0]).toBeInTheDocument();

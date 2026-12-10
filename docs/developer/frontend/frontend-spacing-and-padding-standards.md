@@ -189,15 +189,15 @@ All inter-element gaps/spacings expressed in TSX must come from a single constan
 
 Table column widths also come from `src/frontend/src/theme/spacing.ts`, alongside the gap tokens:
 
-| Constant                    | Value | Consumer                                    |
-| --------------------------- | ----- | ------------------------------------------- |
-| `APP_COL_WIDTH_FORENAME`    | `104` | Student-name columns                        |
-| `APP_COL_WIDTH_SURNAME`     | `96`  | Student-name columns                        |
-| `APP_COL_WIDTH_METRIC`      | `40`  | Heatmap metric sub-columns                  |
-| `APP_COL_WIDTH_METRIC_PILL` | `72`  | Metric pill columns                         |
-| `APP_COL_WIDTH_CLASS`       | `160` | Heatmaps Class column (**Not implemented**) |
+| Constant                    | Value | Consumer                   |
+| --------------------------- | ----- | -------------------------- |
+| `APP_COL_WIDTH_FORENAME`    | `104` | Student-name columns       |
+| `APP_COL_WIDTH_SURNAME`     | `96`  | Student-name columns       |
+| `APP_COL_WIDTH_METRIC`      | `40`  | Heatmap metric sub-columns |
+| `APP_COL_WIDTH_METRIC_PILL` | `72`  | Metric pill columns        |
+| `APP_COL_WIDTH_CLASS`       | `160` | Heatmaps Class column      |
 
-`APP_COL_WIDTH_CLASS` is planned for the multi-class Heatmaps work and must be added beside the existing tokens rather than inlined.
+The Heatmap table consumes these tokens rather than inlined pixel widths; `APP_COL_WIDTH_CLASS` sits beside the fixed Forename/Surname pair at the table's start edge and is consumed by the shared Class column builder.
 
 ### 4.9 Settings Form Section-to-Submit Spacing
 

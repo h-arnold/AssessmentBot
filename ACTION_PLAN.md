@@ -271,96 +271,24 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 7 — Table: Class column, row identity and ordering
 
-### Objective
+**Status: complete.** Section checks passed: the five section-check specs green (36 tests: `TaskHeatmapTable.spec.tsx`, `TaskHeatmapTable.merged.spec.tsx`, `TaskHeatmapTable.merged.multiClass.spec.tsx`, `TaskHeatmapTable.merged.multiClassControls.spec.tsx`, `TaskHeatmapTable.embeddedPath.spec.tsx`), `lint:frontend:check` 0 errors, `typecheck:all` clean, and the full frontend coverage run green (378 files / 3358 tests); the red-phase and green-phase reviews passed. The final section regression gate is GREEN (8/8 checks, 0 regressions, 0 new failures); the commit is recorded below.
 
-Render the conditional fixed Class column, switch `rowKey` to `record.rowKey ?? record.studentId`, apply class-aware ordering, and keep pagination and filters intact.
+**Outcome (compacted):** Delivered the table-side consumption of the multi-class merged result: the conditional fixed Class column built by the new shared `buildClassColumn` helper in `src/frontend/src/features/shared/classHeatmapColumns.tsx`, the `APP_COL_WIDTH_CLASS = 160` token in `src/frontend/src/theme/spacing.ts`, record-driven row identity with class-aware preview resolution in `TaskHeatmapTable.tsx` and `taskHeatmapTableColumns.tsx`, and the conditional student-name pre-sort. This is the row-keyed lookup resolution the ledger's accepted Section 6 E2E-debt entry directed; the pending regression gate confirms the merged-preview E2E specs pass with it. Both planned shared-helper entries are delivered in code; the `Not implemented` marker reconciliation in the shared-helpers, spacing and data-shape docs is owned by the separate docs sync.
 
-### Constraints
+**Retained for later sections:**
 
-- Class column built in `features/shared/classHeatmapColumns.tsx`, not `taskHeatmapTableColumns.tsx`.
-- Class column visible only when `selectedClassCount > 1`; first fixed column before Forename. It stays visible when only one selected class contributes rows.
-- No `defaultSortOrder`; sorter ties on `classId` then `studentId`.
-- Pre-sort with `compareStudentNames` only when rows carry no `classId`.
-- Add `APP_COL_WIDTH_CLASS = 160` beside existing column-width tokens.
-
-### Data-shape planning
-
-- `TaskHeatmapRow` gains optional `rowKey`/`classId`; `TaskHeatmapData` gains optional `selectedClassCount`. The table reads `selectedClassCount`, never `classIds.length`. Update the data-shape doc entry.
-
-### Canonical fixtures
-
-- `medium` merged results; a local boundary fixture for the shared-`studentId` collision.
-
-### Delegation mandatory reads
-
-Testing Specialist mandatory docs:
-
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @src/frontend/src/features/taskHeatmap/TaskHeatmapTable.tsx
-- @src/frontend/src/features/shared/studentNameTableColumns.tsx
-- @src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx
-
-Implementation mandatory docs:
-
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md
-- @src/frontend/src/features/taskHeatmap/TaskHeatmapTable.tsx
-
-Code Reviewer mandatory docs:
-
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @src/frontend/src/features/taskHeatmap/TaskHeatmapTable.tsx
-
-### Shared helper plan
-
-1. Helper: Class column builder
-   - Decision: `new`
-   - Owning path: `src/frontend/src/features/shared/classHeatmapColumns.tsx`
-   - Call-site rationale: `taskHeatmapTableColumns.tsx` is already at 464 lines and the column is only needed by this table.
-   - Canonical doc target: `frontend-shared-helpers-and-abstraction-standards.md`
-   - Planned doc status: `Not implemented`
-2. Helper: `APP_COL_WIDTH_CLASS`
-   - Decision: `new`
-   - Owning path: `src/frontend/src/theme/spacing.ts`
-   - Call-site rationale: column widths are tokenised; no Class token exists.
-   - Canonical doc target: `frontend-spacing-and-padding-standards.md`
-   - Planned doc status: `Not implemented`
-
-### Acceptance criteria
-
-- Two contributing classes show the Class column first and fixed; one class does not render it; two selected classes still show it when only one contributes rows.
-- Duplicate student IDs render as separate rows with independent previews.
-- Ordering is class → student name → `studentId`; header click sorts by class name with ties.
-- Pagination and score-range filters behave as today.
-
-### Required test cases (Red first)
-
-Frontend tests:
-
-1. Class column absent for one class, present and first for two.
-2. Two selected classes with one zero-instance class still show the Class column and only the contributing class's rows.
-3. `rowKey` is `classId::studentId`; duplicate student IDs yield two rows.
-4. Row order groups classes and orders students by name.
-5. Class sorter ties resolve by `classId` then `studentId`.
-6. Filters and pagination unchanged.
-7. Embedded table path renders as before.
-
-### Section checks
-
-- `npm run test:frontend -- src/frontend/src/features/taskHeatmap/TaskHeatmapTable.spec.tsx src/frontend/src/features/taskHeatmap/TaskHeatmapTable.merged.spec.tsx`
-- `npm run lint:frontend:check`
-- `npm run typecheck:all`
-- LOC check: `taskHeatmapTableColumns.tsx` ends around 474, below the 500 warn; `classHeatmapColumns.tsx` stays below 100.
-
-### Optional `@remarks` JSDoc follow-through
-
-- Explain the conditional row key and why the Class column is not in the shared column module.
+- Class column contract: `buildClassColumn<Row extends { classId?; className?; studentId }>(): TableColumnType<Row>` in `src/frontend/src/features/shared/classHeatmapColumns.tsx` — `key: 'class'`, title `Class`, `fixed: 'start'`, `width: APP_COL_WIDTH_CLASS`, a visible `Typography.Text` class display name resolved by `resolveClassDisplayName` (never tooltip-only) and no `defaultSortOrder`; the sorter compares class display names case-insensitively and ties on `classId` then `studentId`.
+- `APP_COL_WIDTH_CLASS = 160` in `src/frontend/src/theme/spacing.ts`, beside the existing column-width tokens.
+- Table contract (`TaskHeatmapTable.tsx`): rows key on `record.rowKey ?? record.studentId`; the `compareStudentNames` pre-sort runs only when no row carries `classId`, so merged rows keep the adapter's class → student-name → `studentId` order; the Class column renders first, fixed before Forename, only when `selectedClassCount > 1` (an absent count — the embedded path — means no Class column) and stays visible when only one selected class contributes rows; pagination (`pageSize: 50`, size changer) and score-range filters unchanged.
+- Shape contract (`taskHeatmapTableColumns.tsx`): `TaskHeatmapRow` gains optional `rowKey`/`classId`/`className`; `TaskHeatmapData` gains optional `selectedClassCount`; preview cells resolve through `record.rowKey ?? record.studentId` for both the full and class-snapshot lookups, and the module JSDoc no longer claims a `studentId × taskKey` lookup key. Sections 8 (summary gate) and 10 (E2E) must keep reading `selectedClassCount`, never `classIds.length`.
+- The section's `@remarks` follow-through is done: `TaskHeatmapTable.tsx` explains the conditional row key and Class-column visibility, and `classHeatmapColumns.tsx`'s module docblock explains why the column lives outside `taskHeatmapTableColumns.tsx`.
+- Test support: `src/frontend/src/test/taskHeatmap/mergedClassAwareTableTestSupport.ts` (shared `renderTable`/`remountLastRenderedTable` session and medium-backed `buildMediumMergedResult(selectedClassCount, contributingClassCount)` built through the real pipeline and merge), the three new specs above, and the zero-weight spec's stale merged row-key selector replaced (it passes 6/6). LOC: `taskHeatmapTableColumns.tsx` 479, `classHeatmapColumns.tsx` 67, `TaskHeatmapTable.tsx` 277 — all below the 500 warn.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** Docs sync updated four existing documents with no new pages: `docs/developer/data-shapes/frontend-data-analysis-response.md` (the merged table consumption is now a delivered contract, including the additionally delivered `className` row field, `selectedClassCount`, `buildClassColumn` placement and the `record.rowKey ?? record.studentId` lookup; the planned File Index block was removed), `docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md` (§3.3 Class column builder delivered; §3.6 default-ordering rule qualified for merged rows), `docs/developer/frontend/frontend-spacing-and-padding-standards.md` (§4.8 `APP_COL_WIDTH_CLASS` delivered) and `docs/developer/frontend/frontend-testing.md` (the new test-support module registered). `data-analysis-architecture.md` was read and needed no change. The sync also made one comment-only JSDoc correction in `TaskHeatmapTable.tsx`: the structural-subset remark now lists `selectedClassCount` alongside `sourceAssignments`. Plan compaction reduced the Section 7 body from 92 to 20 lines (backup: `.opencode/scratchpad/feat-multi-class-analysis-section-7-pre-compaction.md`); no other section and not the deferred ledger changed. After the first regression gate, the user authorised clearing the pre-existing `max-lines` lint regression: `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts` was decomposed along its domain seam (502 → 193 lines) by consolidating the Heatmaps selection-bar half into the existing `src/frontend/src/test/taskHeatmap/heatmapSelectionBarHarness.ts` (64 → 366 lines), with three spec importers updated and the harness registered in `frontend-testing.md`. The move was verified byte-identical against HEAD and the decomposition diff passed Code Reviewer with no findings; `src/features/taskHeatmap` runs 63 files / 484 tests green, lint is clean of warnings and `typecheck:all` is clean. Final Section 7 regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T06-21-16.733Z/` — Overall Status GREEN, 8/8 checks passing, 0 regressions, 0 new failures (the earlier `2026-12-10T00-56-15.787Z` run was FAILING on the now-cleared lint warning and two E2E flakes that both passed 3/3 standalone with retries disabled).
+- **Deviations from plan:** `TaskHeatmapRow` also gains optional `className` beyond the plan summary's `rowKey`/`classId`, because the Class column renders and sorts on the class display name (SPEC requires sorting on `className`). The max-lines decomposition split the merged suites into two specs plus `src/frontend/src/test/taskHeatmap/mergedClassAwareTableTestSupport.ts`, and the embedded-path describe into `TaskHeatmapTable.embeddedPath.spec.tsx`; every file stays under the 500 warn. `taskHeatmapTableColumns.tsx` ends at 479 lines against the plan's ~474 projection (the identity-field JSDoc), still below 500.
+- **Follow-up implications for later sections:** Sections 8 and 10 must keep reading `selectedClassCount`, never `classIds.length`. The 18 merged-preview E2E failures accepted as Section 6 debt are resolved by the row-keyed lookup once the regression gate confirms. Pre-existing documentation drift remains and is recorded as disregarded nitpicks: the shared-helpers §3.3 module list omits `useHeatmapsAnalysis`, and `spreadsheetToMarkdownTable.spec.ts` carries a stale red-phase narrative.
 
 ---
 
@@ -797,11 +725,12 @@ Playwright agent mandatory docs:
 
 ## Deferred and Out-of-Scope Findings
 
-| Finding                                                                                                                                                                                                                                                                                                     | Severity | Scope rationale                                                                                                                                                                                                                    | Evidence                                                                                                                                                                                                                                                                  | Disposition | User decision                                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
-| Classes control has no loading indicator and is never disabled during warm-up loading, although `MULTI_CLASS_HEATMAP_LAYOUT.md` states 1/3 require both.                                                                                                                                                    | Material | Section 2's plan surface does not authorise changing the shared `SelectAllDropdownHeader` or exposing the class-partials dataset state needed to distinguish loading from failure; the plan pins reuse with no new overflow props. | Red batch 3a report: `classPartials === null` covers both loading and failure, and the SPEC keeps the control enabled on failure.                                                                                                                                         | noted       | —                                                                                                    |
-| E2E flake: `classes-crud-bulk-progress.spec.ts` "set cohort shows progress modal with correct verb and count updates" timed out once, then passed on retry during the Section 2 regression gate.                                                                                                            | Material | Pre-existing flake in the unrelated Classes CRUD journey; Section 2 does not change that surface.                                                                                                                                  | Section 2 gate raw E2E JSON: `flaky: 1` (passed on retry).                                                                                                                                                                                                                | noted       | Accepted by user as tech debt on 2026-12-08; do not repair as part of this plan.                     |
-| E2E flake: `heatmaps.spec.ts` "opens a cell preview from the merged table" timed out once waiting for a merged-table cell button under full-suite parallel load, then passed on retry in the final Section 2 gate.                                                                                          | Material | Not reproducible standalone: 10/10 passes with retries disabled, so it is load-related timing, not a deterministic defect in the migrated journey.                                                                                 | Final Section 2 gate raw E2E JSON: `expected: 355, unexpected: 0, flaky: 1`; standalone `--repeat-each=10 --retries=0` → 10 passed.                                                                                                                                       | noted       | Accepted by user as tech debt on 2026-12-08 ("accept those E2E flakes as tech debt").                |
-| 18 merged-preview E2E failures: preview popover score statuses and source links are missing in the merged table (`assessment-error-merged-previews.spec.ts`, `task-preview-source-link*.spec.ts`) because merged lookups are `classId::studentId`-keyed while the table resolves cells by bare `studentId`. | Material | Section 6 owns the preview pipeline, but the table's `record.rowKey ?? record.studentId` consumption is Section 7's authorised surface.                                                                                            | Section 6 gate report `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-09T20-27-18.524Z/`: FAILING, 19 regressions, 18 new failures; e.g. `toHaveCount` expected 1 received 0 for `getByRole('status', { name: 'Completeness score: E' })`. | approved    | User accepted as debt on 2026-12-09 and directed Section 7 to fix the lookup and pass the full gate. |
+| Finding                                                                                                                                                                                                                                                                                                     | Severity | Scope rationale                                                                                                                                                                                                                    | Evidence                                                                                                                                                                                                                                                                  | Disposition | User decision                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Classes control has no loading indicator and is never disabled during warm-up loading, although `MULTI_CLASS_HEATMAP_LAYOUT.md` states 1/3 require both.                                                                                                                                                    | Material | Section 2's plan surface does not authorise changing the shared `SelectAllDropdownHeader` or exposing the class-partials dataset state needed to distinguish loading from failure; the plan pins reuse with no new overflow props. | Red batch 3a report: `classPartials === null` covers both loading and failure, and the SPEC keeps the control enabled on failure.                                                                                                                                         | noted       | —                                                                                                                                                                                      |
+| E2E flake: `classes-crud-bulk-progress.spec.ts` "set cohort shows progress modal with correct verb and count updates" timed out once, then passed on retry during the Section 2 regression gate.                                                                                                            | Material | Pre-existing flake in the unrelated Classes CRUD journey; Section 2 does not change that surface.                                                                                                                                  | Section 2 gate raw E2E JSON: `flaky: 1` (passed on retry).                                                                                                                                                                                                                | noted       | Accepted by user as tech debt on 2026-12-08; do not repair as part of this plan.                                                                                                       |
+| E2E flake: `heatmaps.spec.ts` "opens a cell preview from the merged table" timed out once waiting for a merged-table cell button under full-suite parallel load, then passed on retry in the final Section 2 gate.                                                                                          | Material | Not reproducible standalone: 10/10 passes with retries disabled, so it is load-related timing, not a deterministic defect in the migrated journey.                                                                                 | Final Section 2 gate raw E2E JSON: `expected: 355, unexpected: 0, flaky: 1`; standalone `--repeat-each=10 --retries=0` → 10 passed.                                                                                                                                       | noted       | Accepted by user as tech debt on 2026-12-08 ("accept those E2E flakes as tech debt").                                                                                                  |
+| 18 merged-preview E2E failures: preview popover score statuses and source links are missing in the merged table (`assessment-error-merged-previews.spec.ts`, `task-preview-source-link*.spec.ts`) because merged lookups are `classId::studentId`-keyed while the table resolves cells by bare `studentId`. | Material | Section 6 owns the preview pipeline, but the table's `record.rowKey ?? record.studentId` consumption is Section 7's authorised surface.                                                                                            | Section 6 gate report `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-09T20-27-18.524Z/`: FAILING, 19 regressions, 18 new failures; e.g. `toHaveCount` expected 1 received 0 for `getByRole('status', { name: 'Completeness score: E' })`. | approved    | User accepted as debt on 2026-12-09 and directed Section 7 to fix the lookup and pass the full gate. Resolved: Section 7 gate GREEN on 2026-12-10 (0 regressions, 0 new E2E failures). |
+| Pre-existing `max-lines` lint warning in `src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts` (502 lines, untouched by Section 7) is counted as a regression by the regression checker.                                                                                                              | Material | Not caused by Section 7: the file predates the section and was unchanged; the checker's baseline predates its growth.                                                                                                              | Section 7 gate report `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T00-56-15.787Z/`: frontend-lint-check failing with the max-lines warning; identical at the Section 6 gate.                                                         | approved    | User authorised clearing it on 2026-12-10; decomposed (502 → 193 lines) and Code Reviewer passed with no findings.                                                                     |
 
 Nitpicks log: `.opencode/scratchpad/<branch-slug>-deferred-findings.md` (created by the implementer when the first nitpick is deferred).
