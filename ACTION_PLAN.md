@@ -501,6 +501,7 @@ Playwright agent mandatory docs:
   - No singular placeholder remains anywhere in `docs/`. `docs/howTos/index.md`, `docs/README.md`, `mkdocs.yml` and the image reference all resolve and needed no edit.
   - Only the tutorial and its image changed; no source, test or fixture file was touched.
   - Section regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T22-27-44.543Z/` — GREEN in compare mode, 8/8 checks passing, 0 regressions, 0 new failures.
+  - Commit: `4c2ff6c2` "docs(howtos): multi-class Heatmaps tutorial and screenshot" on `feat/multi-class-analysis`; `git push` succeeded (`1e21fb93..4c2ff6c2`).
 - **Deviations from plan:** None.
 
 ---
