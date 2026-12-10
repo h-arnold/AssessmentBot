@@ -401,8 +401,15 @@ Prove the embedded class-page heatmap and existing single-class journeys are unc
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
+- **Implementation notes:** Verification-only section: no code changed, so there was no red/green loop or review diff. Required checks, all green on `feat/multi-class-analysis` at `6e908879`:
+  1. `npm run test:frontend` — 386 test files, 3422 tests passed (370.95s).
+  2. Backend sanity (see deviation): `npm run test:backend -- tests/synthetic-analysis tests/assessors` — 2 files, 27 tests passed in the `node` project; `npm run test:synthetic` — 59 files, 809 tests passed in the `synthetic-analysis` project, which owns the analysis-path backend suites.
+  3. `npm run lint:frontend:check` — clean.
+  4. `npm run typecheck:all` — clean.
+  5. `npm run run-all-checks` — green end to end: lint, coverage across all projects, typecheck and the production GAS bundle build all succeeded (the build is the final `&&` step, so its completion proves every earlier step passed).
+  - 550-line hard trigger: the longest production file is `src/frontend/src/features/assignmentWizard/assignmentWizardFormState.ts` at 497 lines; none exceeds 550.
+  - Section regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T21-40-07.351Z/` — GREEN in compare mode, 8/8 checks passing, 0 regressions, 0 new failures.
+- **Deviations from plan:** The plan's backend sanity command `npm run test:backend -- src/backend/Services/AssessmentService` matches no test files, because backend tests live under `tests/**/*.test.js` and no test file targets that service by path. The analysis-related backend suites were run instead, as the plan's "if the backend suite includes analysis paths" parenthetical intends.
 
 ---
 
