@@ -36,10 +36,14 @@ A task preview shows the score, the reasoning and the student's response for one
 
 ## Heatmaps page
 
-The **Heatmaps** page builds a heatmap across classes, topics and assignments. Choose a
-class to begin.
+The **Heatmaps** page builds a heatmap across classes, topics and assignments. Choose one
+or more classes to begin; an assignment shared by several classes appears once in the
+**Assignments** control.
 
-![The Heatmaps page before a class is selected](./images/view-results-heatmap-builder.png)
+![The Heatmaps page with the Classes control and no class selected](./images/view-results-heatmap-builder.png)
+
+With more than one class selected, the heatmap gains a **Class** column, so a student in two
+classes appears as a separate row for each.
 
 The **Averages basis** control on the class page changes which tasks feed its averages. It
 does not change individual task scores. See

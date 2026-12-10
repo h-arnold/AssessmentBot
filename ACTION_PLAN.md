@@ -494,8 +494,14 @@ Playwright agent mandatory docs:
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
+- **Implementation notes:** Run with the user's approval. The Playwright agent captured the Heatmaps builder empty state at 1280×720 using the same runtime mock scenario as the existing screenshot test (Classes control visible, plural placeholder, no class selected) into `.opencode/scratchpad/view-results-heatmap-builder.png`; the Docs agent moved it over `docs/howTos/view-results/images/view-results-heatmap-builder.png` and updated `docs/howTos/view-results/index.md`:
+  - "Choose a class to begin." is replaced by "Choose one or more classes to begin; an assignment shared by several classes appears once in the **Assignments** control."
+  - A new sentence covers the Class column: with more than one class selected, a student in two classes appears as a separate row for each.
+  - Alt text is now "The Heatmaps page with the Classes control and no class selected"; the image sits immediately after the paragraph.
+  - No singular placeholder remains anywhere in `docs/`. `docs/howTos/index.md`, `docs/README.md`, `mkdocs.yml` and the image reference all resolve and needed no edit.
+  - Only the tutorial and its image changed; no source, test or fixture file was touched.
+  - Section regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T22-27-44.543Z/` — GREEN in compare mode, 8/8 checks passing, 0 regressions, 0 new failures.
+- **Deviations from plan:** None.
 
 ---
 
