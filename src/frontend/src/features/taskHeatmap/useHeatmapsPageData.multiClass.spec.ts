@@ -403,8 +403,7 @@ describe('useHeatmapsPageData — per-class analysis delegation and multi-class 
       `${DEFAULT_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
       `${SECOND_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
     ]);
-    // The first analysed entry still feeds the transitional `analyserResult`
-    // until Section 9's multi-class post-analysis wrapper replaces it.
+    // The first analysed entry is the `analyserResult` convenience.
     expect(result.current.analyserResult).toBe(firstAveragingResult);
   });
 });

@@ -1,30 +1,34 @@
 /**
- * Consumer integration: `useHeatmapsPageData` binds the shared post-analysis hook.
+ * Consumer integration: `useHeatmapsPageData` binds the multi-class post-analysis lifecycle.
  *
  * @remarks
- * These specs prove only the feature binding, not the shared hook lifecycle.
- * The shared hook is spied (not the real owner) so the ordered runner, replay,
- * invalidation and feedback contracts remain owned by the existing
- * `hooks/usePostAnalysisTasks.*` suites. The assertions pin:
+ * These specs prove only the feature binding, not the shared lifecycle. The
+ * page wrapper is spied (not the real owner) so sequential processing, notice
+ * identity and queued writes remain owned by the `hooks/usePostAnalysisTasks*`
+ * suites. The assertions pin:
  *
- * - the hook receives the complete unsliced class even though the analyser is
- *   driven with the selected assignment slice, plus the live definition
- *   partials and the validated averaging result;
- * - failed/skipped/loading/adaptation-blocking surfaces pass `null` instead of
- *   a successful context;
- * - the shared production registry is passed with a stable identity and a
- *   metadata-only task list, so future independent tasks are not tied to
- *   feature-local eligibility.
+ * - the wrapper receives the analysed-class entries in selected-class order,
+ *   the live definition partials, the committed class IDs and the surface status;
+ * - zero-instance and failed classes never reach the wrapper (the analysis
+ *   entry list excludes them upstream);
+ * - de-selecting a class drops it from the committed selection and its entry;
+ * - a non-ready surface is forwarded as such (the wrapper owns the ready gate);
+ * - the entries list keeps its identity across unrelated re-renders.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { App } from 'antd';
 import type { QueryClient } from '@tanstack/react-query';
 import type { StartupWarmupDatasetKey } from '@/query/sharedQueries';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
-import type { PostAnalysisContext } from '@/services/dataAnalysis/postAnalysis/postAnalysis.zod';
-import type { PostAnalysisTaskDescriptor } from '@/services/dataAnalysis/postAnalysis/runPostAnalysisTasks';
-import { usePostAnalysisTasks } from '@/hooks/usePostAnalysisTasks';
+import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
+import type { AnalysedHeatmapsClass } from '@/features/taskHeatmap/useHeatmapsAnalysis';
+import {
+  usePagePostAnalysisTasks,
+  usePagePostAnalysisTasksForClasses,
+} from '@/hooks/usePagePostAnalysisTasks';
 import { useHeatmapsPageData } from './useHeatmapsPageData';
 import {
   DEFAULT_CLASS_ID,
@@ -34,12 +38,19 @@ import {
   createTestWrapper,
 } from '@/test/heatmapsPageDataFixtures';
 import {
-  createHeatmapMergedResult as createMergedResult,
+  createClassProjectionFor,
   createTestQueryClient,
 } from '@/test/dataAnalysis/heatmapFixtures';
 import { createReadyHeatmapsDatasetResult } from '@/test/taskHeatmap/hookMockFactories';
 
-const mockUsePostAnalysisTasks = vi.mocked(usePostAnalysisTasks);
+/** A second class fixture identity, distinct from the shared default. */
+const OTHER_CLASS_ID = 'class-xyz-456';
+
+/** The definition both class fixtures carry an instance of. */
+const SELECTED_DEFINITION_KEY = 'def1';
+
+const mockUsePagePostAnalysisTasks = vi.mocked(usePagePostAnalysisTasks);
+const mockUsePagePostAnalysisTasksForClasses = vi.mocked(usePagePostAnalysisTasksForClasses);
 const readyDatasetResults = {
   classPartials: createReadyHeatmapsDatasetResult('classPartials'),
   assignmentDefinitionPartials: createReadyHeatmapsDatasetResult('assignmentDefinitionPartials'),
@@ -70,9 +81,10 @@ const {
   };
 });
 
-vi.mock('@/hooks/usePostAnalysisTasks', () => {
+vi.mock('@/hooks/usePagePostAnalysisTasks', () => {
   return {
-    usePostAnalysisTasks: vi.fn(() => ({ outcomes: [] })),
+    usePagePostAnalysisTasks: vi.fn(),
+    usePagePostAnalysisTasksForClasses: vi.fn(),
   };
 });
 
@@ -118,6 +130,17 @@ vi.mock('@/features/taskHeatmap/assembleMergedPreviewData', () => {
   };
 });
 
+/** One shared post-analysis wrapper invocation. */
+type PostAnalysisWrapperCall = readonly [
+  'loading' | 'blocking' | 'ready',
+  readonly AnalysedHeatmapsClass[],
+  AssignmentDefinitionPartialsResponse | null,
+  readonly string[],
+];
+
+/** Render view type for the Heatmaps hook integration specs. */
+type HeatmapsView = RenderHookResult<ReturnType<typeof useHeatmapsPageData>, void>;
+
 /** Installs the per-test dynamic query mock, including React Query's combine callback. */
 function installUseQueriesMock(): void {
   mockUseQueries.mockImplementation(
@@ -131,19 +154,6 @@ function installUseQueriesMock(): void {
   );
 }
 
-let queryClient: QueryClient;
-let wrapper: ReturnType<typeof createTestWrapper>;
-
-beforeEach(() => {
-  queryClient = createTestQueryClient();
-  wrapper = createTestWrapper(queryClient);
-  installUseQueriesMock();
-});
-
-afterEach(() => {
-  vi.resetAllMocks();
-});
-
 /** Configures both selector datasets as trustworthily ready. */
 function mockWarmupDatasetsReady(): void {
   mockUsePageDataset.mockImplementation(
@@ -152,104 +162,172 @@ function mockWarmupDatasetsReady(): void {
   );
 }
 
-/** Render view type for the Heatmaps hook integration specs. */
-type HeatmapsView = RenderHookResult<ReturnType<typeof useHeatmapsPageData>, void>;
-
-/** Typed view of one shared post-analysis hook invocation. */
-type PostAnalysisCall = readonly [
-  PostAnalysisContext | null,
-  readonly PostAnalysisTaskDescriptor[],
-  string | null,
-];
-
-/** Selects the default class and one definition, leaving the surface ready.
- * @param {HeatmapsView} view - The rendered hook view to drive.
- * @returns {Promise<void>} Resolves after the selection commits.
+/**
+ * Routes the per-class and assignment query doubles by query key.
+ *
+ * @param {ReadonlyMap<string, ClassFull | null>} documents - Loaded class document per class ID.
+ * @param {object} [overrides] - Optional failure and pending class sets.
+ * @param {readonly string[]} [overrides.failed] - Classes whose read rejects.
+ * @param {readonly string[]} [overrides.pending] - Classes whose read is still pending.
+ * @returns {void}
  */
-async function selectClassAndDefinition(view: HeatmapsView): Promise<void> {
-  await act(async () => {
-    view.result.current.selectClasses([DEFAULT_CLASS_ID]);
+function installClassQueries(
+  documents: ReadonlyMap<string, ClassFull | null>,
+  overrides: Readonly<{ failed?: readonly string[]; pending?: readonly string[] }> = {}
+): void {
+  // One error object per class: the hook content-stabilises its read states on
+  // error identity, and a fresh Error per render would defeat that comparison.
+  const errorsByClassId = new Map(
+    (overrides.failed ?? []).map((classId) => [classId, new Error(`read failed: ${classId}`)])
+  );
+  const pending = new Set(overrides.pending);
+  mockGetABClassQueryOptions.mockImplementation((classId: string) => {
+    return {
+      queryKey: ['abClass', classId],
+    };
   });
-  await act(async () => {
-    view.result.current.changeDefinitions(['def1']);
+  mockGetAssignmentQueryOptions.mockImplementation((classId: string, assignmentId: string) => {
+    return {
+      queryKey: ['assignment', classId, assignmentId],
+    };
+  });
+  mockUseQuery.mockImplementation((query: { queryKey: ReadonlyArray<unknown> }) => {
+    if (query.queryKey[0] !== 'abClass') {
+      return createMockQueryResult<ClassFull | null>({ data: null });
+    }
+    const classId = String(query.queryKey[1]);
+    const error = errorsByClassId.get(classId);
+    if (error !== undefined) {
+      return createMockQueryResult<ClassFull | null>({ isError: true, error });
+    }
+    if (pending.has(classId)) {
+      return createMockQueryResult<ClassFull | null>({ isPending: true });
+    }
+    return createMockQueryResult<ClassFull | null>({ data: documents.get(classId) ?? null });
+  });
+}
+
+/** Configures the analysis doubles to analyse one class per call and project one result. */
+function installAnalysisDoubles(): void {
+  mockAnalyse.mockImplementation((input: { filter: { classIds: readonly string[] } }) => {
+    const [classId] = input.filter.classIds;
+    return [{ ...createAveragingResult(), classId }];
+  });
+  mockAdaptMergedHeatmap.mockImplementation((_analyserResult: unknown, classFull: ClassFull) =>
+    createClassProjectionFor(classFull.classId)
+  );
+  mockAssembleMergedPreviewData.mockReturnValue({
+    mergedLookup: new Map(),
+    previewStatusByTaskKey: new Map(),
   });
 }
 
 /**
- * Configures a ready class query with a stable null-data preview result.
- *
- * @remarks
- * Both query families run through `useQueries`, so the `useQuery` double routes
- * by query key: the class read resolves the document while the assignment's
- * full read settles with no payload.
- *
- * @param {ClassFull} classFull - The complete unsliced class payload.
- * @returns {void} Nothing.
+ * Selects the given classes and one shared definition.
+ * @param {HeatmapsView} view - The rendered hook view to drive.
+ * @param {readonly string[]} classIds - The classes to select.
+ * @returns {Promise<void>} Resolves after the selection commits.
  */
-function mockReadyClassWithPreview(classFull: ClassFull): void {
-  mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
-  mockGetAssignmentQueryOptions.mockReturnValue({ queryKey: ['assignment', 'a1'] });
-  mockUseQuery.mockImplementation((options: { queryKey: ReadonlyArray<unknown> }) => {
-    if (options.queryKey[0] === 'abClass') {
-      return createMockQueryResult<ClassFull | null>({ data: classFull });
-    }
-    return createMockQueryResult<ClassFull | null>({ data: null });
+async function selectClassesAndDefinition(
+  view: HeatmapsView,
+  classIds: readonly string[]
+): Promise<void> {
+  await act(async () => {
+    view.result.current.selectClasses(classIds);
+  });
+  await act(async () => {
+    view.result.current.changeDefinitions([SELECTED_DEFINITION_KEY]);
   });
 }
 
-describe('useHeatmapsPageData shared post-analysis binding', () => {
-  it('invokes the shared hook with the unsliced class, live definitions and validated result after averaging', async () => {
+/**
+ * Reads the wrapper invocation, failing loudly when the binding is absent.
+ * @returns {PostAnalysisWrapperCall} The latest wrapper arguments.
+ */
+function lastPostAnalysisCall(): PostAnalysisWrapperCall {
+  const call = mockUsePagePostAnalysisTasksForClasses.mock.lastCall;
+  if (call === undefined) {
+    throw new Error('Expected useHeatmapsPageData to bind the multi-class page wrapper.');
+  }
+  return call;
+}
+
+/**
+ * Wraps the hook in the real App notification host the feature publishes through.
+ * @param {QueryClient} client - The shared query client.
+ * @returns {Function} The renderHook wrapper.
+ */
+function createAppHostedWrapper(client: QueryClient) {
+  const QueryWrapper = createTestWrapper(client);
+  return function AppHostedWrapper({ children }: Readonly<{ children: ReactNode }>) {
+    return createElement(App, null, createElement(QueryWrapper, null, children));
+  };
+}
+
+let queryClient: QueryClient;
+let wrapper: ReturnType<typeof createAppHostedWrapper>;
+
+beforeEach(() => {
+  queryClient = createTestQueryClient();
+  wrapper = createAppHostedWrapper(queryClient);
+  installUseQueriesMock();
+});
+
+afterEach(() => {
+  const singleClassWrapperCalls = mockUsePagePostAnalysisTasks.mock.calls.length;
+  vi.resetAllMocks();
+  // The Heatmaps call site binds only the multi-class wrapper. Reading the count
+  // before the reset and asserting after it keeps the mock clean even on failure,
+  // and catches an implementation that drives both wrappers.
+  expect(singleClassWrapperCalls).toBe(0);
+});
+
+describe('useHeatmapsPageData multi-class post-analysis binding', () => {
+  it('passes the analysed class entry, live definitions and committed selection after averaging', async () => {
     const classFull = createClassFull();
     const averagingResult = createAveragingResult();
     mockWarmupDatasetsReady();
-    mockReadyClassWithPreview(classFull);
+    installClassQueries(new Map([[DEFAULT_CLASS_ID, classFull]]));
+    installAnalysisDoubles();
     mockAnalyse.mockReturnValue([averagingResult]);
-    mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndDefinition(result);
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID]);
 
     expect(result.result.current.surfaceState).toEqual({ status: 'ready' });
-    const [context, tasks] = mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall;
-    expect(mockUsePostAnalysisTasks.mock.lastCall?.[2]).toBe(DEFAULT_CLASS_ID);
-    const source = context!;
+    const [status, entries, partials, committedClassIds] = lastPostAnalysisCall();
+    expect(status).toBe('ready');
+    expect(entries).toHaveLength(1);
     // The analyser ran on the selected slice; the post-task source must be the
     // complete unsliced class, never the narrowed selection.
-    expect(source.classFull).toEqual(classFull);
-    expect(source.classFull.assignments).toHaveLength(classFull.assignments.length);
-    expect(source.classFull.assignments.map((assignment) => assignment.assignmentId)).toEqual([
-      'a1',
-      'a2',
-    ]);
-    expect(source.assignmentDefinitionPartials).not.toBeNull();
-    expect(source.averagingResult).toEqual(averagingResult);
-    expect(tasks.map((task) => task.id)).toEqual(['refreshABClassMetadata']);
+    expect(entries[0].classFull).toEqual(classFull);
+    expect(entries[0].classFull.assignments).toHaveLength(classFull.assignments.length);
+    expect(entries[0].averagingResult).toEqual(averagingResult);
+    expect(partials).not.toBeNull();
+    expect(committedClassIds).toEqual([DEFAULT_CLASS_ID]);
   });
 
-  it('reuses the successful post-analysis context when its inputs are unchanged', async function testContextIdentity() {
+  it('reuses the analysed entries when its inputs are unchanged', async () => {
     mockWarmupDatasetsReady();
-    mockReadyClassWithPreview(createClassFull());
-    mockAnalyse.mockReturnValue([createAveragingResult()]);
-    mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
+    installClassQueries(new Map([[DEFAULT_CLASS_ID, createClassFull()]]));
+    installAnalysisDoubles();
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndDefinition(result);
-    const [firstContext, firstTasks] = mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall;
-    expect(firstContext).not.toBeNull();
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID]);
+    const firstCall = lastPostAnalysisCall();
 
     await act(async () => {
       result.rerender();
     });
 
-    const [lastContext, lastTasks] = mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall;
-    expect(lastContext).toBe(firstContext);
-    expect(lastTasks).toBe(firstTasks);
+    const lastCall = lastPostAnalysisCall();
+    expect(lastCall[1]).toBe(firstCall[1]);
+    expect(lastCall[3]).toBe(firstCall[3]);
   });
 
-  it('passes null while the selected class query is still loading', async () => {
+  it('forwards the loading status while the selected class query is still pending', async () => {
     mockWarmupDatasetsReady();
-    mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
-    mockUseQuery.mockReturnValue(createMockQueryResult<ClassFull | null>({ isPending: true }));
+    installClassQueries(new Map(), { pending: [DEFAULT_CLASS_ID] });
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
     await act(async () => {
@@ -257,76 +335,153 @@ describe('useHeatmapsPageData shared post-analysis binding', () => {
     });
 
     expect(result.result.current.surfaceState).toEqual({ status: 'loading' });
-    expect(mockUsePostAnalysisTasks.mock.lastCall?.[0]).toBeNull();
+    const [status, entries] = lastPostAnalysisCall();
+    expect(status).toBe('loading');
+    expect(entries).toEqual([]);
   });
 
-  it('passes null when the averaging analysis fails', async () => {
+  it('forms no entry when the averaging analysis fails', async () => {
     mockWarmupDatasetsReady();
-    mockReadyClassWithPreview(createClassFull());
+    installClassQueries(new Map([[DEFAULT_CLASS_ID, createClassFull()]]));
+    installAnalysisDoubles();
     mockAnalyse.mockImplementation(() => {
       throw new Error('analysis failed');
     });
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndDefinition(result);
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID]);
 
     expect(result.result.current.surfaceState.status).toBe('blocking');
     expect(result.result.current.error?.type).toBe('analyserError');
-    expect(mockUsePostAnalysisTasks.mock.lastCall?.[0]).toBeNull();
+    expect(lastPostAnalysisCall()[1]).toEqual([]);
   });
 
-  it('passes null when adaptation blocks the ready surface', async () => {
+  it('forms no entry when adaptation blocks the ready surface', async () => {
     mockWarmupDatasetsReady();
-    mockReadyClassWithPreview(createClassFull());
-    mockAnalyse.mockReturnValue([createAveragingResult()]);
+    installClassQueries(new Map([[DEFAULT_CLASS_ID, createClassFull()]]));
+    installAnalysisDoubles();
     mockAdaptMergedHeatmap.mockImplementation(() => {
       throw new Error('adapter failed');
     });
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndDefinition(result);
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID]);
 
     expect(result.result.current.surfaceState.status).toBe('blocking');
     expect(result.result.current.error?.type).toBe('adapterError');
-    expect(mockUsePostAnalysisTasks.mock.lastCall?.[0]).toBeNull();
+    expect(lastPostAnalysisCall()[1]).toEqual([]);
   });
 
-  it('keeps descriptive summary analysis read-only by sourcing the task from the averaging result', async () => {
+  it('keeps the summary analysis read-only by sourcing the entry from the averaging result', async () => {
     const averagingResult = createAveragingResult();
     mockWarmupDatasetsReady();
-    mockReadyClassWithPreview(createClassFull());
+    installClassQueries(new Map([[DEFAULT_CLASS_ID, createClassFull()]]));
+    installAnalysisDoubles();
     mockAnalyse.mockReturnValue([averagingResult]);
-    mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndDefinition(result);
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID]);
 
-    const context = (mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall)[0];
-    // A ready surface must supply a usable context; asserting it first keeps a
-    // selection-cascade failure an assertion failure rather than a null dereference.
-    expect(context).not.toBeNull();
-    expect(context!.averagingResult).toEqual(averagingResult);
-    expect(context!.averagingResult.perClass).toBeDefined();
+    const entry = lastPostAnalysisCall()[1][0];
+    expect(entry.averagingResult).toEqual(averagingResult);
+    expect(entry.averagingResult.perClass).toBeDefined();
   });
 
-  it('passes a stable shared production registry across rerenders', async () => {
+  it('forms one entry per analysed class in selected-class order', async () => {
     mockWarmupDatasetsReady();
-    mockReadyClassWithPreview(createClassFull());
-    mockAnalyse.mockReturnValue([createAveragingResult()]);
-    mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
+    installClassQueries(
+      new Map([
+        [DEFAULT_CLASS_ID, createClassFull()],
+        [OTHER_CLASS_ID, createClassFull({ classId: OTHER_CLASS_ID, className: 'Other Class' })],
+      ])
+    );
+    installAnalysisDoubles();
 
     const result = renderHook(() => useHeatmapsPageData(), { wrapper });
-    await selectClassAndDefinition(result);
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
 
-    const firstTasks = (mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall)[1];
-    expect(firstTasks.map((task) => task.id)).toEqual(['refreshABClassMetadata']);
-    expect(firstTasks[0].getAttemptKey).toBeTypeOf('function');
+    expect(result.result.current.surfaceState.status).toBe('ready');
+    // Scenario guard: both classes really are loaded and analysed before the
+    // wrapper assertion, so a setup break cannot masquerade as the red state.
+    expect(result.result.current.loadedClassIds).toEqual([DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+    expect(result.result.current.mergedResult?.classIds).toEqual([
+      DEFAULT_CLASS_ID,
+      OTHER_CLASS_ID,
+    ]);
+    const [, entries, , committedClassIds] = lastPostAnalysisCall();
+    expect(entries.map((entry) => entry.classFull.classId)).toEqual([
+      DEFAULT_CLASS_ID,
+      OTHER_CLASS_ID,
+    ]);
+    expect(committedClassIds).toEqual([DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+  });
+
+  it('forms no entry for a zero-instance class', async () => {
+    mockWarmupDatasetsReady();
+    installClassQueries(
+      new Map([
+        [DEFAULT_CLASS_ID, createClassFull()],
+        // Loaded, but carries no instance of the selected definition.
+        [OTHER_CLASS_ID, createClassFull({ classId: OTHER_CLASS_ID, assignments: [] })],
+      ])
+    );
+    installAnalysisDoubles();
+
+    const result = renderHook(() => useHeatmapsPageData(), { wrapper });
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+
+    expect(result.result.current.surfaceState.status).toBe('ready');
+    // Scenario guard: the zero-instance class is loaded but contributes no rows.
+    expect(result.result.current.loadedClassIds).toEqual([DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+    expect(result.result.current.mergedResult?.classIds).toEqual([DEFAULT_CLASS_ID]);
+    expect(lastPostAnalysisCall()[1].map((entry) => entry.classFull.classId)).toEqual([
+      DEFAULT_CLASS_ID,
+    ]);
+  });
+
+  it('forms no entry for a failed class', async () => {
+    mockWarmupDatasetsReady();
+    installClassQueries(new Map([[DEFAULT_CLASS_ID, createClassFull()]]), {
+      failed: [OTHER_CLASS_ID],
+    });
+    installAnalysisDoubles();
+
+    const result = renderHook(() => useHeatmapsPageData(), { wrapper });
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+
+    expect(result.result.current.surfaceState.status).toBe('ready');
+    // Scenario guard: only the healthy class is loaded; the other settled failed.
+    expect(result.result.current.loadedClassIds).toEqual([DEFAULT_CLASS_ID]);
+    expect(result.result.current.failedClassIds).toEqual([OTHER_CLASS_ID]);
+    const survivingEntries = lastPostAnalysisCall()[1];
+    expect(survivingEntries.map((entry) => entry.classFull.classId)).toEqual([DEFAULT_CLASS_ID]);
+    // The surviving entry carries a real averaging result, so this cannot pass
+    // through the null-averaging missing-payload path.
+    expect(survivingEntries[0].averagingResult.perClass).toBeDefined();
+  });
+
+  it('drops a de-selected class from the committed selection and its entry', async () => {
+    mockWarmupDatasetsReady();
+    installClassQueries(
+      new Map([
+        [DEFAULT_CLASS_ID, createClassFull()],
+        [OTHER_CLASS_ID, createClassFull({ classId: OTHER_CLASS_ID, className: 'Other Class' })],
+      ])
+    );
+    installAnalysisDoubles();
+
+    const result = renderHook(() => useHeatmapsPageData(), { wrapper });
+    await selectClassesAndDefinition(result, [DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+    expect(lastPostAnalysisCall()[3]).toEqual([DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
 
     await act(async () => {
-      result.rerender();
+      result.result.current.selectClasses([OTHER_CLASS_ID]);
     });
 
-    const lastTasks = (mockUsePostAnalysisTasks.mock.lastCall as PostAnalysisCall)[1];
-    expect(lastTasks).toBe(firstTasks);
+    // Scenario guard: the de-selected class's query is gone from the loaded set.
+    expect(result.result.current.loadedClassIds).toEqual([OTHER_CLASS_ID]);
+    const [, entries, , committedClassIds] = lastPostAnalysisCall();
+    expect(committedClassIds).toEqual([OTHER_CLASS_ID]);
+    expect(entries.map((entry) => entry.classFull.classId)).toEqual([OTHER_CLASS_ID]);
   });
 });

@@ -207,9 +207,9 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
       { classFullClassId: FIRST_CLASS_ID, averagingResultClassId: FIRST_CLASS_ID },
       { classFullClassId: SECOND_CLASS_ID, averagingResultClassId: SECOND_CLASS_ID },
     ]);
-    // The first analysed entry feeds the transitional `analyserResult` until
-    // Section 9's multi-class post-analysis wrapper replaces it; `mergedResult`
-    // is the multi-class merge built from BOTH classes' projections.
+    // The first analysed entry is the `analyserResult` convenience (retained
+    // for its spec pins); `mergedResult` is the multi-class merge built from
+    // BOTH classes' projections.
     expect(result.current.analyserResult).toBe(mockAnalyse.mock.results[0].value[0]);
     const merged = result.current.mergedResult;
     expect(merged).not.toBeNull();

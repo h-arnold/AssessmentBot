@@ -150,15 +150,17 @@ a response-parse failure can reject after the write has completed.
 
 Both are warnings with `duration: 0`, `closable: true` and `role: 'status'`.
 They do not move focus, block usable analysis, expose technical Errors or offer
-retry actions. No success/skip notice is emitted. Keys include owner/task/class/source; dismissal memory
-survives same-source reattachment, while a new source permits new feedback.
+retry actions. No success/skip notice is emitted. Keys include owner/task/class/source, so each
+class owns its notice; dismissal memory survives same-source reattachment, while a new source
+permits new feedback.
 
-Feedback ownership tracks the committed selected class, not analysis readiness. A
+Feedback ownership tracks the committed selected class set, not analysis readiness. A
 confirmed-save warning still appears after both required query refreshes settle when
 the surface became blocking and passed a `null` context in the meantime; that readiness
-change neither destroys the notice nor detaches the pending attempt. Leaving the class
-or unmounting still removes only that owner's notices and suppresses late feedback,
-without claiming to abort active writes.
+change neither destroys the notice nor detaches the pending attempt. Removing a class
+from the committed set or unmounting still removes only that owner's notices for the
+departed classes and suppresses their late feedback, without claiming to abort active
+writes.
 
 `services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts` routes task failures
 through `toError`/`logFrontendError`, using context `runPostAnalysisTasks` and bounded

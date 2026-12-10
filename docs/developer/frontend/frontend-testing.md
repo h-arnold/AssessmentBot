@@ -219,6 +219,15 @@ The generic lifecycle, feedback and invalidation coverage is split by responsibi
 - `hooks/usePagePostAnalysisTasks.spec.tsx`: shared page eligibility, memoised ready-only
   context, `null` for each missing input, stable descriptor identity and retained
   selected-class ownership when readiness becomes blocking.
+- `hooks/usePostAnalysisTasksForClasses.spec.tsx` and `.feedback.spec.tsx`: the multi-context
+  lifecycle over `multiContextPostAnalysisTestSupport.tsx` pins sequential per-class processing
+  (one active class at a time), one `outcomesByClassId` entry per context, per-class notice keys,
+  and that shrinking the committed set destroys only the departed class's notice without
+  reopening it or publishing its late attempt.
+- `hooks/usePagePostAnalysisTasksForClasses.spec.tsx`: the page wrapper builds one context per
+  analysed-class entry in selected-class order only when ready, forwards the committed set,
+  keeps its descriptor registry and context inputs stable across rerenders, and dispatches
+  nothing while loading/blocking, for an empty entry list or with null definitions.
 - `hooks/usePostAnalysisTasks.state.spec.tsx`: post-commit/null gating, pending state
   and individually reported failures without replacing successful analysis.
 - `hooks/usePostAnalysisTasks.lifecycle.spec.tsx`: pending StrictMode reattachment,
@@ -228,20 +237,26 @@ The generic lifecycle, feedback and invalidation coverage is split by responsibi
   source identity, and a local unkeyed task continuing independently of metadata
   skip/failure. Throwing source-key computation preserves Error identity or normalises
   scalar failures, caches the failed attempt and still allows later independent work.
-- `features/classPage/useClassPageData.postAnalysis.spec.ts` and
-  `features/taskHeatmap/useHeatmapsPageData.postAnalysis.spec.ts`: mock
-  only the lower-level lifecycle hook and prove each feature's shared page hook passes
-  the complete unsliced class, live definitions, the successful averaging result, the
-  appropriate class ID — committed for the class page, deferred for Heatmaps — and the
-  stable descriptor list from the canonical factory,
-  or `null` for loading/failure/adaptation-blocking surfaces. Both include a
-  memoised-context identity case so an unstable object cannot re-attach the effect
-  each render. These bind features only; lifecycle contracts stay in the hook suites.
+- `features/classPage/useClassPageData.postAnalysis.spec.ts`: mocks only the lower-level
+  lifecycle hook and proves the class page's shared page hook passes the complete unsliced
+  class, live definitions, the successful averaging result, the committed class ID and the
+  stable descriptor list from the canonical factory, or `null` for
+  loading/failure/adaptation-blocking surfaces, with a memoised-context identity case so an
+  unstable object cannot re-attach the effect each render.
+- `features/taskHeatmap/useHeatmapsPageData.postAnalysis.spec.ts`: mocks the multi-class page
+  wrapper and proves the Heatmaps call site passes the analysed-class entries in selected-class
+  order, the live definitions, the committed class IDs and the surface status; zero-instance and
+  failed classes form no entry, de-selecting a class drops it from both the entries and the
+  committed set, and the entry list keeps its identity across unrelated rerenders. These bind
+  features only; lifecycle contracts stay in the hook suites.
 
 The harness is `src/test/abClass/postAnalysisHookTestSupport.tsx`; realistic contexts
 reuse the existing metadata refresh fixtures and their historical-source limitation.
 It mounts the real Ant Design `App` host, because the notification host is required and
-production has no missing-host fallback. Ordering/failure/extension probes are local
+production has no missing-host fallback.
+The multi-context suites use `src/test/abClass/multiContextPostAnalysisTestSupport.tsx`,
+which renders the real `usePostAnalysisTasksForClasses` under the same real host with
+controllable entries and committed IDs. Ordering/failure/extension probes are local
 descriptors, not future production tasks. Use explicit promise gates for
 pending/replay/cleanup checks. Cleanup only suppresses state publication. Future task tests
 must cover their own key and eligibility rules; metadata freshness is never a global gate.
@@ -403,6 +418,7 @@ Shared frontend test helpers belong under `src/frontend/src/test/**`. Feature-sc
 - Focused analysis input builder: `buildSingleStudentInput(assessments, additionalOverrides?)` in `src/frontend/src/test/dataAnalysis/fixtures.ts` — builds a one-class, one-student `AveragingAnalyserInput` from a criterion-score map for focused analyser/service cases.
 - Heatmap adapter suite setup: `src/frontend/src/test/dataAnalysis/heatmapAdapterTestSetup.ts` — shared class/definition/averaging-result builders used by `heatmapAdapter.spec.ts` and `heatmapAdapter.weighting.spec.ts`; each builder returns a fresh instance.
 - Class-detail schema wire fixtures: `src/frontend/src/test/abClass/classDetailSchemaFixtures.ts` — shared wire payloads for the split `classDetailService.zod.full.spec.ts`, `.submissions.spec.ts`, `.definitions.spec.ts` and `.metadataIntegration.spec.ts`; `validClassFull` carries a detached canonical metadata snapshot, and deliberate invalid cases clone the shared objects locally.
+- Multi-context post-analysis harness: `src/frontend/src/test/abClass/multiContextPostAnalysisTestSupport.tsx` — renders one real `usePostAnalysisTasksForClasses` call over controllable class entries and committed class IDs beneath the real Ant Design `App` host captured through a probe sibling; exports the scenario/entry builders (`toMultiContextEntry`, `toMultiContextScenario`) and the harness controls (`read`, `update`, `notification`). Shared by `usePostAnalysisTasksForClasses.spec.tsx` and `.feedback.spec.tsx`.
 - ABClass metadata test selectors: `src/frontend/src/test/abClass/abClassMetadataFixtures.ts` — exports `METADATA_PROFILE_CLASS_PARTIALS` (deep-frozen parsed committed `small`, `medium` and `large-representative` class-partial views imported as raw text with `?raw`) and `cloneMetadata` (`structuredClone`). It re-exports `CANONICAL_NON_NULL_METADATA` and `createCanonicalMetadataFixture()` from the runner-neutral `abClassMetadataSharedFixtures.ts`. Callers clone before deliberate mutation; browser-shared providers import the neutral owner directly. The Node parity suite generates its graph directly and does not import these selectors.
 - Focused full-class fixture defaults: `src/frontend/src/test/abClass/classFullFixtureDefaults.ts` — constructor-owned defaults shared by `classPageAdapterTestFixtures.classFull` and `dataAnalysis/fixtures.createClassFull`. Omitted/undefined metadata receives a fresh canonical snapshot; explicit null and supplied snapshots are preserved. These are test defaults, not production read-schema fallbacks.
 - Averages-basis control test constants: `src/frontend/src/test/averagesBasisTestConstants.ts` — exports `MODE_CONTROL_LABEL` (the control's accessible name) and `READY_AVAILABILITY`, shared by the Class page mode-control, Student Averages card and heatmap specs.

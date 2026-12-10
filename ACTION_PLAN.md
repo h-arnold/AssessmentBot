@@ -320,108 +320,27 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 9 — Multi-context post-analysis lifecycle
 
-### Objective
+**Status: complete.** Section checks passed: focused Section 9 suites 87/87, the class-page suite 229/229, `src/features/taskHeatmap` 534/534, full frontend coverage 386 files / 3422 tests, the post-analysis feedback E2E 8/8, and `lint:frontend:check` + `typecheck:all` clean; the red-phase and green-phase reviews were clean, with the green re-review returning PASS.
 
-Extend the shared post-analysis lifecycle to process one context per analysed class while keeping the class-page caller behaviour identical.
+**Outcome (compacted):** Delivered the multi-context post-analysis lifecycle: `usePostAnalysisTasksForClasses` over the shared session with `PostAnalysisOwner.attachAll`, the set-aware `PostAnalysisFeedback.navigate` with class-qualified notice keys, the `usePagePostAnalysisTasksForClasses` page wrapper, and the Heatmaps call site switched from the single-class binding to the multi-class wrapper fed by `analysedClasses` and `selection.classIds`, with the shared `multiContextPostAnalysisTestSupport.tsx` harness for the new suites. The single-class `usePostAnalysisTasks` API and the class page's `usePagePostAnalysisTasks` behaviour are unchanged. Both planned helper entries (`usePostAnalysisTasksForClasses` new; set-aware `PostAnalysisFeedback.navigate` extend) are delivered in code; the doc-marker removal is owned by the separate docs sync. The section's `@remarks` follow-through (delegation shape and the rules-of-hooks constraint) is done in `usePostAnalysisTasksForClasses.ts`'s JSDoc.
 
-### Constraints
+**Retained for later sections:**
 
-- `usePostAnalysisTasks` keeps its current 3-argument signature and flat `{ outcomes }` return; existing tests stay unedited.
-- New `usePostAnalysisTasksForClasses(contexts, committedClassIds, tasks)` returns `{ outcomesByClassId }` and acquires `queryClient`/`notification` internally.
-- Both hooks share one session; the owner gains `attachAll` processing entries sequentially.
-- `PostAnalysisFeedback.navigate` set-aware; notice key includes `classId`.
-- `usePagePostAnalysisTasks` unchanged; new `usePagePostAnalysisTasksForClasses(status, analysedClasses, assignmentDefinitionPartials, selectedClassIds)` takes `ReadonlyArray<{ classFull, averagingResult }>` in selected-class order, builds one context per entry when `status === 'ready'`, and returns `void` like the single wrapper.
-- The Heatmaps call site switches to the new wrapper in this section: `useHeatmapsPageData` passes the analysed-class entries exposed by `useHeatmapsAnalysis` (Section 4) and the committed `classIds`, and no longer calls the single-class wrapper. Zero-instance and failed classes are excluded upstream by that entry list.
-- Class-page behaviour and tests unchanged.
-- Metadata writes keep the queued `classesBulkMutation` lane.
-
-### Data-shape planning
-
-- Update the multi-class page lifecycle planned entry in `frontend-data-analysis-response.md`.
-
-### Canonical fixtures
-
-- Canonical `small`/`medium` classes for context construction; existing post-analysis test helpers.
-
-### Delegation mandatory reads
-
-Testing Specialist mandatory docs:
-
-- @SPEC.md
-- @src/frontend/src/hooks/usePostAnalysisTasks.ts
-- @src/frontend/src/hooks/postAnalysisFeedback.ts
-- @src/frontend/src/hooks/usePagePostAnalysisTasks.ts
-- @src/frontend/src/features/taskHeatmap/useHeatmapsPageData.ts
-- @src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.tsx
-
-Implementation mandatory docs:
-
-- @SPEC.md
-- @docs/developer/data-shapes/frontend-data-analysis-response.md
-- @docs/developer/frontend/data-analysis-architecture.md
-- @src/frontend/src/hooks/usePostAnalysisTasks.ts
-- @src/frontend/src/features/taskHeatmap/useHeatmapsPageData.ts
-
-Code Reviewer mandatory docs:
-
-- @SPEC.md
-- @docs/developer/data-shapes/frontend-data-analysis-response.md
-- @src/frontend/src/hooks/usePostAnalysisTasks.ts
-
-### Shared helper plan
-
-1. Helper: `usePostAnalysisTasksForClasses`
-   - Decision: `new`
-   - Owning path: `src/frontend/src/hooks/usePostAnalysisTasksForClasses.ts`
-   - Call-site rationale: one hook call for N contexts without changing the single-context public API; rules of hooks forbid per-class calls.
-   - Canonical doc target: `frontend-shared-helpers-and-abstraction-standards.md`
-   - Planned doc status: `Not implemented`
-2. Helper: `PostAnalysisFeedback` set-aware navigate
-   - Decision: `extend`
-   - Owning path: `src/frontend/src/hooks/postAnalysisFeedback.ts`
-   - Call-site rationale: per-class notice lifetime shared by both surfaces.
-   - Canonical doc target: `frontend-data-analysis-response.md`
-   - Planned doc status: `Not implemented`
-
-### Acceptance criteria
-
-- N contexts produce N sequential task sequences in array order.
-- Removing class A clears only A's notices.
-- A failed refresh for one class does not stop the others.
-- Class page renders and behaves exactly as before.
-- Zero-instance class forms no context.
-- The Heatmaps surface passes one context per analysed class in selected-class order, gated on `status === 'ready'`.
-
-### Required test cases (Red first)
-
-Frontend tests:
-
-1. Two contexts run sequentially; second starts after the first settles (`concurrent` bounded to one).
-2. Per-class notice keys: A's warning survives B's failure and vice versa.
-3. Removing A destroys A's notices only.
-4. Zero-instance class produces no context.
-5. Single-context `usePostAnalysisTasks` tests pass unedited; class-page suite unaffected.
-6. Metadata writes still reserve `classesBulkMutation`.
-7. Heatmaps call site: two analysed classes produce two contexts in selected-class order; a zero-instance and a failed class produce none; nothing is dispatched while `status !== 'ready'`.
-8. De-selecting a class destroys only that class's post-analysis notices.
-
-### Section checks
-
-- `npm run test:frontend -- src/frontend/src/hooks/usePostAnalysisTasks.activeQueries.spec.tsx src/frontend/src/hooks/usePostAnalysisTasks.extensions.spec.tsx src/frontend/src/hooks/usePostAnalysisTasks.feedback.spec.tsx src/frontend/src/hooks/usePostAnalysisTasks.feedbackCleanup.spec.tsx src/frontend/src/hooks/usePostAnalysisTasks.invalidation.spec.tsx src/frontend/src/hooks/usePostAnalysisTasks.lifecycle.spec.tsx src/frontend/src/hooks/usePostAnalysisTasks.state.spec.tsx src/frontend/src/hooks/usePagePostAnalysisTasks.spec.tsx src/frontend/src/features/taskHeatmap/useHeatmapsPageData.spec.ts src/frontend/src/features/taskHeatmap/useHeatmapsPageData.postAnalysis.spec.ts`
-- `npm run test:frontend -- src/frontend/src/features/classPage`
-- `npm run lint:frontend:check`
-- `npm run typecheck:all`
-- Data-shape entry updated.
-
-### Optional `@remarks` JSDoc follow-through
-
-- Explain the delegation shape and hooks-rule constraint.
+- Multi-context hook contract: `usePostAnalysisTasksForClasses(contexts, committedClassIds, tasks)` in `src/frontend/src/hooks/usePostAnalysisTasksForClasses.ts` returns `PostAnalysisByClassState` = `{ outcomesByClassId: ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]> }` and acquires `queryClient`/`notification` internally through `usePostAnalysisSession()`. `contexts` are the successful class contexts in surface order; `committedClassIds` are the classes that currently own feedback lifetime, independent of analysis readiness.
+- One session for both hooks: `usePostAnalysisTasks(input, tasks, selectedClassId)` keeps its 3-argument signature and flat `{ outcomes }` return (derived from the map), delegating to `attachAll(input === null ? [] : [input], …)` and `navigate(selectedClassId === null ? [] : [selectedClassId])`. Existing callers and the single-context suites stay unedited.
+- Sequential attach: `PostAnalysisOwner.attachAll(inputs, tasks, queryClient, notification)` processes entries in array order, each class's task sequence settling before the next starts, so class writes never overlap inside one attach effect and a failed refresh for one class neither starts nor stops another's work. An empty context list is the explicit no-work request.
+- Feedback ownership: `PostAnalysisOwner.navigate(committedClassIds)` is the sole owner of feedback generations — it deletes generations for departed classes, creates one per committed class, then calls `PostAnalysisFeedback.navigate`. A generation exists exactly for a committed class, so an attached entry for a class that has since left resolves no generation and cannot publish (`showFeedback` ignores missing/stale captures). `PostAnalysisFeedback.navigate` destroys only this owner's notices for departed classes; notice keys are `JSON.stringify([ownerId, classId, taskId, source])`, so per-class notice identity includes `classId`, and dismissal memory lasts the mount (a returning class does not reopen a dismissed notice).
+- Page wrapper: `usePagePostAnalysisTasksForClasses(status, analysedClasses, assignmentDefinitionPartials, selectedClassIds)` in `src/frontend/src/hooks/usePagePostAnalysisTasks.ts` takes `ReadonlyArray<{ classFull, averagingResult }>` in selected-class order, builds one context per entry only when `status === 'ready'` and the partials are non-null, and returns `void` like the single wrapper. `usePagePostAnalysisTasks` keeps its single-class signature and remains the class page's wrapper.
+- Heatmaps call site (`useHeatmapsPageData.ts`): binds `usePagePostAnalysisTasksForClasses(surfaceState.status, analysedClasses, assignmentDefinitionPartials, selection.classIds)` and no longer calls the single-class wrapper. Zero-instance and failed classes never reach it because `analysedClasses` excludes them upstream; the committed selection is forwarded independently of readiness so feedback lifetime follows the teacher's selection.
+- Metadata refresh for every analysed class still runs through the shared lifecycle and reserves the existing `classesBulkMutation` queued lane, one class at a time; there is no parallel metadata writer. The metadata attempt key includes `classId`, so per-class contexts cannot dedupe against each other.
+- Unchanged: the single-class hook API, the class page's wrapper and tests (229/229), and embedded class-page behaviour. `useClassPageData` requires no change.
+- Vitest filter convention: section-check filters are package-relative to `src/frontend` (e.g. `src/hooks/...`); the plan's repo-root-relative filter strings match no files.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** Docs sync updated eight existing documents with no new pages: `frontend-data-analysis-response.md` (multi-class lifecycle entry delivered, marker removed), `data-analysis-architecture.md`, `frontend-shared-helpers-and-abstraction-standards.md` (no `Not implemented` entries remain), `frontend-logging-and-error-handling.md`, `abclass.md`, `frontend-react-query-and-prefetch.md`, `frontend-testing.md`, and JSDoc only in `usePagePostAnalysisTasks.ts`. Out-of-scope documentation drift was reported, not fixed: the stale `spreadsheetToMarkdownTable` narrative and the `useHeatmapsAnalysis` omission from the shared-helpers §3.3 module list are already in the nitpicks log, as are the production-unconsumed analyser fields. Final Section 9 regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T18-43-32.314Z/` — GREEN in compare mode against the 2026-12-08 baseline, 8/8 checks passing, 0 regressions, 0 new failures (a first invocation with the already-prefixed session ID created a fresh baseline under a double-prefixed directory; it was removed and the correct comparison re-run). Commit record: pending.
+- **Deviations from plan:** The plan's section-check filters are repo-root-relative (`src/frontend/src/...`) and match no files in Vitest; package-relative filters were used, as in earlier sections.
+- **Follow-up implications for later sections:** None blocking. `useHeatmapsAnalysis` still returns the now production-unconsumed `analyserError` / `adapterError` scalars noted in Section 8, which a later cleanup may drop; `computeFirstAnalysedEntryFields` is deleted.
 
 ---
 

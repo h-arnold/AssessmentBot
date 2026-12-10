@@ -149,7 +149,7 @@ Assignment and definition datasets are not invalidated for this metadata-only wr
 Refresh failure preserves confirmed persistence separately from the local Error,
 records `confirmedPersistence: true` on the diagnostic, and uses the
 [saved-but-refresh-failed warning](frontend-logging-and-error-handling.md#post-analysis-metadata-failures).
-Feedback ownership follows the committed selected class, so a readiness-driven blocking
+Feedback ownership follows the committed selected class set, so a readiness-driven blocking
 surface does not suppress that warning while the other required refresh is still
 pending. Existing query trust rules remain authoritative. Effect replay and metadata-only
 cache updates reuse the completed attempt instead of invalidating again.

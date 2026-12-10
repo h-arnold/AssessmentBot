@@ -272,13 +272,13 @@ full contract is in
 The standalone Heatmaps page hook is split along its seams so each stays below the
 500-line warn and can be tested alone:
 
-| Module                        | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs.                                                                                                                                                                                                                                    |
-| `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                                                                                                                                                                                                                                                               |
-| `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, the multi-class merge into `mergedResult`, the settled `exclusions` that the surface state and partial-class notice consume, and the analysed-class `{ classFull, averagingResult }` entries consumed by the page post-analysis wrapper. The first-analysed `analyserResult` stays only for the single-class post-analysis binding until the multi-class wrapper lands. |
-| `useHeatmapsPreview`          | Owns the per-instance preview stage: the expanded `(classId, assignmentId)` instances, one preview query per instance with a class-aware `combine` projection, the deferred-result stabilisation, and the merged-preview assembly paired from the merged result's instance-level `sourceAssignments`.                                                                                                                |
-| `useHeatmapsPageData.helpers` | Owns the refresh-busy derivation over the owned query families and the deferral lag, and the first-analysed-entry fields for the single-class post-analysis binding.                                                                                                                                                                                                                                                 |
+| Module                        | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs.                                                                                                                                                                                                                                                   |
+| `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                                                                                                                                                                                                                                                                              |
+| `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, the multi-class merge into `mergedResult`, the settled `exclusions` that the surface state and partial-class notice consume, and the analysed-class `{ classFull, averagingResult }` entries consumed by the multi-class page post-analysis wrapper. The first-analysed `analyserResult` and the first-of-kind error scalars are spec-pinned conveniences with no production consumer. |
+| `useHeatmapsPreview`          | Owns the per-instance preview stage: the expanded `(classId, assignmentId)` instances, one preview query per instance with a class-aware `combine` projection, the deferred-result stabilisation, and the merged-preview assembly paired from the merged result's instance-level `sourceAssignments`.                                                                                                                               |
+| `useHeatmapsPageData.helpers` | Owns the refresh-busy derivation over the owned query families and the deferral lag.                                                                                                                                                                                                                                                                                                                                                |
 
 The delivered selection seam derives everything the cascade needs at dispatch time:
 `deriveHeatmapsSelectionOptions` is the single derivation of the class, topic and
@@ -331,8 +331,9 @@ each class's ID, task columns deduplicated by `taskKey` in first-appearance orde
 keyed `classId::studentId` and ordered by resolved class display name then student name — and
 the table renders that `mergedResult`. The shape's contract is owned by the
 [data-shape contract](../data-shapes/frontend-data-analysis-response.md#multi-class-merged-view-model).
-One input stays transitional: the first-analysed `analyserResult` remains only for the
-single-class post-analysis binding until the multi-class post-analysis wrapper lands.
+The first-analysed `analyserResult` and the first-of-kind error scalars are spec-pinned
+conveniences with no production consumer; the multi-class page post-analysis wrapper consumes
+`analysedClasses`.
 
 ### Heatmaps surface states and blocking errors
 
@@ -428,11 +429,13 @@ task-local context type, so task input and lifecycle validation share one contra
 It is the only descriptor built by `createPostAnalysisTaskDescriptors` in
 `postAnalysis/postAnalysisTasks.ts`. The generic context/outcome schemas, ordered runner and shared
 `hooks/usePostAnalysisTasks.ts` own that lifecycle.
-Both averaging surfaces call the shared page hook `hooks/usePagePostAnalysisTasks.ts`. It passes the complete
-unsliced class, live definition partials and the successful averaging result, or
-`null` when the surface is not ready, and always forwards the committed class ID. On the standalone Heatmaps surface the
-selected assignments drive display only; metadata calculation always uses every
-class assignment. The task never writes descriptive summary results; test coverage is
+Both averaging surfaces enter through `hooks/usePagePostAnalysisTasks.ts`. The class page's
+`usePagePostAnalysisTasks` passes the complete unsliced class, live definition partials and the
+successful averaging result, or `null` when the surface is not ready, and forwards the committed
+class ID. The Heatmaps surface's `usePagePostAnalysisTasksForClasses` builds one context per
+analysed class from `useHeatmapsAnalysis`'s entries and forwards the committed `classIds`. On the
+standalone Heatmaps surface the selected assignments drive display only; metadata calculation
+always uses every class assignment. The task never writes descriptive summary results; test coverage is
 documented in [Frontend Testing](frontend-testing.md#post-analysis-metadata-browser-and-node-integration-coverage).
 
 `postAnalysis/metadataProjection.ts` owns pure freshness, score projection and
@@ -487,20 +490,23 @@ matching-class averaging result. Pass null when there is no successful context;
 descriptive summaries remain read-only. The required third argument is the class ID
 that owns feedback lifetime, independently of that readiness.
 
-`hooks/usePagePostAnalysisTasks.ts` owns the page-level eligibility gate shared by
-both surfaces. It forms and memoises the context only when the surface is `ready` and
-the complete class, live definitions and successful averaging result are all non-null;
-otherwise it passes `null`. It creates the descriptor list once per mount with a
-mount-scoped clock and forwards the supplied class ID unchanged. Feature
-hooks call it directly and do not build their own context, descriptor list or status
-alias.
+`hooks/usePagePostAnalysisTasks.ts` owns the page-level eligibility gates. The
+single-class `usePagePostAnalysisTasks` forms and memoises one context only when the
+surface is `ready` and the complete class, live definitions and successful averaging
+result are all non-null; otherwise it passes `null`. It creates the descriptor list
+once per mount with a mount-scoped clock and forwards the supplied class ID unchanged.
+The multi-class `usePagePostAnalysisTasksForClasses` builds one context per
+analysed-class entry, in selected-class order, only when the surface is `ready` and
+the definitions are non-null; it forwards the committed class-ID set and creates its
+own descriptor list once per mount from the same factory. Feature hooks call these
+wrappers directly and do not build their own context, descriptor list or status alias.
 
-Both feature hooks call `usePagePostAnalysisTasks` directly, passing their surface
-status, complete unsliced class, live definition partials and successful averaging
-result. `features/classPage/useClassPageData.ts` passes its selected class ID;
-`features/taskHeatmap/useHeatmapsPageData.ts` passes its deferred selection's class
-ID, so the ID always matches the deferred averaging result it forwards. The page hook
-owns the context memo and the once-per-mount descriptor list,
+The class page's `useClassPageData` calls the single-class wrapper with its selected
+class ID. `useHeatmapsPageData` calls the multi-class wrapper with the analysed
+entries from `useHeatmapsAnalysis` and its committed `selection.classIds`; the entries
+exclude failed and zero-instance classes upstream, and the committed set is
+independent of readiness so feedback lifetime follows the teacher's selection. Both
+wrappers own their context memos and once-per-mount descriptor lists,
 so ordinary rerenders keep the same context and task-list references. Never rebuild
 the context object per render: an unstable object re-attaches the effect each render
 and was observed in a browser run to produce an attach/publish loop once cache
@@ -550,8 +556,10 @@ metadata persistence only. A refresh failure becomes a failed outcome retaining
 still run. See the [query contract](frontend-react-query-and-prefetch.md#post-analysis-metadata-invalidation).
 
 `hooks/postAnalysisFeedback.ts` owns metadata warnings independently of effect
-reattachment and analysis readiness. Notification identity, dismissal memory,
-committed-class ownership and the required host are owned by the
+reattachment and analysis readiness. Its `navigate(committedClassIds)` is set-aware: a class
+leaving the committed selection destroys only that class's notices, and the remaining classes
+keep theirs. Notification identity, dismissal memory, committed-class ownership and the required
+host are owned by the
 [warning and diagnostic contract](frontend-logging-and-error-handling.md#post-analysis-metadata-failures).
 Two lifecycle rules stay here: effect cleanup suppresses stale state publication only,
 so detached work can still finish and invalidate queries, and unmount disposal tolerates

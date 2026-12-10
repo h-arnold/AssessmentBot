@@ -4,12 +4,17 @@ import { REFRESH_AB_CLASS_METADATA_TASK_ID } from '@/services/dataAnalysis/postA
 
 type NotificationHost = ReturnType<typeof App.useApp>['notification'];
 
+/** One visible notice this owner opened, with the class that owns it. */
+type OwnedNotice = Readonly<{
+  host: NotificationHost;
+  classId: string;
+}>;
+
 /** Owns metadata warning identity and dismissal memory, independently of effects. */
 export class PostAnalysisFeedback {
   private readonly ownerId: string;
   private readonly shown: Set<string>;
-  private readonly owned: Map<string, NotificationHost>;
-  private classId: string | null;
+  private readonly owned: Map<string, OwnedNotice>;
   private lifetime: object | null;
 
   /** Initialises mount-local ownership and dismissal memory.
@@ -19,7 +24,6 @@ export class PostAnalysisFeedback {
     this.ownerId = ownerId;
     this.shown = new Set();
     this.owned = new Map();
-    this.classId = null;
     this.lifetime = null;
   }
 
@@ -37,26 +41,37 @@ export class PostAnalysisFeedback {
     };
   }
 
-  /** Destroys only this owner's keys when the committed class changes or the selection becomes absent.
-   * @param {string | null} classId - Next committed class identity.
-   * @returns {void} Leaves ordinary same-class reattachments untouched.
+  /** Destroys only this owner's notices for classes absent from the committed selection.
+   * @param {readonly string[]} committedClassIds - Classes that currently own feedback lifetime.
+   * @returns {void} Leaves notices for still-selected classes untouched.
+   * @remarks Dismissal memory lasts the mount, so a class that returns does not
+   * reopen a notice the teacher already dismissed.
    */
-  navigate(classId: string | null): void {
-    if (classId !== this.classId) this.destroy();
-    this.classId = classId;
+  navigate(committedClassIds: readonly string[]): void {
+    for (const [key, notice] of this.owned) {
+      if (committedClassIds.includes(notice.classId)) continue;
+      notice.host.destroy(key);
+      this.owned.delete(key);
+    }
   }
 
   /** Publishes safe metadata-only warning copy at most once per attempted source.
    * @param {NotificationHost} host - Required existing App context API, never a new host.
+   * @param {string} classId - Class that owns the notice.
    * @param {string} source - Stable attempt identity.
    * @param {PostAnalysisTaskOutcome} outcome - Completed local task outcome.
    * @returns {void} No success feedback, actions or focus transfer.
    * @remarks A missing or incomplete host is a configuration error: this method
    * emits no fallback and lets the failure reach the completion boundary.
    */
-  show(host: NotificationHost, source: string, outcome: PostAnalysisTaskOutcome): void {
+  show(
+    host: NotificationHost,
+    classId: string,
+    source: string,
+    outcome: PostAnalysisTaskOutcome
+  ): void {
     if (!this.isMetadataOwner(outcome) || outcome.data.status !== 'failed') return;
-    const key = JSON.stringify([this.ownerId, this.classId, outcome.data.taskId, source]);
+    const key = JSON.stringify([this.ownerId, classId, outcome.data.taskId, source]);
     if (this.shown.has(key)) return;
     const isSaved = outcome.data.confirmedPersistence === true;
     host.warning({
@@ -73,7 +88,7 @@ export class PostAnalysisFeedback {
       },
     });
     this.shown.add(key);
-    this.owned.set(key, host);
+    this.owned.set(key, { host, classId });
   }
 
   /** Checks whether this mounted owner handles the task's feedback.
@@ -86,7 +101,7 @@ export class PostAnalysisFeedback {
 
   /** Disposes this owner's visible notices only; dismissal memory lasts the mount. */
   private destroy(): void {
-    for (const [key, host] of this.owned) host.destroy(key);
+    for (const [key, notice] of this.owned) notice.host.destroy(key);
     this.owned.clear();
   }
 }

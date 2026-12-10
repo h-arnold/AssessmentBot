@@ -331,27 +331,31 @@ the confirmed save, not query-refresh success.
 Helper discovery/status is owned by
 [Frontend shared helpers](../frontend/frontend-shared-helpers-and-abstraction-standards.md#928-frontend-abclass-metadata-and-post-analysis).
 
-#### Multi-class page lifecycle (planned)
+#### Multi-class page lifecycle
 
-> **Not implemented.** Planned for the multi-class Heatmaps work. Remove this marker when the
-> implementation lands.
+The page-level lifecycle runs one context per analysed class. The Heatmaps surface uses the
+multi-class form; the class page keeps the single-class form described above.
 
-The page-level lifecycle becomes multi-context; the single-context contract above is unchanged.
-
-- `usePostAnalysisTasks` keeps its current single-context signature and flat `{ outcomes }` return.
-- A new `usePostAnalysisTasksForClasses(contexts, committedClassIds, tasks)` returns
+- `usePostAnalysisTasks` keeps its single-context signature and flat `{ outcomes }` return.
+- `usePostAnalysisTasksForClasses(contexts, committedClassIds, tasks)` (owner
+  `hooks/usePostAnalysisTasksForClasses.ts`) returns
   `{ outcomesByClassId: ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]> }` and acquires
-  `queryClient`/`notification` internally. Both hooks share one session; the single form delegates
-  with a one-element array.
-- The owner gains `attachAll(entries, tasks, queryClient, notification)`, processing entries
-  sequentially in array order.
+  `queryClient`/`notification` internally. Both hooks share one mount-owned session
+  (`usePostAnalysisSession`); the single form delegates with a one-element array, or an empty one
+  for a `null` context.
+- `PostAnalysisOwner.attachAll(entries, tasks, queryClient, notification)` processes entries
+  sequentially in array order: each class's task sequence settles before the next class starts, so
+  class writes never overlap inside one attach effect. A class's unexpected rejection is isolated
+  and logged with that class's ID, so later classes still start. The single `attach` delegates to
+  it with one entry.
 - `PostAnalysisFeedback.navigate(committedClassIds)` destroys notices and generations for classes
-  absent from the set and leaves the rest untouched; a notice key includes `classId`.
-- `usePagePostAnalysisTasks` keeps its single-class signature. A new
-  `usePagePostAnalysisTasksForClasses(status, analysedClasses, assignmentDefinitionPartials,
-selectedClassIds)` takes `ReadonlyArray<{ classFull; averagingResult }>` in selected-class order,
-  builds one context per entry when `status === 'ready'`, and delegates to the multi hook.
-  `useClassPageData` is unchanged.
+  absent from the set and leaves the rest untouched; a notice key includes the owning `classId`.
+  Dismissal memory lasts the mount, so a class that returns does not reopen a dismissed notice.
+- `usePagePostAnalysisTasks` keeps its single-class signature. The multi-class
+  `usePagePostAnalysisTasksForClasses(status, analysedClasses, assignmentDefinitionPartials, selectedClassIds)`
+  takes `ReadonlyArray<{ classFull; averagingResult }>` in selected-class order, builds one context
+  per entry when `status === 'ready'` and the definitions are non-null, and delegates to the multi
+  hook. `useClassPageData` is unchanged.
 - A loaded class with no selected-definition instance forms no context and therefore triggers no
   refresh.
 
@@ -476,18 +480,21 @@ tasks are therefore independent of metadata source versions.
 - Key-function failure is routed through the runner as a task failure and cached using
   input-object identity. Every settled outcome, including failure, stays cached for this
   mount; new source keys, new unkeyed context objects or a remount permit another attempt.
-- Class ownership is committed by a separate `navigate(selectedClassId)` effect, not by
-  `attach`; only a changed selected class (including a transition to `null`) starts a new
-  feedback generation for that owner. Both production consumers pass their committed
-  `classId`, so a blocking detail refetch cannot be mistaken for navigation.
+- Class ownership is committed by a separate `navigate(committedClassIds)` effect, not by
+  `attach`; the committed set owns feedback generations, so a class leaving the set invalidates
+  its late feedback while the remaining classes keep theirs. The class page passes
+  `[selectedClassId]` (or `[]`), and the Heatmaps surface passes its selected `classIds`, so a
+  blocking detail refetch cannot be mistaken for navigation.
 - Outcomes are published incrementally as each task settles, and remain in descriptor order.
   Post-commit mount lifecycle, StrictMode reattachment and cleanup rules are owned by
   [Data Analysis Architecture § Shared post-analysis lifecycle and extension](../frontend/data-analysis-architecture.md#shared-post-analysis-lifecycle-and-extension).
 - Same-version work from distinct mounts relies on the writer's fresh in-lane recheck.
-- Both averaging surfaces call the shared page hook `hooks/usePagePostAnalysisTasks.ts`, which
-  memoises the non-null context per input set and creates the descriptor list once per mount.
-  The feature hooks keep no per-feature context, descriptor list or status alias. Eligibility,
-  memoisation and loop-guard semantics are owned by the same architecture section.
+- Both averaging surfaces enter through `hooks/usePagePostAnalysisTasks.ts`: the class page calls
+  the single-class `usePagePostAnalysisTasks`, and the Heatmaps surface calls the multi-class
+  `usePagePostAnalysisTasksForClasses`. Both memoise their context inputs and create the
+  descriptor list once per mount. The feature hooks keep no per-feature context, descriptor list
+  or status alias. Eligibility, memoisation and loop-guard semantics are owned by the same
+  architecture section.
 
 #### Confirmed persistence and refresh settlement
 
@@ -510,18 +517,19 @@ shape.
 #### Feedback ownership and safe copy
 
 Owner: `hooks/postAnalysisFeedback.ts` → `PostAnalysisFeedback`, using the required existing
-`App.useApp().notification` host. Only a mounted metadata failed outcome for the committed
-selected class offers a warning; the two warning variants, their exact copy, host usage,
+`App.useApp().notification` host. Only a mounted metadata failed outcome for a class in the
+committed selection offers a warning; the two warning variants, their exact copy, host usage,
 persistence, dismissal and diagnostic behaviour are owned by the
 [logging contract](../frontend/frontend-logging-and-error-handling.md#post-analysis-metadata-failures).
 
-Warning identity is JSON of mount-owned React `useId`, the committed selected classId, taskId
-and source identity. Keyed tasks use their attempt key; the unkeyed fallback uses the raw
-assignment ID/time list in supplied order. Shown-key memory lasts the mount, including after
-dismissal or navigation, so same-version effect replay does not reopen a notice. Closing removes
-only visible-key ownership; a committed class change/deselection and actual unmount destroy only
-this owner's visible keys. Notification hosts, callback/clock handles, React mount IDs, Maps/Sets
-and technical Errors stay local and have no serialised persistence/transport representation.
+Warning identity is JSON of mount-owned React `useId`, the owning classId, taskId and source
+identity. Keyed tasks use their attempt key; the unkeyed fallback uses the raw assignment ID/time
+list in supplied order. Shown-key memory lasts the mount, including after dismissal or
+navigation, so same-version effect replay does not reopen a notice. Closing removes only
+visible-key ownership; a class departing the committed selection and actual unmount destroy only
+this owner's visible keys for the departed classes. Notification hosts, callback/clock handles,
+React mount IDs, Maps/Sets and technical Errors stay local and have no serialised
+persistence/transport representation.
 
 #### Frontend test-only acceptance boundary
 
@@ -1477,10 +1485,11 @@ Shared lifecycle companions:
 ├── `src/frontend/src/services/dataAnalysis/postAnalysis/runPostAnalysisTasks.ts` → ordered runner, ID validation, local descriptor/result/outcome types
 ├── `src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisTasks.ts` → canonical metadata task ID, clock-injected metadata-only descriptor factory, shared source-version signature and attempt key
 ├── `src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts` → `logPostAnalysisFailure`; bounded task/refresh failure identifiers, shared comparator, available correlation and optional `confirmedPersistence: true`
-├── `src/frontend/src/hooks/usePostAnalysisTasks.ts` → post-commit mount-owned attempt/state lifecycle with required selected-class ownership, including post-save settlement
-├── `src/frontend/src/hooks/usePagePostAnalysisTasks.ts` → shared ready-only page eligibility/context wrapper; memoised context and once-per-mount descriptor list for both averaging surfaces
+├── `src/frontend/src/hooks/usePostAnalysisTasks.ts` → post-commit mount-owned attempt/state lifecycle with required committed-class ownership, including post-save settlement; owns the session shared with the multi-context hook
+├── `src/frontend/src/hooks/usePostAnalysisTasksForClasses.ts` → multi-context entry point: one attach effect over per-class contexts, returning `outcomesByClassId`
+├── `src/frontend/src/hooks/usePagePostAnalysisTasks.ts` → ready-only page eligibility/context wrappers: the single-class form for the class page and the multi-class form for Heatmaps; memoised contexts and once-per-mount descriptor lists
 ├── `src/frontend/src/hooks/postAnalysisInvalidation.ts` → both required query invalidations; refresh failures log bounded `confirmedPersistence: true` and return a confirmed-persistence failed outcome
-└── `src/frontend/src/hooks/postAnalysisFeedback.ts` → mount/selected-class/task/source-owned persistent warnings with required App host, dismissal memory and cleanup
+└── `src/frontend/src/hooks/postAnalysisFeedback.ts` → mount/committed-class-set/task/source-owned persistent warnings with required App host, dismissal memory and cleanup
 
 Frontend test-only acceptance:
 ├── `src/frontend/e2e-tests/helpers/post-analysis-metadata-scenarios.ts` → canonical small class-2 historical-boundary and later-version browser queues

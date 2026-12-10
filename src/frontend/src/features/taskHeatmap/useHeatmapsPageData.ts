@@ -80,7 +80,7 @@ import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useSt
 import { App } from 'antd';
 import { replaceEqualDeep, type UseQueryResult } from '@tanstack/react-query';
 import { usePageDataset } from '@/hooks/usePageDataset/usePageDataset';
-import { usePagePostAnalysisTasks } from '@/hooks/usePagePostAnalysisTasks';
+import { usePagePostAnalysisTasksForClasses } from '@/hooks/usePagePostAnalysisTasks';
 import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { AssignmentFull } from '@/services/assignmentAssessment/assignmentAssessment.zod';
@@ -104,12 +104,7 @@ import {
 import { useHeatmapsClassQueries } from './useHeatmapsClassQueries';
 import { useHeatmapsPreview } from './useHeatmapsPreview';
 import { PartialClassNoticeOwner, type PartialClassNoticeEntry } from './partialClassNotice';
-import {
-  computeFirstAnalysedEntryFields,
-  computeFirstLoadedClass,
-  isHeatmapsRefreshing,
-  type FirstAnalysedEntryFields,
-} from './useHeatmapsPageData.helpers';
+import { computeFirstLoadedClass, isHeatmapsRefreshing } from './useHeatmapsPageData.helpers';
 
 export type { HeatmapsPageError, HeatmapsSurfaceState } from './heatmapsSurfaceState';
 
@@ -138,7 +133,7 @@ export type HeatmapsPageData = Readonly<{
   failedClassIds: readonly string[];
   /** The deferred selection's class IDs, lagging the urgent selection by the deferral. */
   deferredClassIds: readonly string[];
-  /** First analysed class's averaging result (transitional until Section 9's multi-class post-analysis wrapper). */
+  /** First analysed class's averaging result. */
   analyserResult: AveragingResult | null;
   /** Multi-class merged result over every analysed projection; null when nothing is analysed. */
   mergedResult: MergedHeatmapResult | null;
@@ -259,15 +254,6 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     adpDatasetState,
   });
 
-  // TRANSITIONAL (Section 9): the first analysed entry remains for the
-  // post-analysis binding until Section 9's multi-class lifecycle replaces it.
-  // Derived fields stay memoised on the analysed-classes array.
-  const firstAnalysed = useMemo<FirstAnalysedEntryFields>(
-    () => computeFirstAnalysedEntryFields(analysedClasses),
-    [analysedClasses]
-  );
-  const firstAnalysedClassId: string | null = firstAnalysed.classId;
-
   // -----------------------------------------------------------------------
   // 6. Preview queries + assembly (extracted to useHeatmapsPreview)
   // -----------------------------------------------------------------------
@@ -381,16 +367,17 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     noticeOwner.sync(notification, stableNoticeEntries);
   }, [noticeOwner, notification, exclusions, stableNoticeEntries]);
 
-  // The post-analysis binding consumes the first analysed entry so its work
-  // trails the selection by the deferral lag and coalesces under rapid changes;
-  // it stays single-class this section (the multi-class page wrapper arrives
-  // with the post-analysis lifecycle extension).
-  usePagePostAnalysisTasks(
+  // The post-analysis binding consumes one context per analysed class, in
+  // selected-class order, so its work trails the selection by the deferral lag
+  // and coalesces under rapid changes. Zero-instance and failed classes never
+  // reach it: `analysedClasses` excludes them upstream. The committed selection
+  // is forwarded independently of readiness so per-class feedback lifetime
+  // follows the teacher's selection.
+  usePagePostAnalysisTasksForClasses(
     surfaceState.status,
-    firstAnalysed.classFull,
+    analysedClasses,
     assignmentDefinitionPartials,
-    firstAnalysed.averagingResult,
-    firstAnalysedClassId
+    selection.classIds
   );
 
   // -----------------------------------------------------------------------
