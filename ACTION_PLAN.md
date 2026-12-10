@@ -439,8 +439,16 @@ Align canonical docs, the teacher how-to and the data-shape contract with the de
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
+- **Implementation notes:** Verification-only section: every required check was already satisfied by the docs syncs of Sections 1–9, so no document needed editing and there was no red/green loop or review diff.
+  1. `frontend-data-analysis-response.md` carries the multi-class merged view model, row-key preview lookup and the multi-class page lifecycle, and no `Not implemented` marker remains anywhere in `docs/`.
+  2. `frontend-shared-helpers-and-abstraction-standards.md` records the class display-name rule, the Class column builder, the selection-cascade reducer and the multi-context `usePostAnalysisTasksForClasses` entry.
+  3. `data-analysis-architecture.md` records the per-class pipeline, the failure precedence and retryability, and per-class refresh behaviour.
+  4. `frontend-spacing-and-padding-standards.md` records `APP_COL_WIDTH_CLASS` (`160`, Heatmaps Class column).
+  5. `docs/howTos/view-results/index.md` was not touched on this branch; it stays owned by the optional teacher-tutorials section.
+  6. `docs/developer/data-shapes/INDEX.md` is unchanged on the branch (no commits since the merge base).
+  - Optional `@remarks` review: all four behaviours are documented where non-obvious — the non-restoring cascade in `selectionCascade.ts`, instance-level `sourceAssignments` in `useHeatmapsPreview.ts`/`useHeatmapsPageData.ts`, the zero-instance skip in `useHeatmapsAnalysis.ts`, and per-class feedback generations in `usePostAnalysisTasks.ts`.
+  - Section regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T22-01-52.973Z/` — GREEN in compare mode, 8/8 checks passing, 0 regressions, 0 new failures.
+- **Deviations from plan:** None.
 
 ---
 
