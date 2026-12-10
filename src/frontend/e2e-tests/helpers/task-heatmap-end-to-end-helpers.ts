@@ -11,11 +11,14 @@ import {
   buildGoogleClassroomAssignment,
   HEATMAP_CLASS_ID,
   HEATMAP_CLASS_NAME,
+  HEATMAP_SECOND_CLASS_ID,
+  HEATMAP_SECOND_CLASS_NAME,
 } from './task-heatmap-fixtures';
 import {
   addSecondAssignment,
   applyDistinctDefinitionToSecondAssignment,
   buildClassFullDocument,
+  buildSecondClassFullDocument,
 } from './task-heatmap-class-fixtures';
 
 export {
@@ -25,6 +28,8 @@ export {
   HEATMAP_CLASS_NAME,
   HEATMAP_DEFINITION_KEY,
   HEATMAP_SECOND_ASSIGNMENT_DISPLAY_TITLE,
+  HEATMAP_SECOND_CLASS_ID,
+  HEATMAP_SECOND_CLASS_NAME,
   HEATMAP_UPDATED_CLASSROOM_TITLE,
 } from './task-heatmap-fixtures';
 
@@ -49,7 +54,33 @@ export interface CreateHeatmapScenarioOptions {
   classFailure?: boolean;
   /** When true, set only the live assignment-definition weighting to zero. */
   zeroWeightAssignment?: boolean;
+  /**
+   * When true, serve the second fixture class: its warm-up partial joins the
+   * Classes options and its document joins the `getABClass` queue after the
+   * first class's. Both classes share the fixture assignment definition.
+   */
+  secondClass?: boolean;
+  /**
+   * When true (with `secondClass`), every `getABClass` read for the second
+   * class fails, producing a partial-class notice while the first class
+   * renders. Combine with `classFailure` to make every selected class fail.
+   */
+  secondClassFailure?: boolean;
 }
+
+/**
+ * Release signal of the multi-class queue tail.
+ *
+ * No journey releases it: the tail exists to absorb StrictMode replays and
+ * refetches so they can never overwrite a class's first queued response.
+ */
+const MULTI_CLASS_QUEUE_TAIL_SIGNAL = 'heatmap-multi-class-queue-tail';
+/** Held tail entries served after the first alternating multi-class round. */
+const MULTI_CLASS_QUEUE_TAIL_LENGTH = 8;
+/** Repeated `getAssignment` entries for a single-class scenario. */
+const SINGLE_CLASS_ASSIGNMENT_QUEUE_LENGTH = 2;
+/** Repeated `getAssignment` entries for a multi-class scenario (one per expanded instance plus replays). */
+const MULTI_CLASS_ASSIGNMENT_QUEUE_LENGTH = 8;
 
 /**
  * Apply a canonical numeric metadata snapshot matching the fixture's newest assignment version.
@@ -127,7 +158,216 @@ function createClassEntries(
 }
 
 /**
+ * Create the two-class `getABClass` queue for a multi-class journey.
+ *
+ * @remarks
+ * React Query mounts one observer per selected class in selection order, and
+ * React 19 StrictMode replays them, so reads cycle first class, second class,
+ * first class, second class. The queue therefore serves exactly one
+ * alternating round of per-class outcomes and then entries that wait forever
+ * on {@link MULTI_CLASS_QUEUE_TAIL_SIGNAL}: a replay, a post-analysis refetch
+ * or a re-read after de-selecting a class can never overwrite a class's first
+ * response with the other class's document. Entries past the held tail fail,
+ * and a failed refetch keeps cached data.
+ *
+ * @param {Record<string, unknown>} firstClassDocument - Payload for the first selected class.
+ * @param {Record<string, unknown>} secondClassDocument - Payload for the second selected class.
+ * @param {Pick<CreateHeatmapScenarioOptions, 'classFailure' | 'secondClassFailure' | 'deferredClass'>} options - Per-class failure flags and the optional deferred hold.
+ * @returns {ReadonlyArray<ResponseItem>} The per-class response queue.
+ */
+function createMultiClassEntries(
+  firstClassDocument: Record<string, unknown>,
+  secondClassDocument: Record<string, unknown>,
+  options: Pick<
+    CreateHeatmapScenarioOptions,
+    'classFailure' | 'secondClassFailure' | 'deferredClass'
+  >
+): ReadonlyArray<ResponseItem> {
+  /**
+   * One failed class read.
+   * @returns {ResponseItem} The failure entry.
+   */
+  function failureEntry(): ResponseItem {
+    return { kind: 'failureEnvelope', code: 'INTERNAL_ERROR', message: 'Class load failed' };
+  }
+  /**
+   * One class read for the supplied document.
+   * @param {Record<string, unknown>} data - The class payload.
+   * @returns {ResponseItem} The success or deferred success entry.
+   */
+  function successEntry(data: Record<string, unknown>): ResponseItem {
+    return {
+      kind: options.deferredClass ? 'deferredSuccess' : 'success',
+      data,
+    };
+  }
+  const heldTailEntry: ResponseItem = {
+    kind: 'deferredSuccess',
+    data: firstClassDocument,
+    releaseSignal: MULTI_CLASS_QUEUE_TAIL_SIGNAL,
+  };
+
+  return [
+    options.classFailure ? failureEntry() : successEntry(firstClassDocument),
+    options.secondClassFailure ? failureEntry() : successEntry(secondClassDocument),
+    ...Array.from({ length: MULTI_CLASS_QUEUE_TAIL_LENGTH }, () => heldTailEntry),
+  ];
+}
+
+/**
+ * Build the warm-up class partial rows for the served class documents.
+ *
+ * @param {Record<string, unknown>} classDocument - The first class payload.
+ * @param {Record<string, unknown> | null} secondClassDocument - The second class payload, or null when only one class is served.
+ * @returns {Array<Record<string, unknown>>} Class partial rows in selection order.
+ */
+function createClassPartials(
+  classDocument: Record<string, unknown>,
+  secondClassDocument: Record<string, unknown> | null
+): Array<Record<string, unknown>> {
+  const primaryClassPartial = {
+    classId: HEATMAP_CLASS_ID,
+    className: HEATMAP_CLASS_NAME,
+    cohortKey: '00000000-0000-0000-0000-000000000001',
+    courseLength: 1,
+    yearGroupKey: '00000000-0000-0000-0000-000000000002',
+    classOwner: {
+      userId: '100000000002',
+      email: 'teacher1@example.com',
+      teacherName: 'Teacher A',
+    },
+    teachers: [],
+    active: true,
+    metadata: ClassFullSchema.parse(classDocument).metadata,
+  };
+  const classPartials: Array<Record<string, unknown>> = [primaryClassPartial];
+  if (secondClassDocument !== null) {
+    classPartials.push({
+      ...primaryClassPartial,
+      classId: HEATMAP_SECOND_CLASS_ID,
+      className: HEATMAP_SECOND_CLASS_NAME,
+      metadata: ClassFullSchema.parse(secondClassDocument).metadata,
+    });
+  }
+  return classPartials;
+}
+
+/**
+ * Choose the single- or multi-class `getABClass` queue for the scenario.
+ *
+ * @param {Record<string, unknown>} classDocument - The first class payload.
+ * @param {Record<string, unknown> | null} secondClassDocument - The second class payload, or null.
+ * @param {Pick<CreateHeatmapScenarioOptions, 'classFailure' | 'deferredClass' | 'secondClassFailure'>} options - Queue customisation.
+ * @returns {ReadonlyArray<ResponseItem>} The class response queue.
+ */
+function createClassEntriesForScenario(
+  classDocument: Record<string, unknown>,
+  secondClassDocument: Record<string, unknown> | null,
+  options: Pick<
+    CreateHeatmapScenarioOptions,
+    'classFailure' | 'deferredClass' | 'secondClassFailure'
+  >
+): ReadonlyArray<ResponseItem> {
+  return secondClassDocument === null
+    ? createClassEntries(classDocument, options)
+    : createMultiClassEntries(classDocument, secondClassDocument, options);
+}
+
+/**
+ * Build the repeated assignment-preview queue.
+ *
+ * @param {ResponseItem} assignmentEntry - The identical entry served per read.
+ * @param {Record<string, unknown> | null} secondClassDocument - The second class payload, or null.
+ * @returns {ReadonlyArray<ResponseItem>} The assignment response queue.
+ */
+function createAssignmentEntries(
+  assignmentEntry: ResponseItem,
+  secondClassDocument: Record<string, unknown> | null
+): ReadonlyArray<ResponseItem> {
+  const length =
+    secondClassDocument === null
+      ? SINGLE_CLASS_ASSIGNMENT_QUEUE_LENGTH
+      : MULTI_CLASS_ASSIGNMENT_QUEUE_LENGTH;
+  return Array.from({ length }, () => assignmentEntry);
+}
+
+/**
+ * Apply the requested assignment variants to a class document.
+ *
+ * @param {Record<string, unknown>} classDocument - The class payload to mutate.
+ * @param {CreateHeatmapScenarioOptions} options - Scenario customisation.
+ * @returns {void}
+ */
+function applyAssignmentVariants(
+  classDocument: Record<string, unknown>,
+  options: CreateHeatmapScenarioOptions
+): void {
+  if (options.multipleAssignments || options.distinctSecondAssignmentTitle) {
+    addSecondAssignment(classDocument);
+  }
+  if (options.distinctSecondAssignmentTitle) {
+    applyDistinctDefinitionToSecondAssignment(classDocument);
+  }
+}
+
+/**
+ * Hold each served class's metadata version equal to its class document.
+ *
+ * @param {Record<string, unknown>} classDocument - The first class payload.
+ * @param {Record<string, unknown> | null} secondClassDocument - The second class payload, or null.
+ * @returns {void}
+ */
+function applyMetadataBoundaries(
+  classDocument: Record<string, unknown>,
+  secondClassDocument: Record<string, unknown> | null
+): void {
+  applyEqualVersionMetadataBoundary(classDocument);
+  if (secondClassDocument !== null) {
+    applyEqualVersionMetadataBoundary(secondClassDocument);
+  }
+}
+
+/**
+ * Build the class documents the scenario serves.
+ *
+ * @param {CreateHeatmapScenarioOptions} options - Scenario customisation.
+ * @returns {object} The first class payload and the optional second one.
+ */
+function createServedClassDocuments(options: CreateHeatmapScenarioOptions): {
+  classDocument: Record<string, unknown>;
+  secondClassDocument: Record<string, unknown> | null;
+} {
+  const classDocument = buildClassFullDocument(options.emptySubmissions ?? false);
+  const secondClassDocument = options.secondClass
+    ? buildSecondClassFullDocument(options.emptySubmissions ?? false)
+    : null;
+  applyAssignmentVariants(classDocument, options);
+  applyMetadataBoundaries(classDocument, secondClassDocument);
+  return { classDocument, secondClassDocument };
+}
+
+/**
+ * Build the definition partials the scenario serves.
+ *
+ * @param {CreateHeatmapScenarioOptions} options - Scenario customisation.
+ * @returns {Array<Record<string, unknown>>} The definition partials.
+ */
+function createDefinitionPartials(
+  options: CreateHeatmapScenarioOptions
+): Array<Record<string, unknown>> {
+  const partial = buildAssignmentDefinitionPartial(
+    options.zeroTasks ?? false,
+    options.zeroWeightAssignment ?? false
+  );
+  if (!options.distinctSecondAssignmentTitle) {
+    return [partial];
+  }
+  return [partial, buildDistinctSecondAssignmentDefinitionPartial()];
+}
+
+/**
  * Build the scenario with StrictMode-safe warm-up and class queues.
+ *
  * @param {CreateHeatmapScenarioOptions} options - Scenario customisation.
  * @returns {RuntimeScenario} Runtime mock scenario.
  */
@@ -139,52 +379,20 @@ export function createHeatmapScenario(options: CreateHeatmapScenarioOptions = {}
     multipleAssignments: false,
     classFailure: false,
     zeroWeightAssignment: false,
+    secondClass: false,
+    secondClassFailure: false,
     ...options,
   };
 
-  const classDocument = buildClassFullDocument(scenarioOptions.emptySubmissions ?? false);
-  if (scenarioOptions.multipleAssignments || scenarioOptions.distinctSecondAssignmentTitle) {
-    addSecondAssignment(classDocument);
-  }
-  if (scenarioOptions.distinctSecondAssignmentTitle) {
-    applyDistinctDefinitionToSecondAssignment(classDocument);
-  }
-
-  // Hold this fixture's metadata version equal to its class document; it is not an analysis oracle.
-  applyEqualVersionMetadataBoundary(classDocument);
-
-  const classEntries = createClassEntries(classDocument, scenarioOptions);
-  const partial = buildAssignmentDefinitionPartial(
-    scenarioOptions.zeroTasks,
-    scenarioOptions.zeroWeightAssignment
-  );
-  const definitionPartials: Array<Record<string, unknown>> = [partial];
-  if (scenarioOptions.distinctSecondAssignmentTitle) {
-    definitionPartials.push(buildDistinctSecondAssignmentDefinitionPartial());
-  }
+  const { classDocument, secondClassDocument } = createServedClassDocuments(scenarioOptions);
+  const assignmentEntry = { kind: 'success' as const, data: buildAssignmentFullDocument() };
 
   return {
     hasScriptAuthorisation: [{ kind: 'success', data: true }],
     getABClassPartials: [
       {
         kind: 'success',
-        data: [
-          {
-            classId: HEATMAP_CLASS_ID,
-            className: HEATMAP_CLASS_NAME,
-            cohortKey: '00000000-0000-0000-0000-000000000001',
-            courseLength: 1,
-            yearGroupKey: '00000000-0000-0000-0000-000000000002',
-            classOwner: {
-              userId: '100000000002',
-              email: 'teacher1@example.com',
-              teacherName: 'Teacher A',
-            },
-            teachers: [],
-            active: true,
-            metadata: ClassFullSchema.parse(classDocument).metadata,
-          },
-        ],
+        data: createClassPartials(classDocument, secondClassDocument),
       },
     ],
     getCohorts: [{ kind: 'success', data: [] }],
@@ -193,14 +401,15 @@ export function createHeatmapScenario(options: CreateHeatmapScenarioOptions = {}
       { kind: 'success', data: [{ key: '00000000-0000-0000-0000-000000000002', name: '7' }] },
     ],
     getAssignmentTopics: [{ kind: 'success', data: [] }],
-    getAssignmentDefinitionPartials: [{ kind: 'success', data: definitionPartials }],
-    // React 19 StrictMode replays the assignment-loading effect. Keep two
-    // identical entries so the warm-up queue is not exhausted by that replay.
-    getAssignment: [
-      { kind: 'success', data: buildAssignmentFullDocument() },
-      { kind: 'success', data: buildAssignmentFullDocument() },
+    getAssignmentDefinitionPartials: [
+      { kind: 'success', data: createDefinitionPartials(scenarioOptions) },
     ],
-    getABClass: classEntries,
+    // React 19 StrictMode replays the assignment-loading effect, and a
+    // multi-class journey expands the shared definition to one instance per
+    // loaded class. Every entry is identical, so the repeated queue is order
+    // independent.
+    getAssignment: createAssignmentEntries(assignmentEntry, secondClassDocument),
+    getABClass: createClassEntriesForScenario(classDocument, secondClassDocument, scenarioOptions),
   };
 }
 

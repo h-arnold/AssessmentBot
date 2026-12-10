@@ -18,6 +18,10 @@ export const HEATMAP_CLASS_ID = '100000000001';
 export const HEATMAP_ASSIGNMENT_NAME = '4. Presenting our Findings - Video Plan';
 export const HEATMAP_ASSIGNMENT_DISPLAY_TITLE = '7. Video Plan';
 export const HEATMAP_CLASS_NAME = '7C2 Digital Technology 2025-2026';
+/** Second fixture class served by the multi-class browser journeys. */
+export const HEATMAP_SECOND_CLASS_ID = '200000000001';
+export const HEATMAP_SECOND_CLASS_NAME = '8B1 Computing 2025-2026';
+export const HEATMAP_SECOND_ASSIGNMENT_ID = '200000000037';
 /**
  * Google Classroom title for the fixture assignment after a teacher retitles it
  * post-assessment. The re-run journey asserts against this current title while

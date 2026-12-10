@@ -346,77 +346,25 @@ No projected file exceeds the 500-line warn; the largest is `taskHeatmapTableCol
 
 ## Section 10 — Browser end-to-end coverage
 
-### Objective
+**Status: complete.** Section checks passed: `heatmaps.spec.ts` 9/9, `heatmaps-layout.spec.ts` 1/1 and `heatmaps-multi-class.spec.ts` 8/8, stable at 40/40 repeats with two workers and retries disabled; `lint:frontend:check` and `typecheck:all` clean.
 
-Add the multi-class browser journeys. Section 2 already updated the existing Heatmaps specs for the new control and renamed copy; this section adds coverage only.
+**Outcome (compacted):** Delivered multi-class browser coverage in the new `src/frontend/e2e-tests/heatmaps-multi-class.spec.ts` (eight tests) and the harness support it needs: `secondClass` / `secondClassFailure` options on `createHeatmapScenario`, a StrictMode-safe alternating per-class `getABClass` queue with a held tail, and `buildSecondClassFullDocument()` in the class fixtures. Coverage only: no production code changed, and the new specs pass against the behaviour delivered in Sections 2–9.
 
-### Constraints
+**Retained for later sections:**
 
-- Delegate to `Playwright`.
-- Heatmap journeys use hand-built payloads in `src/frontend/e2e-tests/helpers/task-heatmap-fixtures.ts`, which read canonical artifact bodies from the `small` corpus; no synthetic corpus generation is needed.
-- Extend `createHeatmapScenario` in `src/frontend/e2e-tests/helpers/task-heatmap-end-to-end-helpers.ts` (and the second class document builder in `src/frontend/e2e-tests/helpers/task-heatmap-class-fixtures.ts`) first: today it returns one class partial and one global failure flag, and serves `getABClass` from a single sequential queue. It must support a second class partial, per-class `getABClass` responses/failure, and StrictMode-safe interleaving before any multi-class journey can be written.
-- No assertion on queued-lane serialisation in the browser; assert the user-visible proxy only.
-- Keep the single-class journey layout assertions updated in Section 2.
-- Do not re-edit the copy assertions Section 2 owns.
-
-### Canonical fixtures
-
-- Hand-built `task-heatmap-fixtures.ts` payloads (canonical bodies sourced from the `small` corpus) for two classes sharing a definition and for one failing class; the `small` profile also serves the post-analysis metadata journey. Extend the fixtures as part of this section; no synthetic corpus generation.
-
-### Delegation mandatory reads
-
-Playwright mandatory docs:
-
-- @SPEC.md
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @docs/developer/frontend/frontend-playwright-e2e.md
-- @src/frontend/e2e-tests/heatmaps.spec.ts
-- @src/frontend/e2e-tests/helpers/task-heatmap-end-to-end-helpers.ts
-- @src/frontend/e2e-tests/helpers/task-heatmap-class-fixtures.ts
-- @src/frontend/e2e-tests/helpers/task-heatmap-fixtures.ts
-
-Code Reviewer mandatory docs:
-
-- @MULTI_CLASS_HEATMAP_LAYOUT.md
-- @docs/developer/frontend/frontend-playwright-e2e.md
-- @src/frontend/e2e-tests/heatmaps.spec.ts
-- @src/frontend/e2e-tests/heatmaps-layout.spec.ts
-
-### Acceptance criteria
-
-- Two classes selected shows both row sets and the Class column.
-- De-selecting one class removes its rows.
-- Shared definition appears once in Assignments.
-- Partial failure shows the sticky notice and keeps the successful class.
-- All failing shows the blocking result.
-- Summary absent for multi-class, unchanged for one class.
-
-### Required test cases (Red first)
-
-Browser tests:
-
-1. Harness: the extended `createHeatmapScenario` returns two class partials, per-class `getABClass` outcomes and one forced failure without interleaving flakiness.
-2. Select two classes → Class column, both class groups.
-3. De-select one → its rows disappear, column hides.
-4. Shared definition single option.
-5. Partial failure → notice plus successful rows.
-6. All failed → blocking result.
-7. Summary gating across single/multi.
-
-### Section checks
-
-- `npm run test:frontend:e2e -- src/frontend/e2e-tests/heatmaps.spec.ts`
-- `npm run test:frontend:e2e -- src/frontend/e2e-tests/heatmaps-layout.spec.ts`
-
-### Optional `@remarks` JSDoc follow-through
-
-- None.
+- Harness options in `src/frontend/e2e-tests/helpers/task-heatmap-end-to-end-helpers.ts`: `createHeatmapScenario({ secondClass, secondClassFailure })`. `secondClass` serves the second class's warm-up partial in the Classes options and its document in the `getABClass` queue after the first class's; both classes share the fixture assignment definition. `secondClassFailure` (with `secondClass`) fails every second-class read to produce the partial-class notice; combine it with `classFailure` to fail every selected class. Both default to `false`, so the single-class scenario is unchanged.
+- StrictMode-safe `getABClass` queue: one alternating round (first class, then second class), then eight held `deferredSuccess` entries waiting on `MULTI_CLASS_QUEUE_TAIL_SIGNAL`, which no journey releases. The tail absorbs StrictMode replays, refetches and re-reads after de-selection so one class's document can never overwrite another's first response; entries past the tail fail, and a failed refetch keeps cached data.
+- `buildSecondClassFullDocument(hasEmptySubmissions = false)` in `src/frontend/e2e-tests/helpers/task-heatmap-class-fixtures.ts` mirrors `buildClassFullDocument` from `SECOND_CLASS_SNAPSHOT`; the primary builder's output is unchanged. The second class has a distinct class identity, assignment ID and two-student roster but shares the primary assignment definition, which is what lets the journeys prove definition-keyed Assignments deduplication.
+- Second-class identifiers in `src/frontend/e2e-tests/helpers/task-heatmap-fixtures.ts`: `HEATMAP_SECOND_CLASS_ID = '200000000001'`, `HEATMAP_SECOND_CLASS_NAME = '8B1 Computing 2025-2026'`, `HEATMAP_SECOND_ASSIGNMENT_ID = '200000000037'`, `HEATMAP_SECOND_ASSIGNMENT_DISPLAY_TITLE = '9. Spreadsheet Model'`, `HEATMAP_SECOND_DEFINITION_KEY = '00000000-0000-0000-0000-000000000005'` (used by the distinct-second-assignment path) and `HEATMAP_SECOND_TOPIC_KEY` / `HEATMAP_SECOND_TOPIC_NAME` from the second corpus topic.
+- `src/frontend/e2e-tests/heatmaps-multi-class.spec.ts`, eight tests: the second class partial is served only when `secondClass` is set; the queue serves per-class outcomes and a held tail; selecting two classes shows the Class column and both row sets; de-selecting one removes its rows and hides the column; a shared definition is one Assignments option; a partial load failure keeps the successful class and raises the sticky notice naming the failed class; all classes failing blocks the surface while the Classes control stays enabled; the summary is hidden for two classes and restored for one. Rows are located by metric-button `aria-label` prefix, and the two-class journey asserts the Class column's full rendered sequence is contiguous per class in class-name order. Run it with `npm run test:frontend:e2e -- src/frontend/e2e-tests/heatmaps-multi-class.spec.ts`.
+- Section checks: `npm run test:frontend:e2e -- src/frontend/e2e-tests/heatmaps.spec.ts` and `npm run test:frontend:e2e -- src/frontend/e2e-tests/heatmaps-layout.spec.ts`.
+- Convention: multi-class browser tests assert only user-visible proxies (rendered rows, headers, notices, blocking copy), never queued-lane serialisation; the queued-lane contract stays in hook unit tests.
 
 ### Implementation notes / deviations / follow-up
 
-- **Implementation notes:**
-- **Deviations from plan:**
-- **Follow-up implications for later sections:**
+- **Implementation notes:** Red phase delivered by `Playwright`; the red review raised one Critical finding (the two-class contiguity assertion de-duplicated through a `Set`, so `A, B, A` would pass) and returned PASS after the assertion was changed to compare the full rendered Class-column sequence against ten primary-class entries followed by two second-class entries. Section 10 is coverage-only, so there is no green implementation: the new specs pass against the production behaviour delivered in Sections 2–9, and no separate green review was run because there is no green diff to review; the red review already covered the whole section diff. Section checks on the final tree: `heatmaps.spec.ts` 9/9, `heatmaps-layout.spec.ts` 1/1, `heatmaps-multi-class.spec.ts` 8/8, stability 40/40 repeats with two workers and retries disabled, `lint:frontend:check` clean, `typecheck:all` clean. Docs sync updated `docs/developer/frontend/frontend-playwright-e2e.md` only (+3/−2: the two-class metadata boundary, the new harness options and queue contract, and the new spec registered with the `shell-controls.ts` consumers); no new page, and `frontend-testing.md` was left unchanged because it is the Vitest guide, not an E2E inventory. The docs sync's drift report (ResponseItem's undocumented `releaseSignal`/`delayMs` fields) was logged as a nitpick. Section 10 regression gate report: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-10T20-49-02.258Z/` — GREEN in compare mode against the 2026-12-08 baseline, 8/8 checks passing, 0 regressions, 0 new failures. Commit record: pending.
+- **Deviations from plan:** None.
+- **Follow-up implications for later sections:** The multi-class E2E harness and its conventions are available for any later Heatmaps journey; keep asserting user-visible proxies rather than queued-lane serialisation.
 
 ---
 

@@ -19,6 +19,9 @@ import {
   HEATMAP_CLASS_ID,
   HEATMAP_CLASS_NAME,
   HEATMAP_DEFINITION_KEY,
+  HEATMAP_SECOND_ASSIGNMENT_ID,
+  HEATMAP_SECOND_CLASS_ID,
+  HEATMAP_SECOND_CLASS_NAME,
   HEATMAP_SECOND_DEFINITION_KEY,
   HEATMAP_TASK_IDS,
 } from './task-heatmap-fixtures';
@@ -112,6 +115,60 @@ const HEATMAP_SUBMISSION_SCORES: Record<string, HeatmapStudentScores> = {
 };
 
 /**
+ * Roster of the second fixture class.
+ *
+ * Distinct student IDs keep each class's merged rows separable in browser
+ * assertions, while the class shares the first class's assignment definition
+ * so the definition-keyed Assignments control can prove cross-class
+ * deduplication.
+ */
+const SECOND_CLASS_STUDENTS: ReadonlyArray<HeatmapStudent> = [
+  { id: '200000000004', name: 'Second Class Student One' },
+  { id: '200000000005', name: 'Second Class Student Two' },
+];
+
+/** Submission scores for the second fixture class, keyed by student id. */
+const SECOND_CLASS_SUBMISSION_SCORES: Record<string, HeatmapStudentScores> = {
+  '200000000004': {
+    task_001: { completeness: 4, accuracy: 4, spag: 4 },
+    task_002: { completeness: 5, accuracy: 3, spag: 3 },
+    task_003: { completeness: 2, accuracy: 2, spag: 2 },
+  },
+  '200000000005': {
+    task_001: { completeness: 5, accuracy: 5, spag: 5 },
+    task_002: { completeness: 2, accuracy: 4, spag: 4 },
+    task_003: { completeness: 1, accuracy: 1, spag: 1 },
+  },
+};
+
+/** One fixture class snapshot: identity, roster and submission evidence. */
+type HeatmapClassSnapshot = Readonly<{
+  classId: string;
+  className: string;
+  assignmentId: string;
+  students: ReadonlyArray<HeatmapStudent>;
+  submissionScores: Record<string, HeatmapStudentScores>;
+}>;
+
+/** The primary fixture class used by the single-class journeys. */
+const PRIMARY_CLASS_SNAPSHOT: HeatmapClassSnapshot = {
+  classId: HEATMAP_CLASS_ID,
+  className: HEATMAP_CLASS_NAME,
+  assignmentId: HEATMAP_ASSIGNMENT_ID,
+  students: HEATMAP_STUDENTS,
+  submissionScores: HEATMAP_SUBMISSION_SCORES,
+};
+
+/** The second fixture class used by the multi-class journeys. */
+const SECOND_CLASS_SNAPSHOT: HeatmapClassSnapshot = {
+  classId: HEATMAP_SECOND_CLASS_ID,
+  className: HEATMAP_SECOND_CLASS_NAME,
+  assignmentId: HEATMAP_SECOND_ASSIGNMENT_ID,
+  students: SECOND_CLASS_STUDENTS,
+  submissionScores: SECOND_CLASS_SUBMISSION_SCORES,
+};
+
+/**
  * Builds the whole nullable class metadata snapshot served with the fixture
  * class document.
  *
@@ -131,17 +188,17 @@ export function buildClassMetadataSnapshot(): ABClassMetadata {
  * @param {HeatmapStudent} student - Student owning the item.
  * @param {(typeof HEATMAP_TASK_IDS)[number]} taskId - Task identifier.
  * @param {boolean} isEmpty - Whether to use not-attempted scores.
+ * @param {HeatmapStudentScores} scores - The owning class's score map.
  * @returns {Record<string, unknown>} Submission item payload.
  */
 function buildItem(
   student: HeatmapStudent,
   taskId: (typeof HEATMAP_TASK_IDS)[number],
-  isEmpty: boolean
+  isEmpty: boolean,
+  scores: HeatmapStudentScores
 ) {
   const fallback = { completeness: 'N', accuracy: 'N', spag: 'N' };
-  const metrics = isEmpty
-    ? fallback
-    : (HEATMAP_SUBMISSION_SCORES[student.id]?.[taskId] ?? fallback);
+  const metrics = isEmpty ? fallback : (scores[taskId] ?? fallback);
   return {
     taskId,
     artifact: {
@@ -167,35 +224,32 @@ function buildItem(
 
 /**
  * Builds one submission's task-item dictionary.
+ * @param {HeatmapClassSnapshot} snapshot - Owning class snapshot.
  * @param {HeatmapStudent} student - Student owning the submission.
  * @param {boolean} hasEmptySubmissions - Whether to use not-attempted scores.
  * @param {ReadonlySet<HeatmapTaskId>} skippedTaskIds - Task ids rendered as not attempted.
  * @returns {Record<string, unknown>} Items keyed by task identifier.
  */
 function buildSubmissionItems(
+  snapshot: HeatmapClassSnapshot,
   student: HeatmapStudent,
   hasEmptySubmissions: boolean,
   skippedTaskIds: ReadonlySet<HeatmapTaskId>
 ): Record<string, unknown> {
+  const scores = snapshot.submissionScores[student.id] ?? {};
   return Object.fromEntries(
     HEATMAP_TASK_IDS.map((taskId) => {
       return [
         taskId,
-        buildItem(student, taskId, hasEmptySubmissions || skippedTaskIds.has(taskId)),
+        buildItem(student, taskId, hasEmptySubmissions || skippedTaskIds.has(taskId), scores),
       ];
     })
   );
 }
 
 /**
- * Build the class snapshot returned by `getABClass`.
- *
- * The transport shape reflects the embedded-assignmentDefinition removal:
- * assignment details are resolved from the warm-up
- * `AssignmentDefinitionPartials` registry by `assignmentDefinitionKey`.
- * The class snapshot therefore deliberately carries the registry key rather
- * than an embedded definition object.
- *
+ * Build one class snapshot for the requested fixture class.
+ * @param {HeatmapClassSnapshot} snapshot - Class identity, roster and scores.
  * @param {boolean} hasEmptySubmissions - Whether submissions should be empty.
  * @param {HeatmapSkippedTasksByStudentId} skippedTasksByStudentId - Optional
  *   per-student task skips; each skipped (student, task) item renders as
@@ -204,11 +258,12 @@ function buildSubmissionItems(
  *   silently produce a degenerate scenario.
  * @returns {Record<string, unknown>} Class payload.
  */
-export function buildClassFullDocument(
+function buildClassDocument(
+  snapshot: HeatmapClassSnapshot,
   hasEmptySubmissions: boolean,
   skippedTasksByStudentId?: HeatmapSkippedTasksByStudentId
 ): Record<string, unknown> {
-  const studentIds = new Set(HEATMAP_STUDENTS.map((student) => student.id));
+  const studentIds = new Set(snapshot.students.map((student) => student.id));
   const skippedTasksByStudent = skippedTasksByStudentId ?? {};
   for (const [studentId, taskIds] of Object.entries(skippedTasksByStudent)) {
     if (!studentIds.has(studentId)) {
@@ -222,8 +277,8 @@ export function buildClassFullDocument(
   }
 
   return {
-    classId: HEATMAP_CLASS_ID,
-    className: HEATMAP_CLASS_NAME,
+    classId: snapshot.classId,
+    className: snapshot.className,
     cohortKey: '00000000-0000-0000-0000-000000000001',
     courseLength: 1,
     yearGroupKey: '00000000-0000-0000-0000-000000000002',
@@ -233,7 +288,7 @@ export function buildClassFullDocument(
       teacherName: 'Teacher A',
     },
     teachers: [],
-    students: HEATMAP_STUDENTS.map((student) => {
+    students: snapshot.students.map((student) => {
       return {
         ...student,
         email: `${student.id}@example.com`,
@@ -242,21 +297,22 @@ export function buildClassFullDocument(
     assignments: [
       {
         assessmentContractVersion: 1,
-        courseId: HEATMAP_CLASS_ID,
-        assignmentId: HEATMAP_ASSIGNMENT_ID,
+        courseId: snapshot.classId,
+        assignmentId: snapshot.assignmentId,
         assignmentName: HEATMAP_ASSIGNMENT_NAME,
         dueDate: null,
         updatedAt: '2026-07-07T07:51:13.282Z',
         createdAt: '2026-06-29T09:40:37.069Z',
         documentType: 'SLIDES',
         assignmentDefinitionKey: HEATMAP_DEFINITION_KEY,
-        submissions: HEATMAP_STUDENTS.map((student) => {
+        submissions: snapshot.students.map((student) => {
           return {
             studentId: student.id,
-            assignmentId: HEATMAP_ASSIGNMENT_ID,
+            assignmentId: snapshot.assignmentId,
             documentId: `doc-${student.id}`,
             studentName: student.name,
             items: buildSubmissionItems(
+              snapshot,
               student,
               hasEmptySubmissions,
               new Set(skippedTasksByStudentId?.[student.id])
@@ -271,6 +327,41 @@ export function buildClassFullDocument(
     active: true,
     metadata: buildClassMetadataSnapshot(),
   };
+}
+
+/**
+ * Build the primary class snapshot returned by `getABClass`.
+ *
+ * The transport shape reflects the embedded-assignmentDefinition removal:
+ * assignment details are resolved from the warm-up
+ * `AssignmentDefinitionPartials` registry by `assignmentDefinitionKey`.
+ * The class snapshot therefore deliberately carries the registry key rather
+ * than an embedded definition object.
+ *
+ * @param {boolean} hasEmptySubmissions - Whether submissions should be empty.
+ * @param {HeatmapSkippedTasksByStudentId} skippedTasksByStudentId - Optional per-student task skips.
+ * @returns {Record<string, unknown>} Class payload.
+ */
+export function buildClassFullDocument(
+  hasEmptySubmissions: boolean,
+  skippedTasksByStudentId?: HeatmapSkippedTasksByStudentId
+): Record<string, unknown> {
+  return buildClassDocument(PRIMARY_CLASS_SNAPSHOT, hasEmptySubmissions, skippedTasksByStudentId);
+}
+
+/**
+ * Build the second class snapshot returned by `getABClass`.
+ *
+ * Mirrors {@link buildClassFullDocument} for the second fixture class: a
+ * distinct class identity and roster sharing the first class's assignment
+ * definition, so a definition-keyed Assignments control serves both classes
+ * from one option.
+ *
+ * @param {boolean} hasEmptySubmissions - Whether submissions should be empty.
+ * @returns {Record<string, unknown>} Class payload.
+ */
+export function buildSecondClassFullDocument(hasEmptySubmissions = false): Record<string, unknown> {
+  return buildClassDocument(SECOND_CLASS_SNAPSHOT, hasEmptySubmissions);
 }
 
 /**
