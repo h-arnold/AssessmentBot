@@ -506,6 +506,33 @@ Playwright agent mandatory docs:
 
 ---
 
+## Post-implementation cleanup (De-Sloppification)
+
+### Objective
+
+Final quality pass after every section: inspect the delivered production and test-support code for AI-slop, duplication, dead code and stale comments, then apply in-scope cleanups through the Implementation → Code Reviewer loop.
+
+### Applied batches (each reviewed PASS)
+
+1. **UI batch.** Moved `classDisplay*` and `classHeatmapColumns` into `features/shared/class/` (mandatory domain-folder rule); removed the dead `AssignmentPartialEntry.definitionKey` and collapsed its memos; removed the redundant `<SelectionSummary>` render gate; exported and reused the class-name comparator; widened `resolveClassDisplayName` to accept nullish input.
+2. **Derivation consolidation.** One memoised definition scan in `useHeatmapsSelectionModel`; one triple-nested preview expansion; one `buildMergedRowKey`/`ROW_KEY_SEPARATOR` owned by `heatmapAdapter.merged.multiClass.ts`. Review follow-up routed the hook back through `deriveHeatmapsSelectionOptions` so production and harnesses share one derivation.
+3. **Dead-seam removal.** Deleted the production-dead `computeHeatmapsSurfaceState`; removed the unused `expandedAssignmentIds` and `selection` returns; removed the unused `selectedAssignmentIds` analysed-class field. Review follow-up restored direct ordering coverage for `expandDefinitionAssignmentIds`.
+4. **Docs pass** reconciled old module paths, `buildMergedRowKey` ownership, the `deriveHeatmapsSelectionOptions` wording and the nullish display-name contract in the frontend and data-shape docs and `SPEC.md`.
+
+- Commit: `1630d143` "refactor(heatmaps): de-slop cleanup from final inspection"; `git push` succeeded (`f97a0ddc..1630d143`).
+- Final post-cleanup comparison: `.ts-regression-checker/reports/session-feat-multi-class-analysis/runs/2026-12-11T06-34-45.411Z/` — GREEN in compare mode, 8/8 checks passing, 0 regressions, 0 new failures against the 2026-12-08 baseline.
+
+### Recorded follow-ups (in-scope findings not actioned in this pass)
+
+The 59 changed spec files were not part of the de-slop pass; their sections' Code Reviewer passes cover them. The remaining findings are recorded here rather than discarded:
+
+- **Production dead seams:** `analyserResult` is still returned from `useHeatmapsAnalysis`/`HeatmapsPageData`, and `analyserError`/`adapterError` are retained only for spec pins; the `classDocuments`, `loadedClassIds` and `deferredClassIds` seam fields still have no production consumer.
+- **Stabiliser gates (needs a user decision):** `useHeatmapsAnalysis`, `useHeatmapsPreview` and `useHeatmapsPageData` keep comparison/committed-state machinery whose comments attribute the need to test-double instability (root `AGENTS.md` §2.1 rule 8). Removing it requires stable doubles or a recorded exception.
+- **Minor production hygiene:** dataset-trust predicate versus the shared blocking reason; inline metric cell shapes versus `HeatmapCell`; duplicated exclusion helper; unreachable pipeline/status fallbacks; one-caller `attach` wrapper; over-exported helper; stale comments; JSDoc formatting.
+- **Test-support consolidation:** repeated query/pipeline doubles across three `useHeatmapsPageData` harnesses; four hand-built `ClassHeatmapProjection` builders; medium-corpus loading split across harnesses; single-caller E2E helper chain; duplicated notification-host capture; three host-wrapper compositions; unused exports; a misleading fixture name; a stale comment; a preview-state type; a default parameter; schema-less corpus parsing.
+
+---
+
 ## Suggested implementation order
 
 1. Section 1 — shared class display helper (pure, no consumers).
