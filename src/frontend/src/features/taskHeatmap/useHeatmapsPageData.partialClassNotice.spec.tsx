@@ -38,7 +38,7 @@ import {
 } from '@/test/taskHeatmap/useHeatmapsAnalysisTestSupport';
 import { createHeatmapDefinitionPartial } from '@/test/dataAnalysis/heatmapFixtures';
 import { createAssignmentPartial } from '@/test/dataAnalysis/fixtures';
-import { resolveClassDisplayName } from '@/features/shared/classDisplay';
+import { resolveClassDisplayName } from '@/features/shared/class/classDisplay';
 
 vi.mock('@/logging/frontendLogger', () => {
   return {

@@ -17,7 +17,7 @@ import type {
   MergedHeatmapTaskColumn,
 } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import { compareStudentNames } from '@/services/dataAnalysis/compareStudentNames';
-import { UNNAMED_CLASS_LABEL } from '@/features/shared/classDisplay';
+import { UNNAMED_CLASS_LABEL } from '@/features/shared/class/classDisplay';
 import type { CellPreviewData, CellPreviewLookup } from './buildCellPreviewLookup';
 import { buildCell, getRenderedRowKeys } from '@/test/taskHeatmapTableTestHelpers';
 import {

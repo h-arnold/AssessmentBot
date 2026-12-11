@@ -14,6 +14,7 @@ import { Typography } from 'antd';
 import type { TableColumnType } from 'antd';
 
 import { resolveClassDisplayName } from './classDisplay';
+import { compareClassDisplayNames } from '@/services/dataAnalysis/heatmapAdapter.merged.multiClass';
 import { APP_COL_WIDTH_CLASS } from '@/theme/spacing';
 
 /** Structural row fields required by the shared Class column. */
@@ -30,8 +31,9 @@ type ClassHeatmapTableRow = Readonly<{
  * each row's class display name as visible text (never tooltip-only), and
  * deliberately omits `defaultSortOrder`: the merged adapter's class →
  * student-name order stands on first render, matching the name columns'
- * pattern. The sorter compares the class display name via the shared
- * `resolveClassDisplayName` rule, tying on `classId` then `studentId`.
+ * pattern. The sorter compares the resolved class display name via the merge
+ * module's shared `compareClassDisplayNames`, tying on `classId` then
+ * `studentId`.
  *
  * @returns {TableColumnType<Row>} The Class column definition.
  */
@@ -43,10 +45,9 @@ export function buildClassColumn<Row extends ClassHeatmapTableRow>(): TableColum
     width: APP_COL_WIDTH_CLASS,
     sorter: {
       compare: (a: Row, b: Row): number => {
-        const classComparison = resolveClassDisplayName(a.className ?? null).localeCompare(
-          resolveClassDisplayName(b.className ?? null),
-          undefined,
-          { sensitivity: 'base' }
+        const classComparison = compareClassDisplayNames(
+          resolveClassDisplayName(a.className),
+          resolveClassDisplayName(b.className)
         );
         if (classComparison !== 0) {
           return classComparison;
@@ -59,9 +60,8 @@ export function buildClassColumn<Row extends ClassHeatmapTableRow>(): TableColum
       },
     },
     render: (_: unknown, record: Row): JSX.Element => {
-      return (
-        <Typography.Text>{resolveClassDisplayName(record.className ?? null)}</Typography.Text>
-      );
+      const displayName = resolveClassDisplayName(record.className);
+      return <Typography.Text>{displayName}</Typography.Text>;
     },
   };
 }

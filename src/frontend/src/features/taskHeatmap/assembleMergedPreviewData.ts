@@ -5,9 +5,9 @@
  * Merges per-instance `CellPreviewLookup`s into one
  * `classId::studentId → taskKey → CellPreviewData` map and builds the complete
  * `previewStatusByTaskKey` status map consumed by `TaskHeatmapTable`'s merged mode.
- * This module owns the merged row identity: {@link buildMergedRowKey} is the single
- * `classId::studentId` composition in the preview pipeline, exported for the query
- * builder so no other preview-pipeline module constructs or parses a row key inline.
+ * The merged row identity is composed once by `buildMergedRowKey` in
+ * `heatmapAdapter.merged.multiClass.ts`; this module keys rows opaquely and never
+ * constructs or parses a row key.
  *
  * **First-wins in `columnOrder`.** Columns arrive in the merged adapter's stable
  * order (selected-class order, then definition order, then `ClassFull.assignments`
@@ -59,20 +59,6 @@ export type MergedPreviewAssemblyResult = Readonly<{
   mergedLookup: CellPreviewLookup;
   previewStatusByTaskKey: ReadonlyMap<string, PreviewStatus>;
 }>;
-
-/** The separator joining a row's class ID and student ID in its merged `rowKey`. */
-const ROW_KEY_SEPARATOR = '::';
-
-/**
- * Compose a merged lookup's opaque row key from its class ID and student ID.
- *
- * @param {string} classId - The contributing class's ID.
- * @param {string} studentId - The student's ID within the class.
- * @returns {string} The composed row key.
- */
-export function buildMergedRowKey(classId: string, studentId: string): string {
-  return `${classId}${ROW_KEY_SEPARATOR}${studentId}`;
-}
 
 /**
  * Merge a single assignment's lookup into the accumulated merged lookup,

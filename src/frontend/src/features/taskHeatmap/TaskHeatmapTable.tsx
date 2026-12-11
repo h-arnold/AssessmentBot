@@ -32,7 +32,7 @@ import type { TableColumnsType } from 'antd';
 import type { FilterValue } from 'antd/es/table/interface';
 
 import { compareStudentNames } from '@/services/dataAnalysis/compareStudentNames';
-import { buildClassColumn } from '../shared/classHeatmapColumns';
+import { buildClassColumn } from '../shared/class/classHeatmapColumns';
 import { buildStudentNameColumns } from '../shared/studentNameTableColumns';
 import {
   buildAdaptiveTierGroups,

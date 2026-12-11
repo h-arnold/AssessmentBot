@@ -179,7 +179,7 @@ Rules:
 - `rowKey` is the merged row identity. `studentId` remains present for accessible labels and embedded-path compatibility.
 - The table's `rowKey` prop becomes record-driven: `record.rowKey ?? record.studentId`. The embedded path's rows carry no `rowKey`, so it keeps today's behaviour.
 - `TaskHeatmapRow` gains optional `rowKey` and `classId`, and `TaskHeatmapData` gains optional `selectedClassCount`. The merged result supplies them; the embedded path supplies neither, so its typing and rendering are unchanged. `selectedClassCount > 1` is the Class-column visibility signal; the conditional student-name pre-sort keys on whether rows carry `classId`.
-- `className` uses the class's `className` when non-null, otherwise `(unnamed class)`. The `(unnamed class)` label is exported once from `src/frontend/src/features/shared/classDisplay.ts` as `UNNAMED_CLASS_LABEL` with a `resolveClassDisplayName` helper, consumed by the selection bar, the merged rows and the Class sorter. It deliberately does not reuse `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL` (`Class Overview`), which is a class-page title fallback with a different meaning.
+- `className` uses the class's `className` when non-null, otherwise `(unnamed class)`. The `(unnamed class)` label is exported once from `src/frontend/src/features/shared/class/classDisplay.ts` as `UNNAMED_CLASS_LABEL` with a `resolveClassDisplayName` helper, consumed by the selection bar, the merged rows and the Class sorter. It deliberately does not reuse `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL` (`Class Overview`), which is a class-page title fallback with a different meaning.
 - `taskColumns` is the union of the per-class columns, deduplicated by `taskKey` (which already encodes `definitionKey` and `taskId`), ordered by first appearance in selected-class order. Each row's `cells` array is expanded to the merged column list during the merge step, filling the shared not-attempted metric for columns the row's class does not contribute.
 - `classIds` is the ordered list of classes that contributed rows, in selection order.
 - `selectedClassCount` is the number of classes selected when the result was built, including excluded and zero-instance classes. The Class column is rendered when it exceeds 1.
@@ -289,7 +289,7 @@ Standalone Heatmaps page/HeatmapBuilderSurface.tsx
 │   ├── preview queries + assembly
 │   └── shared page post-analysis hook (one context per class)
 ├── HeatmapSelectionBar (Class multi-select, Topics, Assignments)
-└── TaskHeatmapTable (+ `features/shared/classHeatmapColumns.tsx`)
+└── TaskHeatmapTable (+ `features/shared/class/classHeatmapColumns.tsx`)
 ```
 
 ### Out of scope for this surface
@@ -554,7 +554,7 @@ None.
 ## Planning handoff notes
 
 - Split `useHeatmapsPageData.ts` before adding multi-class orchestration. Target below the 500-line ESLint warn so the file never approaches the 550-line hard decomposition trigger.
-- Keep Class column construction out of `taskHeatmapTableColumns.tsx`, which is already at 464 lines. Planned home: `src/frontend/src/features/shared/classHeatmapColumns.tsx`, as already recorded in the shared-helpers and data-shape planned entries.
+- Keep Class column construction out of `taskHeatmapTableColumns.tsx`, which is already at 464 lines. Planned home: `src/frontend/src/features/shared/class/classHeatmapColumns.tsx`, as already recorded in the shared-helpers and data-shape planned entries.
 - Extend the shared post-analysis lifecycle rather than adding a feature-local metadata refresh loop.
 - Reuse `SelectAllDropdownHeader`; add only the minimum prop needed for class-option loading.
 - Reuse `buildTaskColumns`, `buildCellsForStudent`, `resolveAssignmentPartial`, `warnForMissingTaskMetrics` and `buildAdaptiveTierGroups`; do not duplicate their contracts.
@@ -667,7 +667,7 @@ No open questions and no unauthorised deferrals remain. The layout contract is a
 
 - Added the single-selected-class carve-out: per-class failures keep today's blocking mapping and raise no notice; `allClassesFailed` is defined only for two or more classes, so the precedence clause is gone.
 - Pinned `useHeatmapSelectionSummary`'s input seam: the single-class path keeps its document argument and is not called for multi-class.
-- Named the Class column module (`features/shared/classHeatmapColumns.tsx`) in the handoff note and architecture tree.
+- Named the Class column module (`features/shared/class/classHeatmapColumns.tsx`) in the handoff note and architecture tree.
 
 ### v1.9
 

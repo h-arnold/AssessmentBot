@@ -26,11 +26,12 @@ export const UNNAMED_CLASS_LABEL = '(unnamed class)';
 
 /**
  * Resolves a class's display name, substituting {@link UNNAMED_CLASS_LABEL}
- * when the stored name is `null` and returning any non-null name unchanged.
+ * when the stored name is nullish and returning any other name unchanged.
  *
- * @param {string | null} name - The stored class name, or `null` when the class has no name.
+ * @param {string | null | undefined} name - The stored class name; `null` or
+ *   `undefined` when the class has no name.
  * @returns {string} The display name to show for the class.
  */
-export function resolveClassDisplayName(name: string | null): string {
+export function resolveClassDisplayName(name: string | null | undefined): string {
   return name ?? UNNAMED_CLASS_LABEL;
 }

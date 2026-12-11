@@ -31,7 +31,7 @@ import type { ClassHeatmapProjection, MergedHeatmapTaskColumn } from './heatmapA
 import { mergeClassHeatmaps } from './heatmapAdapter.merged.multiClass';
 import { compareStudentNames } from './compareStudentNames';
 import { buildAdaptiveTierGroups } from '@/features/taskHeatmap/taskHeatmapTableColumns';
-import { UNNAMED_CLASS_LABEL } from '@/features/shared/classDisplay';
+import { UNNAMED_CLASS_LABEL } from '@/features/shared/class/classDisplay';
 import { createComputedMetricResult } from '@/test/dataAnalysis/fixtures';
 
 // ---------------------------------------------------------------------------

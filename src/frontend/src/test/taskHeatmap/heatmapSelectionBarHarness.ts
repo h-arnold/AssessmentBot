@@ -19,7 +19,7 @@ import {
   type SelectionState,
 } from '@/features/taskHeatmap/selectionCascade';
 import { deriveHeatmapsSelectionOptions } from '@/features/taskHeatmap/useHeatmapsSelectionModel';
-import { resolveClassDisplayName } from '@/features/shared/classDisplay';
+import { resolveClassDisplayName } from '@/features/shared/class/classDisplay';
 import { renderWithFrontendProviders } from '@/test/renderWithFrontendProviders';
 import { requireElement } from '@/test/shared/domGuards';
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
@@ -261,7 +261,12 @@ export function renderHeatmapsSelectionBarHarness(
   properties: HeatmapsSelectionBarHarnessProperties
 ): void {
   const availableDefinitions = new Map(
-    properties.assignmentDefinitionPartials.map((partial) => [partial.definitionKey, partial.primaryTopicKey])
+    properties.assignmentDefinitionPartials.map((partial) => {
+      return [
+        partial.definitionKey,
+        partial.primaryTopicKey,
+      ];
+    })
   );
 
   /**

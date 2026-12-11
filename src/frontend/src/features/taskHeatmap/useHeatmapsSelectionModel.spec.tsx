@@ -1,10 +1,9 @@
 /**
  * Tests for the Heatmaps selection model (`useHeatmapsSelectionModel`).
  *
- * The suite pins the selection seam the facade consumes: dispatching through
- * the cascade reducer, option derivation from the warm-up datasets and the
- * loaded class documents only, the expansion of selected definition keys into
- * the loaded class's instance assignment IDs, and the single-owner warning
+ * The suite pins the selection seam the facade consumes: dispatching a class
+ * selection through the cascade reducer, option derivation from the warm-up
+ * datasets and the loaded class documents only, and the single-owner warning
  * contract: an unresolvable definition is omitted from the options without any
  * diagnostic here (the selection bar, which renders the option lists, owns the
  * omission warning).
@@ -101,37 +100,7 @@ describe('useHeatmapsSelectionModel', () => {
       result.current.model.selectClasses(['class-abc-123', 'class-alpha-456']);
     });
 
-    expect(result.current.model.selection.classIds).toEqual([
-      'class-abc-123',
-      'class-alpha-456',
-    ]);
-  });
-
-  it('expands selected definitions to the loaded class instance assignment IDs in definition order', () => {
-    const loadedClass = createClassFull({
-      assignments: [
-        createAssignmentPartial({ assignmentId: 'a1', definitionKey: 'def1', submissions: [] }),
-        createAssignmentPartial({ assignmentId: 'a2', definitionKey: 'def2', submissions: [] }),
-        createAssignmentPartial({ assignmentId: 'a3', definitionKey: 'def1', submissions: [] }),
-      ],
-    });
-    const { result } = renderSelectionModel({
-      classPartials: createClassPartials(),
-      assignmentDefinitionPartials: createAssignmentDefinitionPartials(),
-      loadedClasses: [loadedClass],
-    });
-
-    act(() => {
-      result.current.model.selectClasses(['class-abc-123']);
-    });
-    act(() => {
-      result.current.model.changeDefinitions(['def2', 'def1', 'def-missing']);
-    });
-
-    // Definition selection order first (def2's instance, then def1's), then
-    // class assignment order within the class (a1 before a3); def-missing has
-    // no instance in the class and contributes nothing.
-    expect(result.current.model.expandedAssignmentIds).toEqual(['a2', 'a1', 'a3']);
+    expect(result.current.state.selection.classIds).toEqual(['class-abc-123', 'class-alpha-456']);
   });
 
   it('omits an unresolvable definition from the options without logging; the selection bar owns the warning', () => {

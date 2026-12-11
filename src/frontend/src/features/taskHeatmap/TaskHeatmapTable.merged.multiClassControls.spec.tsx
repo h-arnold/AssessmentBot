@@ -22,7 +22,7 @@ import type {
   MergedHeatmapResult,
 } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import { mergeClassHeatmaps } from '@/services/dataAnalysis/heatmapAdapter.merged.multiClass';
-import { UNNAMED_CLASS_LABEL } from '@/features/shared/classDisplay';
+import { UNNAMED_CLASS_LABEL } from '@/features/shared/class/classDisplay';
 import { buildCell, getRenderedRowKeys } from '@/test/taskHeatmapTableTestHelpers';
 import {
   buildMediumMergedResult,

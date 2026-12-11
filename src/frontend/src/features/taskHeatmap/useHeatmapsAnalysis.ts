@@ -124,7 +124,6 @@ type AnalysedClassWithProjection = Readonly<{
   averagingResult: AveragingResult;
   /** The class's projection; null when a step's missing payload rode through. */
   classProjection: ClassHeatmapProjection | null;
-  selectedAssignmentIds: readonly string[];
 }>;
 
 /** One class's outcome from the per-class stage loop. */
@@ -254,7 +253,6 @@ function classifyClassStage(
         classFull,
         averagingResult: outcome.averagingResult,
         classProjection: outcome.classProjection,
-        selectedAssignmentIds,
       },
     };
   }

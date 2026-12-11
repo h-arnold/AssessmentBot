@@ -282,8 +282,9 @@ The standalone Heatmaps page hook is split along its seams so each stays below t
 
 The delivered selection seam derives everything the cascade needs at dispatch time:
 `deriveHeatmapsSelectionOptions` is the single derivation of the class, topic and
-definition option lists — the hook memoises it and the shared test harness calls it
-directly, so the bar receives the lists as props and no consumer re-derives them — and
+definition option lists — the hook memoises the derivation and reuses its returned
+resolved-definition map for the availability map, and the shared test helpers call the
+same derivation, so the bar receives the lists as props and no consumer re-derives them — and
 `expandDefinitionAssignmentIds` expands selected definitions into instance assignment IDs
 in definition click order, then selected-class order, then `ClassFull.assignments` order
 within each class.

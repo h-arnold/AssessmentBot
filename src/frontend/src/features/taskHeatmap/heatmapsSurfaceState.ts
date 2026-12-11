@@ -133,66 +133,6 @@ export function computeServiceError(
 }
 
 /**
- * Derive the combined surface state from the resolved inputs.
- *
- * Error precedence (first applicable wins): per-class query errors, then dataset
- * failures, then service-layer errors. When no blocking condition applies and the
- * class query is still pending, the surface is `loading`; otherwise `ready`. When
- * no class is selected, the surface is `ready` once the selector datasets are usable
- * (selector-only readiness) — the disabled class query is inert.
- *
- * @param {string | null} classId - The selected class ID.
- * @param {ClassFull | null} classFull - The class query data.
- * @param {boolean} isClassSuccess - Whether the class query succeeded.
- * @param {boolean} isClassError - Whether the class query errored.
- * @param {Error | null} classError - The class query error.
- * @param {boolean} isClassPending - Whether the class query is pending.
- * @param {PageDatasetState} adpDatasetState - The ADP dataset state.
- * @param {Error | null} analyserError - The analyser error.
- * @param {Error | null} adapterError - The adapter error.
- * @returns {HeatmapsSurfaceState} The combined surface state.
- */
-export function computeHeatmapsSurfaceState(
-  classId: string | null,
-  classFull: ClassFull | null,
-  isClassSuccess: boolean,
-  isClassError: boolean,
-  classError: Error | null,
-  isClassPending: boolean,
-  adpDatasetState: PageDatasetState,
-  analyserError: Error | null,
-  adapterError: Error | null
-): HeatmapsSurfaceState {
-  if (classId === null) {
-    const datasetError = computeDatasetBlockingError(adpDatasetState);
-    return datasetError === null
-      ? { status: 'ready' }
-      : { status: 'blocking', error: datasetError };
-  }
-
-  const queryError = computeQueryBlockingError(classFull, isClassSuccess, isClassError, classError);
-  if (queryError !== null) {
-    return { status: 'blocking', error: queryError };
-  }
-
-  const datasetError = computeDatasetBlockingError(adpDatasetState);
-  if (datasetError !== null) {
-    return { status: 'blocking', error: datasetError };
-  }
-
-  const serviceError = computeServiceError(adapterError, analyserError);
-  if (serviceError !== null) {
-    return { status: 'blocking', error: serviceError };
-  }
-
-  if (isClassPending) {
-    return { status: 'loading' };
-  }
-
-  return { status: 'ready' };
-}
-
-/**
  * The first exclusion of the supplied kind's error, or null.
  *
  * @param {readonly HeatmapsAnalysisExclusion[]} exclusions - The per-class exclusions.

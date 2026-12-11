@@ -88,7 +88,7 @@ import type { AssignmentDefinitionPartialsResponse } from '@/services/assignment
 import type { ClassPartial } from '@/services/googleClassrooms/classPartialsService';
 import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type { SelectionState } from './selectionCascade';
-import { resolveClassDisplayName } from '../shared/classDisplay';
+import { resolveClassDisplayName } from '../shared/class/classDisplay';
 import {
   useHeatmapsSelectionModel,
   useHeatmapsSelectionState,
@@ -333,9 +333,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
         classPartials?.find((candidate) => candidate.classId === exclusion.classId) ?? null;
       return {
         classId: exclusion.classId,
-        classLabel: resolveClassDisplayName(
-          document?.classFull.className ?? partial?.className ?? null
-        ),
+        classLabel: resolveClassDisplayName(document?.classFull.className ?? partial?.className),
         kind: exclusion.kind,
       };
     });

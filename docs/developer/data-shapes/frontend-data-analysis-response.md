@@ -871,7 +871,7 @@ Rules:
 - `rowKey` is the row identity; `studentId` remains present for accessible labels and
   embedded-path compatibility.
 - `className` is the resolved display name: the stored name when non-null, otherwise
-  `(unnamed class)` through the shared `features/shared/classDisplay.ts` helper; it deliberately
+  `(unnamed class)` through the shared `features/shared/class/classDisplay.ts` helper; it deliberately
   does not reuse `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL`.
 - `taskColumns` is deduplicated by `taskKey` across classes and ordered by first appearance in
   selected-class order; the surviving column keeps the first occurrence's identity. Each row's
@@ -889,7 +889,7 @@ The merged table consumes this shape structurally. `TaskHeatmapRow` (owner
 `className`, and `TaskHeatmapData` carries optional `selectedClassCount` — the Class-column
 visibility signal, read instead of `classIds.length` because it counts excluded and
 zero-instance classes too. The Class column, built by the shared
-`features/shared/classHeatmapColumns.tsx` → `buildClassColumn`, renders first and fixed at the
+`features/shared/class/classHeatmapColumns.tsx` → `buildClassColumn`, renders first and fixed at the
 start when `selectedClassCount` exceeds 1; an absent count (the embedded path) renders no Class
 column. Rows key on `record.rowKey ?? record.studentId`, and the table pre-sorts by student name
 only when rows carry no `classId`, so merged rows keep the merge's class → student-name →
@@ -956,7 +956,7 @@ content beside the error.
   default, so the caller owns the row identity: the embedded path passes the submission's
   `studentId`, the merged path the merged row identity `` `${classId}::${studentId}` ``.
 - The row-key composition is owned once by
-  `assembleMergedPreviewData.ts` → `buildMergedRowKey`, which the preview query builder
+  `heatmapAdapter.merged.multiClass.ts` → `buildMergedRowKey`, which the preview query builder
   (`heatmapsPreviewQueries.ts` → `buildPreviewInput`) consumes; no other preview-pipeline module
   constructs or parses a row key inline.
 - `AssignmentPreviewInput` (owner `features/taskHeatmap/assembleMergedPreviewData.ts`) carries
@@ -1468,9 +1468,9 @@ Analyser: `src/frontend/src/services/dataAnalysis/analysers/`
 
 Class summary analyser: `src/frontend/src/services/dataAnalysis/classSummaryAnalyser.ts` (single-owner `ClassSummaryAnalyser`), `src/frontend/src/services/dataAnalysis/classSummary.zod.ts` (strict in-memory `ClassSummarySchema`)
 
-Heatmap adapters: `src/frontend/src/services/dataAnalysis/heatmapAdapter.ts`, `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts` (per-class `ClassHeatmapProjection`), `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` (`mergeClassHeatmaps`)
-Heatmap table contract: `src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx` → `TaskHeatmapRow`, `TaskHeatmapData`; Class column builder `src/frontend/src/features/shared/classHeatmapColumns.tsx` → `buildClassColumn`
-Class display-name helper: `src/frontend/src/features/shared/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
+Heatmap adapters: `src/frontend/src/services/dataAnalysis/heatmapAdapter.ts`, `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts` (per-class `ClassHeatmapProjection`), `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` (`mergeClassHeatmaps`, `buildMergedRowKey`)
+Heatmap table contract: `src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx` → `TaskHeatmapRow`, `TaskHeatmapData`; Class column builder `src/frontend/src/features/shared/class/classHeatmapColumns.tsx` → `buildClassColumn`
+Class display-name helper: `src/frontend/src/features/shared/class/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
 Metric display: `src/frontend/src/services/dataAnalysis/metricDisplay/`
 Class-page adapter schema: `src/frontend/src/features/classPage/classPageAdapter.zod.ts`
 Class-page adapter card-rollup rule: `src/frontend/src/features/classPage/classPageAdapter.baselineCardRollup.ts` → `rollupCardCriteria` (baseline-mode card aggregates); `deriveBaselineTaskKeySet` (`src/frontend/src/services/dataAnalysis/analysers/attemptBaselineSelection.ts`)
@@ -1500,6 +1500,6 @@ Task preview derived shapes:
 ├── `src/frontend/src/features/taskHeatmap/buildCellPreviewLookup.ts` → `CellPreviewData`, `AssessmentError` (owners)
 ├── `src/frontend/src/features/taskHeatmap/assembleTaskPreviewData.ts` → `TaskPreviewData` assembly and `sourceState` derivation
 ├── `src/frontend/src/features/taskHeatmap/heatmapsPreviewQueries.ts` → `AssignmentPreviewInstance`, `AssignmentPreviewResult`, `AssignmentPreviewCombined`, instance pairing
-├── `src/frontend/src/features/taskHeatmap/assembleMergedPreviewData.ts` → merged lookup/status, `buildMergedRowKey`
+├── `src/frontend/src/features/taskHeatmap/assembleMergedPreviewData.ts` → merged lookup/status
 ├── `src/frontend/src/features/taskHeatmap/TaskMetricPreviewContent.tsx` → pending/failed/ready popover body; supplies `loading`
 └── `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` → `TaskPreviewData` and `TaskPreviewSourceState` (owners)

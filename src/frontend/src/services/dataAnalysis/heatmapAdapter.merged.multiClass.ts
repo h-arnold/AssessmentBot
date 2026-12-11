@@ -40,7 +40,7 @@ import type {
 import type { TaskDisplayMetric } from './dataAnalysis.zod';
 import { NOT_ATTEMPTED_METRIC } from './heatmapAdapter';
 import { compareStudentNames } from './compareStudentNames';
-import { resolveClassDisplayName } from '@/features/shared/classDisplay';
+import { resolveClassDisplayName } from '@/features/shared/class/classDisplay';
 
 /**
  * Separator joining a row's class ID and student ID in its merged `rowKey`.
@@ -52,6 +52,22 @@ import { resolveClassDisplayName } from '@/features/shared/classDisplay';
  * one.
  */
 const ROW_KEY_SEPARATOR = '::';
+
+/**
+ * Compose a merged row's opaque `rowKey` from its class ID and student ID.
+ *
+ * @remarks
+ * The single composition of the merged row identity. The merged preview lookup
+ * keys its cells by the same value, so a divergence would silently empty every
+ * merged preview; both layers import this helper instead of rebuilding it.
+ *
+ * @param {string} classId - The contributing class's ID.
+ * @param {string} studentId - The student's ID within the class.
+ * @returns {string} The composed row key.
+ */
+export function buildMergedRowKey(classId: string, studentId: string): string {
+  return `${classId}${ROW_KEY_SEPARATOR}${studentId}`;
+}
 
 /**
  * The shared not-attempted cell filling merged columns a row's class does not
@@ -137,6 +153,17 @@ function buildMergedRowCells(
 }
 
 /**
+ * Compare two resolved class display names, case-insensitively.
+ *
+ * @param {string} a - The first resolved class display name.
+ * @param {string} b - The second resolved class display name.
+ * @returns {number} Negative if `a` precedes `b`, positive if it follows, zero if equal.
+ */
+export function compareClassDisplayNames(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { sensitivity: 'base' });
+}
+
+/**
  * Compare two merged rows by resolved class display name, then by the shared
  * student-name ordering (which tie-breaks on `studentId`).
  *
@@ -145,9 +172,7 @@ function buildMergedRowCells(
  * @returns {number} Negative if `a` precedes `b`, positive if it follows, zero if equal.
  */
 function compareMergedRows(a: MergedHeatmapRow, b: MergedHeatmapRow): number {
-  const classCmp = a.className.localeCompare(b.className, undefined, {
-    sensitivity: 'base',
-  });
+  const classCmp = compareClassDisplayNames(a.className, b.className);
   if (classCmp !== 0) {
     return classCmp;
   }
@@ -201,7 +226,7 @@ export function mergeClassHeatmaps(
       const className = resolveClassDisplayName(projection.className);
       return projection.rows.map((row): MergedHeatmapRow => {
         return {
-          rowKey: `${projection.classId}${ROW_KEY_SEPARATOR}${row.studentId}`,
+          rowKey: buildMergedRowKey(projection.classId, row.studentId),
           classId: projection.classId,
           className,
           studentId: row.studentId,

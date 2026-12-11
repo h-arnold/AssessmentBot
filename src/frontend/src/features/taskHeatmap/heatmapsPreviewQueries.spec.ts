@@ -35,6 +35,7 @@ import type { AssignmentPreviewInput } from './assembleMergedPreviewData';
 import * as previewQueriesModule from './heatmapsPreviewQueries';
 import { assembleMergedPreviewData } from './assembleMergedPreviewData';
 import type { CellPreviewLookup } from './buildCellPreviewLookup';
+import { expandDefinitionAssignmentIds } from './useHeatmapsSelectionModel';
 import type { MergedHeatmapTaskColumn } from '@/services/dataAnalysis/heatmapAdapter.merged';
 
 /** `medium` class owning the mixed-outcome assignment. */
@@ -45,6 +46,9 @@ const SECOND_SHARED_CLASS_ID = 'class-2';
 
 /** Definition owning exactly one assignment instance in each shared class. */
 const SHARED_DEFINITION_KEY = 'definition-1-sheets';
+
+/** Definition owning repeated assignment instances in each shared class. */
+const REPEATED_DEFINITION_KEY = 'definition-0-slides';
 
 /** Assignment whose submissions carry mixed outcomes. */
 const MIXED_ASSIGNMENT_ID = 'assignment-0-1';
@@ -463,5 +467,33 @@ describe('heatmapsPreviewQueries class-aware preview input pairing', () => {
     expect(input.definitionKey).toBe(SHARED_DEFINITION_KEY);
     expect(input.lookup.get(rowKey)?.get(taskKey)).toBeDefined();
     expect(input.lookup.get(submission.studentId)).toBeUndefined();
+  });
+});
+
+describe('heatmapsPreviewQueries definition expansion ordering', () => {
+  it('expands definition keys in definition order, then class order, then ClassFull.assignments order', () => {
+    const loadedClasses = [canonicalClass(), canonicalClass(SECOND_SHARED_CLASS_ID)];
+    // The repeated definition is selected second although each class lists it first.
+    const definitionKeys = [SHARED_DEFINITION_KEY, REPEATED_DEFINITION_KEY];
+    const expected: string[] = [];
+    for (const definitionKey of definitionKeys) {
+      for (const classFull of loadedClasses) {
+        const ids = classFull.assignments
+          .filter((assignment) => assignment.assignmentDefinitionKey === definitionKey)
+          .map((assignment) => assignment.assignmentId);
+        if (ids.length === 0) {
+          throw new Error(
+            `heatmapsPreviewQueries spec: no ${definitionKey} in ${classFull.classId}.`
+          );
+        }
+        expected.push(...ids);
+      }
+    }
+    // Guard the fixture: a repeated instance makes the within-class order observable.
+    if (expected.length === definitionKeys.length * loadedClasses.length) {
+      throw new Error('heatmapsPreviewQueries spec: no repeated definition instances.');
+    }
+
+    expect(expandDefinitionAssignmentIds(definitionKeys, loadedClasses)).toEqual(expected);
   });
 });

@@ -286,7 +286,7 @@ export function HeatmapBuilderSurface(): JSX.Element {
     if (mergedResult !== null) {
       return (
         <Flex vertical gap={APP_GAP_MD}>
-          {selection.classIds.length === 1 && <SelectionSummary result={summaryResult} />}
+          <SelectionSummary result={summaryResult} />
           <Card size="small">
             <TaskHeatmapTable
               heatmapResult={mergedResult}

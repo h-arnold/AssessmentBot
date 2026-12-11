@@ -41,7 +41,7 @@ import {
   THIRD_CLASS_ID,
 } from '@/test/taskHeatmap/useHeatmapsAnalysisTestSupport';
 import { MEDIUM_ASSIGNMENT_DEFINITION_PARTIALS } from '@/test/taskHeatmap/heatmapsPipelineFixtures';
-import { resolveClassDisplayName } from '@/features/shared/classDisplay';
+import { resolveClassDisplayName } from '@/features/shared/class/classDisplay';
 import { pageContent } from '@/pages/pageContent';
 
 vi.mock('@/logging/frontendLogger', () => {

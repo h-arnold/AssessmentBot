@@ -38,7 +38,7 @@ import {
   THIRD_CLASS_ID,
 } from '@/test/taskHeatmap/useHeatmapsAnalysisTestSupport';
 import { createClassProjectionFor } from '@/test/dataAnalysis/heatmapFixtures';
-import { resolveClassDisplayName } from '@/features/shared/classDisplay';
+import { resolveClassDisplayName } from '@/features/shared/class/classDisplay';
 
 vi.mock('@/logging/frontendLogger', () => {
   return {

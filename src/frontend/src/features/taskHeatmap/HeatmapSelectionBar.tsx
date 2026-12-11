@@ -97,19 +97,6 @@ export type HeatmapSelectionBarProperties = Readonly<{
 }>;
 
 /**
- * One class assignment paired with its resolved warm-up definition partial.
- *
- * @remarks
- * `partial` is `null` when the assignment's `definitionKey` has no resolvable
- * partial; such assignments are omitted from the selectors and warned about.
- */
-type AssignmentPartialEntry = Readonly<{
-  assignmentId: string;
-  definitionKey: string;
-  partial: ReturnType<typeof getAssignmentDefinitionPartial>;
-}>;
-
-/**
  * Resolve the dependents' disabled reason and its `aria-describedby` node id.
  *
  * @remarks
@@ -167,33 +154,27 @@ export function HeatmapSelectionBar({
   changeDefinitions,
 }: HeatmapSelectionBarProperties): JSX.Element {
   // Single O(A) pass over the loaded class's assignments, resolving each
-  // definition partial exactly once to find the omissions the warning below
+  // definition partial exactly once to collect the omissions the warning below
   // reports; the option lists themselves arrive as derived props. Guarded on
   // `assignmentDefinitionPartials` being present so resolution happens only once
   // the warm-up data has resolved (not during the still-loading phase).
-  const assignmentPartialEntries = useMemo<AssignmentPartialEntry[]>(() => {
+  // Assignments whose `definitionKey` has no resolvable partial are omitted from
+  // the topic/assignment selectors; SPEC requires these omissions to be logged
+  // as warnings.
+  const omittedAssignmentIds = useMemo(() => {
     if (classFull === null || assignmentDefinitionPartials === null) {
       return [];
     }
-    return classFull.assignments.map((assignment) => {
-      return {
-        assignmentId: assignment.assignmentId,
-        definitionKey: assignment.assignmentDefinitionKey,
-        partial: getAssignmentDefinitionPartial(
+    return classFull.assignments
+      .filter((assignment) => {
+        const partial = getAssignmentDefinitionPartial(
           assignmentDefinitionPartials,
           assignment.assignmentDefinitionKey
-        ),
-      };
-    });
+        );
+        return partial === null;
+      })
+      .map((assignment) => assignment.assignmentId);
   }, [classFull, assignmentDefinitionPartials]);
-
-  // Assignments whose `definitionKey` has no resolvable partial are omitted from the
-  // topic/assignment selectors; SPEC requires these omissions to be logged as warnings.
-  const omittedAssignmentIds = useMemo(() => {
-    return assignmentPartialEntries
-      .filter((entry) => entry.partial === null)
-      .map((entry) => entry.assignmentId);
-  }, [assignmentPartialEntries]);
 
   // Idempotency guard: warn for each omitted id only once, even if the memo above
   // recomputes (e.g. on unrelated re-renders), per logging policy §3 (no double-logging).

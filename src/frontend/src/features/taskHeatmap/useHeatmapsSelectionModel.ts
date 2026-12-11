@@ -6,8 +6,7 @@
  * `useHeatmapsSelectionState` instantiates the `selectionCascadeReducer`
  * (extracted from `useHeatmapsPageData` so the selection state has one owner);
  * `useHeatmapsSelectionModel` derives everything the cascade needs at dispatch
- * time, the option lists for the three controls, and the expanded assignment
- * instances for the selected definitions.
+ * time and the option lists for the three controls.
  *
  * **Availability.** The reducer is pure and never reaches into class documents,
  * so this module derives the `AvailableDefinitions` map (definitionKey →
@@ -28,9 +27,11 @@
  *   silently. The selection bar renders the option lists, so it owns the
  *   omission warning; this module stays silent to keep one diagnostic per
  *   omitted assignment.
- * - The three lists are derived by the exported `deriveHeatmapsSelectionOptions`:
- *   the hook memoises its result and the shared test harness calls it directly,
- *   so the bar receives the lists as props instead of re-deriving them.
+ * - The three lists are derived by the exported `deriveHeatmapsSelectionOptions`,
+ *   which also returns the resolved-definition map it built: the hook memoises
+ *   the result and reuses that map for availability, and the shared test helpers
+ *   call it directly, so the bar receives the lists as props instead of
+ *   re-deriving them.
  *
  * **Expansion.** `expandDefinitionAssignmentIds` maps each selected definition
  * key to its assignment instances in the loaded selected classes, ordered by
@@ -59,7 +60,8 @@ import type { AssignmentDefinitionPartialsResponse } from '@/services/assignment
 import { getAssignmentDefinitionPartial } from '@/services/assignmentDefinition/assignmentDefinitionUtilities';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { ClassPartial } from '@/services/googleClassrooms/classPartialsService';
-import { resolveClassDisplayName } from '../shared/classDisplay';
+import { resolveClassDisplayName } from '../shared/class/classDisplay';
+import { expandDefinitionPreviewInstances } from './heatmapsPreviewQueries';
 import {
   INITIAL_SELECTION_STATE,
   selectionCascadeReducer,
@@ -80,6 +82,15 @@ export type HeatmapsSelectionOptions = Readonly<{
   /** Definition options, one per resolvable definition, narrowed by the active topics. */
   definitionOptions: readonly HeatmapsSelectionOption[];
 }>;
+
+/**
+ * The three option lists plus the resolved-definition map they were built from.
+ *
+ * @remarks The map lets the selection hook reuse the derivation's single
+ * definition scan for the availability map the cascade prunes against.
+ */
+type HeatmapsSelectionDerivation = HeatmapsSelectionOptions &
+  Readonly<{ resolvedDefinitions: ReadonlyMap<string, AssignmentDefinitionPartial> }>;
 
 /** Selection state and dispatch, instantiated once by the owning surface hook. */
 export type HeatmapsSelectionStateApi = Readonly<{
@@ -123,16 +134,12 @@ export type HeatmapsSelectionModelInputs = Readonly<{
 
 /** Complete selection API consumed by the Heatmaps surface. */
 export type HeatmapsSelectionModel = Readonly<{
-  /** Current selection state (same reference as the state hook's). */
-  selection: SelectionState;
   /** Class options derived from the warm-up class partials, sorted by label. */
   classOptions: readonly HeatmapsSelectionOption[];
   /** Topic options derived from the loaded selected classes, sorted by label. */
   topicOptions: readonly HeatmapsSelectionOption[];
   /** Definition options derived from the loaded selected classes, narrowed by the active topics. */
   definitionOptions: readonly HeatmapsSelectionOption[];
-  /** Instance assignment IDs expanded from the selected definitions across the loaded classes. */
-  expandedAssignmentIds: readonly string[];
   /** Select (or clear) the classes; atomically cascades topics + definitions via the reducer. */
   selectClasses: (classIds: readonly string[]) => void;
   /** Change the active topic set (narrows the definitions via the reducer). */
@@ -158,41 +165,11 @@ export function useHeatmapsSelectionState(): HeatmapsSelectionStateApi {
 }
 
 /**
- * Derive the availability map from the loaded selected classes.
- *
- * @param {ReadonlyArray<ClassFull>} loadedClasses - Loaded documents of the
- *   currently selected classes.
- * @param {AssignmentDefinitionPartialsResponse | null} assignmentDefinitionPartials -
- *   The warm-up definition partials used to resolve each definition's topic.
- * @returns {AvailableDefinitions} definitionKey → resolved primaryTopicKey for
- *   every resolvable definition present in a loaded selected class. Empty when
- *   the partials are not yet available.
- */
-function deriveAvailableDefinitions(
-  loadedClasses: ReadonlyArray<ClassFull>,
-  assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse | null
-): AvailableDefinitions {
-  const map = new Map<string, string>();
-  if (assignmentDefinitionPartials === null) {
-    return map;
-  }
-  for (const classFull of loadedClasses) {
-    for (const assignment of classFull.assignments) {
-      const definitionKey = assignment.assignmentDefinitionKey;
-      if (map.has(definitionKey)) {
-        continue;
-      }
-      const partial = getAssignmentDefinitionPartial(assignmentDefinitionPartials, definitionKey);
-      if (partial !== null) {
-        map.set(definitionKey, partial.primaryTopicKey);
-      }
-    }
-  }
-  return map;
-}
-
-/**
  * Expand selected definition keys into their assignment instance IDs.
+ *
+ * @remarks Projects the shared instance expansion
+ * ({@link expandDefinitionPreviewInstances}) to bare assignment IDs, so the
+ * definition → class → assignment walk has one implementation.
  *
  * @param {readonly string[]} definitionKeys - The selected definition keys, in
  *   click order.
@@ -207,17 +184,10 @@ export function expandDefinitionAssignmentIds(
   definitionKeys: readonly string[],
   loadedClasses: ReadonlyArray<ClassFull>
 ): readonly string[] {
-  const instanceIds: string[] = [];
-  for (const definitionKey of definitionKeys) {
-    for (const classFull of loadedClasses) {
-      for (const assignment of classFull.assignments) {
-        if (assignment.assignmentDefinitionKey === definitionKey) {
-          instanceIds.push(assignment.assignmentId);
-        }
-      }
-    }
-  }
-  return instanceIds;
+  return expandDefinitionPreviewInstances(
+    definitionKeys,
+    loadedClasses.map((classFull) => ({ classId: classFull.classId, classFull }))
+  ).map((instance) => instance.assignmentId);
 }
 
 /**
@@ -328,11 +298,12 @@ function deriveDefinitionOptions(
 }
 
 /**
- * Derive the three selector option lists in one pass.
+ * Derive the three selector option lists in one definition scan.
  *
  * @remarks
  * The single derivation of the Heatmaps selector options: the selection-model
- * hook memoises its result and the shared test harness calls it directly, so no
+ * hook memoises the result and reuses the returned resolved-definition map for
+ * the availability map, and the shared test helpers call it directly, so no
  * consumer re-derives the lists. A definition whose partial cannot be resolved
  * is omitted silently; the selection bar, which renders the lists, owns the
  * omission warning.
@@ -341,19 +312,20 @@ function deriveDefinitionOptions(
  * @param {AssignmentDefinitionPartialsResponse | null} assignmentDefinitionPartials - Warm-up definition partials; null until ready.
  * @param {ReadonlyArray<ClassFull>} loadedClasses - Loaded documents of the currently selected classes.
  * @param {readonly string[]} topicKeys - The active topic selection (empty means no constraint).
- * @returns {HeatmapsSelectionOptions} The three option lists.
+ * @returns {HeatmapsSelectionDerivation} The three option lists plus the resolved-definition map they were built from.
  */
 export function deriveHeatmapsSelectionOptions(
   classPartials: ClassPartial[] | null,
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse | null,
   loadedClasses: ReadonlyArray<ClassFull>,
   topicKeys: readonly string[]
-): HeatmapsSelectionOptions {
+): HeatmapsSelectionDerivation {
   const resolvedDefinitions = resolveLoadedDefinitions(loadedClasses, assignmentDefinitionPartials);
   return {
     classOptions: deriveClassOptions(classPartials),
     topicOptions: deriveTopicOptions(resolvedDefinitions),
     definitionOptions: deriveDefinitionOptions(resolvedDefinitions, topicKeys),
+    resolvedDefinitions,
   };
 }
 
@@ -375,25 +347,25 @@ export function useHeatmapsSelectionModel(
   const { selection, dispatch, classPartials, assignmentDefinitionPartials, loadedClasses } =
     inputs;
 
-  const availableDefinitions = useMemo<AvailableDefinitions>(
-    () => deriveAvailableDefinitions(loadedClasses, assignmentDefinitionPartials),
-    [loadedClasses, assignmentDefinitionPartials]
-  );
-
-  const { classOptions, topicOptions, definitionOptions } =
-    useMemo<HeatmapsSelectionOptions>(() => {
+  // One definition scan: the option derivation returns the resolved-partial
+  // map it built, which the availability map the reducer prunes against reuses.
+  const { classOptions, topicOptions, definitionOptions, resolvedDefinitions } =
+    useMemo<HeatmapsSelectionDerivation>(() => {
       return deriveHeatmapsSelectionOptions(
         classPartials,
         assignmentDefinitionPartials,
         loadedClasses,
         selection.topicKeys
       );
-    }, [assignmentDefinitionPartials, classPartials, loadedClasses, selection.topicKeys]);
+    }, [classPartials, assignmentDefinitionPartials, loadedClasses, selection.topicKeys]);
 
-  const expandedAssignmentIds = useMemo<readonly string[]>(
-    () => expandDefinitionAssignmentIds(selection.definitionKeys, loadedClasses),
-    [selection.definitionKeys, loadedClasses]
-  );
+  const availableDefinitions = useMemo<AvailableDefinitions>(() => {
+    const map = new Map<string, string>();
+    for (const [definitionKey, partial] of resolvedDefinitions) {
+      map.set(definitionKey, partial.primaryTopicKey);
+    }
+    return map;
+  }, [resolvedDefinitions]);
 
   const selectClasses = useCallback(
     (classIds: readonly string[]): void => {
@@ -421,11 +393,9 @@ export function useHeatmapsSelectionModel(
   }, [availableDefinitions, dispatch]);
 
   return {
-    selection,
     classOptions,
     topicOptions,
     definitionOptions,
-    expandedAssignmentIds,
     selectClasses,
     changeTopics,
     changeDefinitions,

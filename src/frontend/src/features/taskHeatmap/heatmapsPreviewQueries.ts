@@ -1,7 +1,8 @@
 import { type UseQueryResult } from '@tanstack/react-query';
 import type { AssignmentFull } from '@/services/assignmentAssessment/assignmentAssessment.zod';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
-import { buildMergedRowKey, type AssignmentPreviewInput } from './assembleMergedPreviewData';
+import { buildMergedRowKey } from '@/services/dataAnalysis/heatmapAdapter.merged.multiClass';
+import { type AssignmentPreviewInput } from './assembleMergedPreviewData';
 import { buildCellPreviewLookup, type CellPreviewLookup } from './buildCellPreviewLookup';
 
 /**

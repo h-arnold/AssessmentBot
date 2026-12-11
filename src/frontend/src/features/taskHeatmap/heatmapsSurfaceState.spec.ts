@@ -21,7 +21,6 @@ import {
   computeDatasetBlockingError,
   computeQueryBlockingError,
   computeServiceError,
-  computeHeatmapsSurfaceState,
   computeMultiClassSurfaceState,
 } from './heatmapsSurfaceState';
 import type { HeatmapsAnalysisExclusion } from './useHeatmapsAnalysis';
@@ -131,27 +130,6 @@ describe('heatmapsSurfaceState — computeServiceError (T-3)', () => {
 
   it('returns null when both service errors are absent', () => {
     expect(computeServiceError(null, null)).toBeNull();
-  });
-});
-
-describe('heatmapsSurfaceState — computeHeatmapsSurfaceState (T-N3)', () => {
-  it('derives a classNotFound blocking state when classFull is null and isSuccess is true', () => {
-    const state = datasetState();
-    const surface = computeHeatmapsSurfaceState(
-      'class-1',
-      null,
-      true,
-      false,
-      null,
-      false,
-      state,
-      null,
-      null
-    );
-    expect(surface).toEqual({
-      status: 'blocking',
-      error: { type: 'classNotFound' },
-    });
   });
 });
 
