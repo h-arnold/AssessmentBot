@@ -48,8 +48,9 @@ export class PostAnalysisFeedback {
    * reopen a notice the teacher already dismissed.
    */
   navigate(committedClassIds: readonly string[]): void {
+    const committed = new Set(committedClassIds);
     for (const [key, notice] of this.owned) {
-      if (committedClassIds.includes(notice.classId)) continue;
+      if (committed.has(notice.classId)) continue;
       notice.host.destroy(key);
       this.owned.delete(key);
     }

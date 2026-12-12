@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { App } from 'antd';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import type { ZodError } from 'zod';
 import { PostAnalysisFeedback } from './postAnalysisFeedback';
 import { completePostAnalysisInvalidation } from './postAnalysisInvalidation';
 import { logFrontendError } from '@/logging/frontendLogger';
@@ -41,16 +42,13 @@ interface AttachedClass {
   outcomes: PostAnalysisTaskOutcome[];
 }
 
-/** Copies the mutable working outcomes into an immutable published snapshot.
- * @param {ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]>} outcomesByClassId - Working outcomes.
- * @returns {ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]>} Detached snapshot.
+/** Recovers the claimed class identifier from a schema-invalid context.
+ * @param {PostAnalysisContext} input - Context that failed its schema check, so its shape is untrusted.
+ * @returns {string | undefined} The claimed class identifier when a non-empty string, otherwise undefined.
  */
-function copyClassOutcomes(
-  outcomesByClassId: ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]>
-): ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]> {
-  return new Map(
-    [...outcomesByClassId].map(([classId, outcomes]) => [classId, [...outcomes]] as const)
-  );
+function recoverInvalidContextClassId(input: PostAnalysisContext): string | undefined {
+  const classId: unknown = input.classFull?.classId;
+  return typeof classId === 'string' && classId !== '' ? classId : undefined;
 }
 
 /** Mount-owned attempt storage and observable state, not a server-data cache. */
@@ -79,14 +77,29 @@ class PostAnalysisOwner {
     return () => this.listeners.delete(listener);
   };
 
-  /** Publishes the current per-class task states.
-   * @param {ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]>} outcomesByClassId - Ordered per-class state snapshot.
+  /** Publishes the current per-class task states, sharing unchanged references.
+   * @param {ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]>} working - Mutable per-class outcomes for this attach.
+   * @param {ReadonlySet<string>} updatedClassIds - Classes whose outcomes changed since the last publish.
    * @returns {void} Notifies attached React subscribers.
+   * @remarks Only updated classes' arrays are copied; every unchanged class reuses
+   * the previous published reference, copied only when the class is new to the snapshot.
    */
   private publish(
-    outcomesByClassId: ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]>
+    working: ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]>,
+    updatedClassIds: ReadonlySet<string>
   ): void {
-    this.snapshot = { outcomesByClassId };
+    const previous = this.snapshot.outcomesByClassId;
+    const published = new Map<string, readonly PostAnalysisTaskOutcome[]>();
+    for (const [classId, outcomes] of working) {
+      const previousOutcomes = previous.get(classId);
+      published.set(
+        classId,
+        updatedClassIds.has(classId) || previousOutcomes === undefined
+          ? [...outcomes]
+          : previousOutcomes
+      );
+    }
+    this.snapshot = { outcomesByClassId: published };
     for (const listener of this.listeners) listener();
   }
 
@@ -98,8 +111,9 @@ class PostAnalysisOwner {
    * class that has since left the set resolves no generation and cannot publish.
    */
   navigate(committedClassIds: readonly string[]): void {
+    const committed = new Set(committedClassIds);
     for (const classId of this.feedbackGenerations.keys()) {
-      if (!committedClassIds.includes(classId)) this.feedbackGenerations.delete(classId);
+      if (!committed.has(classId)) this.feedbackGenerations.delete(classId);
     }
     for (const classId of committedClassIds) {
       if (!this.feedbackGenerations.has(classId)) this.feedbackGenerations.set(classId, {});
@@ -131,6 +145,9 @@ class PostAnalysisOwner {
    * @returns {() => void} Detaches publication without aborting active network work.
    * @remarks Entries run sequentially in array order: each class's task sequence settles
    * before the next class starts, so class writes never overlap inside one attach effect.
+   * A schema-invalid context never throws out of the effect: it is logged with its
+   * structured issues and recorded as one failed outcome per task, so the remaining
+   * classes continue.
    */
   attachAll(
     inputs: readonly PostAnalysisContext[],
@@ -145,24 +162,31 @@ class PostAnalysisOwner {
     // An empty context list is the explicit no-work request: it clears the
     // published state without validating a registry that will not run.
     if (inputs.length > 0) validatePostAnalysisTasks(tasks);
-    const entries: AttachedClass[] = inputs.map((input) => {
-      const context = PostAnalysisContextSchema.parse(input);
-      const classId = context.classFull.classId;
-      return {
+    const working = new Map<string, PostAnalysisTaskOutcome[]>();
+    const entries: AttachedClass[] = [];
+    for (const input of inputs) {
+      const parsed = PostAnalysisContextSchema.safeParse(input);
+      if (!parsed.success) {
+        this.isolateInvalidContext(working, input, tasks, parsed.error);
+        continue;
+      }
+      const classId = parsed.data.classFull.classId;
+      const outcomes = tasks.map((task): PostAnalysisTaskOutcome => {
+        return {
+          data: { taskId: task.id, status: 'pending' },
+          error: null,
+        };
+      });
+      working.set(classId, outcomes);
+      entries.push({
         input,
-        context,
+        context: parsed.data,
         classId,
         generation: this.feedbackGenerations.get(classId),
-        outcomes: tasks.map((task): PostAnalysisTaskOutcome => {
-          return {
-            data: { taskId: task.id, status: 'pending' },
-            error: null,
-          };
-        }),
-      };
-    });
-    const working = new Map(entries.map((entry) => [entry.classId, entry.outcomes] as const));
-    this.publish(copyClassOutcomes(working));
+        outcomes,
+      });
+    }
+    this.publish(working, new Set(working.keys()));
 
     const complete = async (): Promise<void> => {
       for (const entry of entries) {
@@ -197,7 +221,7 @@ class PostAnalysisOwner {
             taskAttempts.set(key, attempt);
           }
           entry.outcomes[index] = await attempt;
-          if (isAttached) this.publish(copyClassOutcomes(working));
+          if (isAttached) this.publish(working, new Set([entry.classId]));
           this.showFeedback(
             notification,
             entry.classId,
@@ -218,6 +242,35 @@ class PostAnalysisOwner {
     };
     void complete();
     return detach;
+  }
+
+  /** Isolates a schema-invalid context instead of throwing out of the attach effect.
+   * @param {Map<string, PostAnalysisTaskOutcome[]>} working - Mutable per-class outcomes for this attach.
+   * @param {PostAnalysisContext} input - Context that failed its schema check, so its shape is untrusted.
+   * @param {readonly PostAnalysisTaskDescriptor[]} tasks - Ordered descriptors, one failed outcome per task.
+   * @param {ZodError<PostAnalysisContext>} error - Structured schema diagnostics for the rejected input.
+   * @returns {void} Nothing; the class never runs.
+   */
+  private isolateInvalidContext(
+    working: Map<string, PostAnalysisTaskOutcome[]>,
+    input: PostAnalysisContext,
+    tasks: readonly PostAnalysisTaskDescriptor[],
+    error: ZodError<PostAnalysisContext>
+  ): void {
+    const classId = recoverInvalidContextClassId(input);
+    logFrontendError(
+      'usePostAnalysisTasks.attachAll',
+      error,
+      classId === undefined ? { zodIssues: error.issues } : { zodIssues: error.issues, classId }
+    );
+    // Without a recovered class ID this class cannot be keyed into the outcomes
+    // map, so the structured log above is its only diagnostic.
+    if (classId !== undefined) {
+      working.set(
+        classId,
+        tasks.map((task) => ({ data: { taskId: task.id, status: 'failed' }, error }))
+      );
+    }
   }
 
   /** Resolves task-owned source identity for feedback.
@@ -294,9 +347,9 @@ export function usePostAnalysisTasks(
     () => owner.attach(context, tasks, queryClient, notification),
     [owner, context, tasks, queryClient, notification, selectedClassId]
   );
-  const outcomes = useMemo(() => {
+  return useMemo(() => {
     const first = state.outcomesByClassId.values().next();
-    return first.done ? [] : [...first.value];
+    const outcomes = first.done ? [] : [...first.value];
+    return { outcomes };
   }, [state]);
-  return useMemo(() => ({ outcomes }), [outcomes]);
 }
