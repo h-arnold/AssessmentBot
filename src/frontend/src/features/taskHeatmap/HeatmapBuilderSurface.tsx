@@ -31,6 +31,7 @@
  */
 
 import type { JSX } from 'react';
+import { useMemo } from 'react';
 import { Alert, Button, Card, Empty, Flex, Result, Skeleton } from 'antd';
 import { RefreshCw } from 'lucide-react';
 import { PageTitleCard, PageNavCard } from '@/components/PageHeader/PageHeader';
@@ -175,17 +176,17 @@ function SelectionSummary({
  * the dependents' reason switches from the loading copy to the unavailable copy.
  *
  * @param {SelectionState} selection - The current selection state.
- * @param {readonly string[]} failedClassIds - IDs of the selected classes
+ * @param {ReadonlySet<string>} failedClassIds - IDs of the selected classes
  *   settled with no document.
  * @returns {boolean} `true` when classes are selected, none loaded and all failed.
  */
 function areAllSelectedClassesFailed(
   selection: SelectionState,
-  failedClassIds: readonly string[]
+  failedClassIds: ReadonlySet<string>
 ): boolean {
   return (
     selection.classIds.length > 0 &&
-    selection.classIds.every((classId) => failedClassIds.includes(classId))
+    selection.classIds.every((classId) => failedClassIds.has(classId))
   );
 }
 
@@ -224,21 +225,37 @@ export function HeatmapBuilderSurface(): JSX.Element {
     definitionOptions,
     assignmentDefinitionPartials,
     classFull,
+    classDocuments,
     failedClassIds,
     mergedResult,
     mergedPreview,
     surfaceState,
     isRefreshing,
+    isClassPartialsLoading,
     refetch,
     selectClasses,
     changeTopics,
     changeDefinitions,
   } = useHeatmapsPageData();
 
+  const failedClassIdSet = useMemo(() => new Set(failedClassIds), [failedClassIds]);
   const areAllSelectedClassesFailedNow = areAllSelectedClassesFailed(
     selection,
-    failedClassIds
+    failedClassIdSet
   );
+
+  // A selected class's query is loaded, failed or pending: pending means the
+  // selected class is absent from both the loaded documents and the failures.
+  // `some` returns false for an empty selection, so no length guard is needed.
+  const loadedClassIdSet = useMemo(
+    () => new Set(classDocuments.map((document) => document.classId)),
+    [classDocuments]
+  );
+  const isAnySelectedClassPending = useMemo(() => {
+    return selection.classIds.some(
+      (classId) => !loadedClassIdSet.has(classId) && !failedClassIdSet.has(classId)
+    );
+  }, [selection.classIds, loadedClassIdSet, failedClassIdSet]);
 
   // The summary hook is supplied the selected class's document only when
   // exactly one class is selected; for two or more the region is hidden — the
@@ -328,7 +345,9 @@ export function HeatmapBuilderSurface(): JSX.Element {
           topicOptions={topicOptions}
           definitionOptions={definitionOptions}
           assignmentDefinitionPartials={assignmentDefinitionPartials}
-          classFull={classFull}
+          classDocuments={classDocuments}
+          isClassPartialsLoading={isClassPartialsLoading}
+          isAnySelectedClassPending={isAnySelectedClassPending}
           allSelectedClassesFailed={areAllSelectedClassesFailedNow}
           selectClasses={selectClasses}
           changeTopics={changeTopics}

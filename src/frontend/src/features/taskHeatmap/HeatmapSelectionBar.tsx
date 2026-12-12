@@ -32,7 +32,7 @@
  * appears once. Topic labels use `primaryTopic`. Definitions whose
  * `definitionKey` has no resolvable partial are omitted from the option lists
  * by the selection model, and this bar warns via `logFrontendEvent` per
- * affected assignment.
+ * affected assignment, scanning every loaded selected class.
  *
  * The component is declarative and fully controlled by the owning hook
  * (`useHeatmapsPageData` via `useHeatmapsSelectionModel`); it holds no
@@ -81,8 +81,18 @@ export type HeatmapSelectionBarProperties = Readonly<{
   definitionOptions: readonly HeatmapsSelectionOption[];
   /** Warm-up assignment-definition partials (omitted-definition warning); null until ready. */
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse | null;
-  /** Per-class query data; null until a class is selected / loaded. */
-  classFull: ClassFull | null;
+  /** Loaded documents per selected class, in selected-class order (the facade's array). */
+  classDocuments: ReadonlyArray<{ classId: string; classFull: ClassFull }>;
+  /**
+   * Whether the warm-up class-partials dataset is still loading; disables the
+   * Classes control.
+   */
+  isClassPartialsLoading: boolean;
+  /**
+   * Whether any selected class's document query is still pending; shows the
+   * Classes control's loading indicator.
+   */
+  isAnySelectedClassPending: boolean;
   /**
    * Whether every selected class has settled as failed with no cached document;
    * switches the dependents' reason from the loading copy to the unavailable copy.
@@ -147,34 +157,42 @@ export function HeatmapSelectionBar({
   topicOptions,
   definitionOptions,
   assignmentDefinitionPartials,
-  classFull,
+  classDocuments,
+  isClassPartialsLoading,
+  isAnySelectedClassPending,
   allSelectedClassesFailed: areAllSelectedClassesFailed,
   selectClasses,
   changeTopics,
   changeDefinitions,
 }: HeatmapSelectionBarProperties): JSX.Element {
-  // Single O(A) pass over the loaded class's assignments, resolving each
-  // definition partial exactly once to collect the omissions the warning below
-  // reports; the option lists themselves arrive as derived props. Guarded on
+  // The first loaded document serves the dependents' reason derivation; the
+  // omission warning below scans every loaded selected class.
+  const classFull = classDocuments.at(0)?.classFull ?? null;
+
+  // One pass over every loaded class's assignments, resolving each definition
+  // partial exactly once to collect the omissions the warning below reports;
+  // the option lists themselves arrive as derived props. Guarded on
   // `assignmentDefinitionPartials` being present so resolution happens only once
   // the warm-up data has resolved (not during the still-loading phase).
   // Assignments whose `definitionKey` has no resolvable partial are omitted from
   // the topic/assignment selectors; SPEC requires these omissions to be logged
   // as warnings.
   const omittedAssignmentIds = useMemo(() => {
-    if (classFull === null || assignmentDefinitionPartials === null) {
+    if (assignmentDefinitionPartials === null) {
       return [];
     }
-    return classFull.assignments
-      .filter((assignment) => {
-        const partial = getAssignmentDefinitionPartial(
-          assignmentDefinitionPartials,
-          assignment.assignmentDefinitionKey
-        );
-        return partial === null;
-      })
-      .map((assignment) => assignment.assignmentId);
-  }, [classFull, assignmentDefinitionPartials]);
+    return classDocuments.flatMap((document) => {
+      return document.classFull.assignments
+        .filter((assignment) => {
+          const partial = getAssignmentDefinitionPartial(
+            assignmentDefinitionPartials,
+            assignment.assignmentDefinitionKey
+          );
+          return partial === null;
+        })
+        .map((assignment) => assignment.assignmentId);
+    });
+  }, [classDocuments, assignmentDefinitionPartials]);
 
   // Idempotency guard: warn for each omitted id only once, even if the memo above
   // recomputes (e.g. on unrelated re-renders), per logging policy §3 (no double-logging).
@@ -216,7 +234,8 @@ export function HeatmapSelectionBar({
           <Typography.Text id="heatmap-class-label">Classes</Typography.Text>
           <SelectAllDropdownHeader
             labelledBy="heatmap-class-label"
-            disabled={false}
+            disabled={isClassPartialsLoading}
+            loading={isClassPartialsLoading || isAnySelectedClassPending}
             placeholder={CLASS_PLACEHOLDER}
             notFoundContent="No classes available"
             controlName="classes"

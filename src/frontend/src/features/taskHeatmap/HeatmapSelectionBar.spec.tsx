@@ -41,12 +41,16 @@ import {
   EXPECTED_DEFINITION_OPTIONS,
   EXPECTED_TOPIC_OPTIONS,
   LayoutResizeObserver,
+  LOADED_CLASS_FULL,
   LOADED_CLASS_ID,
-  makeLoadedClassWithUnresolvableDefinition,
+  makeClassWithUnresolvableDefinition,
   readHeatmapsSelectionProbe,
   renderSelectionBar,
   REPEATED_DEFINITION,
   resolveClassOptionId,
+  SECOND_BOUNDARY_ASSIGNMENT_ID,
+  SECOND_LOADED_CLASS_FULL,
+  SECOND_LOADED_CLASS_ID,
   selectWrapper,
 } from '@/test/taskHeatmap/heatmapSelectionBarHarness';
 import { requireElement } from '@/test/shared/domGuards';
@@ -320,6 +324,55 @@ describe('HeatmapSelectionBar — search query outcomes', () => {
   });
 });
 
+describe('HeatmapSelectionBar — classes control busy states', () => {
+  it('disables the Classes control with a loading indicator while the warm-up class-partials dataset is loading', () => {
+    renderSelectionBar({
+      initialSelection: EMPTY_SELECTION,
+      classFull: null,
+      isClassPartialsLoading: true,
+    });
+
+    const classes = combobox('Classes');
+    expect(classes).toBeDisabled();
+    expect(selectWrapper(classes)).toHaveClass('ant-select-loading');
+  });
+
+  it('keeps the Classes control enabled with a loading indicator while a selected class query is pending and no document has loaded', () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+      classFull: null,
+      isAnySelectedClassPending: true,
+    });
+
+    const classes = combobox('Classes');
+    expect(classes).toBeEnabled();
+    expect(selectWrapper(classes)).toHaveClass('ant-select-loading');
+  });
+
+  it('keeps the Classes control enabled with a loading indicator while another selected class query is pending', () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+      isAnySelectedClassPending: true,
+    });
+
+    const classes = combobox('Classes');
+    expect(classes).toBeEnabled();
+    expect(selectWrapper(classes)).toHaveClass('ant-select-loading');
+  });
+
+  it('renders the Classes control enabled and not loading once every selected class has settled as failed', () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+      classFull: null,
+      allSelectedClassesFailed: true,
+    });
+
+    const classes = combobox('Classes');
+    expect(classes).toBeEnabled();
+    expect(selectWrapper(classes)).not.toHaveClass('ant-select-loading');
+  });
+});
+
 describe('HeatmapSelectionBar — omitted-definition warn', () => {
   beforeEach(() => {
     mockLogFrontendEvent.mockClear();
@@ -328,7 +381,7 @@ describe('HeatmapSelectionBar — omitted-definition warn', () => {
   it('emits a warn and omits the assignment whose definitionKey has no resolvable partial', async () => {
     renderSelectionBar({
       initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
-      classFull: makeLoadedClassWithUnresolvableDefinition(),
+      classFull: makeClassWithUnresolvableDefinition(LOADED_CLASS_FULL),
     });
 
     // The warn is the SPEC-mandated diagnostic for an omitted assignment; antd Select
@@ -345,6 +398,64 @@ describe('HeatmapSelectionBar — omitted-definition warn', () => {
         })
       );
     });
+    expect(mockLogFrontendEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns once for an assignment omitted from a second loaded class document', async () => {
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID, SECOND_LOADED_CLASS_ID],
+        topicKeys: [],
+        definitionKeys: [],
+      },
+      classDocuments: [
+        { classId: LOADED_CLASS_ID, classFull: LOADED_CLASS_FULL },
+        {
+          classId: SECOND_LOADED_CLASS_ID,
+          classFull: makeClassWithUnresolvableDefinition(SECOND_LOADED_CLASS_FULL),
+        },
+      ],
+    });
+
+    // The scan covers every loaded class document, not just the first, so the
+    // second document's omission is warned even though the first resolves cleanly.
+    await waitFor(() => {
+      expect(mockLogFrontendEvent).toHaveBeenCalledWith(
+        'warn',
+        expect.objectContaining({
+          context: 'HeatmapSelectionBar',
+          metadata: expect.objectContaining({ assignmentId: SECOND_BOUNDARY_ASSIGNMENT_ID }),
+        })
+      );
+    });
+    expect(mockLogFrontendEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('never re-warns for the same assignment across renders', async () => {
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID, SECOND_LOADED_CLASS_ID],
+        topicKeys: [],
+        definitionKeys: [],
+      },
+      classDocuments: [
+        { classId: LOADED_CLASS_ID, classFull: LOADED_CLASS_FULL },
+        {
+          classId: SECOND_LOADED_CLASS_ID,
+          classFull: makeClassWithUnresolvableDefinition(SECOND_LOADED_CLASS_FULL),
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(mockLogFrontendEvent).toHaveBeenCalledTimes(1);
+    });
+
+    // A selection change re-renders the bar; the idempotency guard must not
+    // re-warn for the already-reported assignment.
+    await user.click(combobox('Topics'));
+    await user.click(screen.getByRole('option', { name: firstTopicOption.label }));
+
     expect(mockLogFrontendEvent).toHaveBeenCalledTimes(1);
   });
 

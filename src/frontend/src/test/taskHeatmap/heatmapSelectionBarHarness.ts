@@ -88,6 +88,23 @@ export const LOADED_CLASS_ID: string = LOADED_CLASS_ENTRY[0];
 export const LOADED_CLASS_FULL: ClassFull = LOADED_CLASS_ENTRY[1];
 
 /**
+ * A second loaded corpus class document: named and distinct from
+ * `LOADED_CLASS_FULL`, for the multi-document suites.
+ */
+const SECOND_LOADED_CLASS_ENTRY = Object.entries(
+  JSON.parse(mediumClassesByIdRaw) as Record<string, ClassFull>
+).find(([classId, classFull]) => classId !== LOADED_CLASS_ID && classFull.className !== null);
+if (SECOND_LOADED_CLASS_ENTRY === undefined) {
+  throw new Error('Expected the medium corpus to hold a second named class.');
+}
+
+/** The second loaded corpus class's ID. */
+export const SECOND_LOADED_CLASS_ID: string = SECOND_LOADED_CLASS_ENTRY[0];
+
+/** The second loaded corpus class document. */
+export const SECOND_LOADED_CLASS_FULL: ClassFull = SECOND_LOADED_CLASS_ENTRY[1];
+
+/**
  * Definition options for the loaded class: one per unique resolvable definition,
  * in `ClassFull.assignments` first-appearance order, derived independently from
  * the committed corpus records.
@@ -155,13 +172,18 @@ export const BOUNDARY_DEFINITION_KEY = 'def-without-resolvable-partial';
 /** The assignment instance whose definition key the boundary clone re-points. */
 export const BOUNDARY_ASSIGNMENT_ID: string = LOADED_CLASS_FULL.assignments[0].assignmentId;
 
+/** The second corpus class's assignment instance the boundary clone re-points. */
+export const SECOND_BOUNDARY_ASSIGNMENT_ID: string =
+  SECOND_LOADED_CLASS_FULL.assignments[0].assignmentId;
+
 /**
- * Clone the loaded corpus class with one assignment re-pointed to an
+ * Clone a loaded class document with its first assignment re-pointed to an
  * unresolvable definition key (the corpus itself resolves every definition).
+ * @param {ClassFull} classFull - The corpus class document to clone.
  * @returns {ClassFull} The boundary class fixture.
  */
-export function makeLoadedClassWithUnresolvableDefinition(): ClassFull {
-  const clone = structuredClone(LOADED_CLASS_FULL);
+export function makeClassWithUnresolvableDefinition(classFull: ClassFull): ClassFull {
+  const clone = structuredClone(classFull);
   clone.assignments[0].assignmentDefinitionKey = BOUNDARY_DEFINITION_KEY;
   return clone;
 }
@@ -241,6 +263,22 @@ export type HeatmapsSelectionBarHarnessProperties = Readonly<{
   /** Loaded class document; null while no document has loaded. */
   classFull: ClassFull | null;
   /**
+   * Loaded documents per selected class, in selected-class order, as the bar's
+   * `classDocuments` prop; when omitted, the single `classFull` document (or
+   * none) stands in.
+   */
+  classDocuments?: ReadonlyArray<{ classId: string; classFull: ClassFull }>;
+  /**
+   * Whether the warm-up class-partials dataset is still loading; defaults to
+   * false (every selected class settled).
+   */
+  isClassPartialsLoading?: boolean;
+  /**
+   * Whether any selected class's document query is still pending; defaults to
+   * false.
+   */
+  isAnySelectedClassPending?: boolean;
+  /**
    * Whether every selected class has settled as failed with no cached document.
    * The owning surface derives this from its loaded, failed and deferred class
    * id lists; the bar uses it to switch the dependents' reason from the
@@ -261,12 +299,7 @@ export function renderHeatmapsSelectionBarHarness(
   properties: HeatmapsSelectionBarHarnessProperties
 ): void {
   const availableDefinitions = new Map(
-    properties.assignmentDefinitionPartials.map((partial) => {
-      return [
-        partial.definitionKey,
-        partial.primaryTopicKey,
-      ];
-    })
+    properties.assignmentDefinitionPartials.map((partial) => [partial.definitionKey, partial.primaryTopicKey])
   );
 
   /**
@@ -275,12 +308,19 @@ export function renderHeatmapsSelectionBarHarness(
    */
   function SelectionHarness(): JSX.Element {
     const [selection, dispatch] = useReducer(selectionCascadeReducer, properties.initialSelection);
+    // Loaded documents per selected class, defaulting to the single `classFull`
+    // document when the suite supplies no list.
+    const classDocuments =
+      properties.classDocuments ??
+      (properties.classFull === null
+        ? []
+        : [{ classId: properties.classFull.classId, classFull: properties.classFull }]);
     // The bar consumes the production option derivation, exactly as the
     // page-data hook does; the harness keeps no option logic of its own.
     const { classOptions, topicOptions, definitionOptions } = deriveHeatmapsSelectionOptions(
       properties.classPartials,
       properties.assignmentDefinitionPartials,
-      properties.classFull === null ? [] : [properties.classFull],
+      classDocuments.map((document) => document.classFull),
       selection.topicKeys
     );
 
@@ -293,7 +333,9 @@ export function renderHeatmapsSelectionBarHarness(
         topicOptions,
         definitionOptions,
         assignmentDefinitionPartials: properties.assignmentDefinitionPartials,
-        classFull: properties.classFull,
+        classDocuments,
+        isClassPartialsLoading: properties.isClassPartialsLoading ?? false,
+        isAnySelectedClassPending: properties.isAnySelectedClassPending ?? false,
         allSelectedClassesFailed: properties.allSelectedClassesFailed ?? false,
         selectClasses: (classIds: readonly string[]) =>
           dispatch({ type: 'changeClassIds', classIds, availableDefinitions }),
@@ -325,6 +367,13 @@ export function readHeatmapsSelectionProbe(): SelectionState {
 export type HarnessProperties = Readonly<{
   initialSelection: SelectionState;
   classFull?: ClassFull | null;
+  /** Loaded documents per selected class; when omitted, the `classFull` document stands in. */
+  classDocuments?: ReadonlyArray<{ classId: string; classFull: ClassFull }>;
+  /** Whether the warm-up class-partials dataset is still loading. */
+  isClassPartialsLoading?: boolean;
+  /** Whether any selected class's document query is still pending. */
+  isAnySelectedClassPending?: boolean;
+  /** Whether every selected class has settled as failed with no cached document. */
   allSelectedClassesFailed?: boolean;
 }>;
 
@@ -336,6 +385,9 @@ export type HarnessProperties = Readonly<{
 export function renderSelectionBar({
   initialSelection,
   classFull,
+  classDocuments,
+  isClassPartialsLoading,
+  isAnySelectedClassPending,
   allSelectedClassesFailed,
 }: HarnessProperties): void {
   renderHeatmapsSelectionBarHarness({
@@ -343,6 +395,9 @@ export function renderSelectionBar({
     classPartials: MEDIUM_CLASS_PARTIALS,
     assignmentDefinitionPartials: MEDIUM_DEFINITION_PARTIALS,
     classFull: classFull === undefined ? LOADED_CLASS_FULL : classFull,
+    classDocuments,
+    isClassPartialsLoading,
+    isAnySelectedClassPending,
     allSelectedClassesFailed,
   });
 }

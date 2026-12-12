@@ -144,6 +144,7 @@ function makePageData(overrides: Partial<HeatmapsPageData> = {}): HeatmapsPageDa
     changeTopics: vi.fn(),
     changeDefinitions: vi.fn(),
     isRefreshing: false,
+    isClassPartialsLoading: false,
     refetch: vi.fn(),
   };
   const merged = { ...base, ...overrides };

@@ -144,6 +144,8 @@ export type HeatmapsPageData = Readonly<{
   changeDefinitions: (definitionKeys: readonly string[]) => void;
   /** `true` while owned queries fetch or the deferred pipeline inputs lag the selection (accessible busy semantics). */
   isRefreshing: boolean;
+  /** `true` while the warm-up class-partials dataset has no data; false once it settles. */
+  isClassPartialsLoading: boolean;
   /** Manual refresh: re-runs every class query + ADP dataset + enabled assignment queries. */
   refetch: () => void;
 }>;
@@ -424,6 +426,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     changeTopics: selectionModel.changeTopics,
     changeDefinitions: selectionModel.changeDefinitions,
     isRefreshing,
+    isClassPartialsLoading: classPartialsQuery.isPending,
     refetch,
   };
 }

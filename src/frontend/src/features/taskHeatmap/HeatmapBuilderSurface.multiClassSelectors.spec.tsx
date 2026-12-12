@@ -24,6 +24,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@/test/abClass/postAnalysisHookMockSetup';
 import '@/test/taskHeatmap/useHeatmapsPageData.mockSetup';
+import { selectWrapper } from '@/test/taskHeatmap/heatmapSelectionBarHarness';
 import {
   installClassQueryWaves,
   installMediumPipelineDoubles,
@@ -124,6 +125,23 @@ function renderWithClassWaves(waves: ReadonlyMap<string, ClassQueryWave>): void 
 }
 
 describe('HeatmapBuilderSurface — dependent control states across the class-query lifecycle', () => {
+  it('disables the Classes control with a loading indicator and the dependents with the no-class reason during warm-up', () => {
+    installMediumWarmupDatasets({ classDatasetIsPending: true });
+    installClassQueryWaves(new Map<string, ClassQueryWave>());
+    installMediumPipelineDoubles();
+    renderHeatmapsSurfaceWithNotificationHost();
+
+    const classes = screen.getByRole('combobox', { name: /classes/i });
+    expect(classes).toBeDisabled();
+    expect(selectWrapper(classes)).toHaveClass('ant-select-loading');
+
+    for (const name of [/topics/i, /assignments/i]) {
+      const control = screen.getByRole('combobox', { name });
+      expect(control).toBeDisabled();
+      expect(control).toHaveAccessibleDescription(pageContent.heatmaps.selectionDisabledReason);
+    }
+  });
+
   it('disables the dependent controls with the no-class reason while no class is selected', () => {
     renderWithClassWaves(new Map<string, ClassQueryWave>());
 
@@ -239,7 +257,9 @@ describe('HeatmapBuilderSurface — option content under a blocking surface with
       expect(screen.getByRole('combobox', { name })).not.toHaveAttribute('aria-describedby');
     }
     await user.click(screen.getByRole('combobox', { name: /assignments/i }));
-    expect(await screen.findByRole('option', { name: SHARED_DEFINITION_LABEL })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('option', { name: SHARED_DEFINITION_LABEL })
+    ).toBeInTheDocument();
   });
 
   it('keeps the dependent controls populated when a definition dataset refetch error retained cached data', async () => {
@@ -263,7 +283,9 @@ describe('HeatmapBuilderSurface — option content under a blocking surface with
       expect(screen.getByRole('combobox', { name })).not.toHaveAttribute('aria-describedby');
     }
     await user.click(screen.getByRole('combobox', { name: /assignments/i }));
-    expect(await screen.findByRole('option', { name: SHARED_DEFINITION_LABEL })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('option', { name: SHARED_DEFINITION_LABEL })
+    ).toBeInTheDocument();
   });
 
   it('keeps the dependent controls populated when the merged preview assembly throws', async () => {
@@ -289,6 +311,8 @@ describe('HeatmapBuilderSurface — option content under a blocking surface with
       expect(screen.getByRole('combobox', { name })).not.toHaveAttribute('aria-describedby');
     }
     await user.click(screen.getByRole('combobox', { name: /assignments/i }));
-    expect(await screen.findByRole('option', { name: SHARED_DEFINITION_LABEL })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('option', { name: SHARED_DEFINITION_LABEL })
+    ).toBeInTheDocument();
   });
 });

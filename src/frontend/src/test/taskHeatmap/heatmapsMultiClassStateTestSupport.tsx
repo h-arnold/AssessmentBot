@@ -109,6 +109,11 @@ export const MEDIUM_DEFINITION_DATASETS: Readonly<{
 
 /** Options for the medium warm-up dataset installer. */
 export type MediumWarmupOptions = Readonly<{
+  /**
+   * The class-partials dataset's pending flag; defaults to false (the canonical
+   * registry loaded), so a suite can pin the warm-up loading state.
+   */
+  classDatasetIsPending?: boolean;
   /** The definition dataset scenario; defaults to the ready registry. */
   definitionDataset?: DefinitionDatasetScenario;
   /** Extra definition partials added to the canonical registry. */
@@ -132,7 +137,10 @@ export function installMediumWarmupDatasets(options: MediumWarmupOptions = {}): 
     (datasetKey: StartupWarmupDatasetKey) => {
       if (datasetKey === 'classPartials') {
         return {
-          query: createMockQueryResult({ data: MEDIUM_CLASS_PARTIALS }),
+          query: createMockQueryResult({
+            data: options.classDatasetIsPending === true ? null : MEDIUM_CLASS_PARTIALS,
+            isPending: options.classDatasetIsPending === true,
+          }),
           datasetState: createDatasetState(),
         };
       }

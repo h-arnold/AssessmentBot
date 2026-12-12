@@ -46,6 +46,11 @@ export type SelectAllDropdownHeaderProperties = Readonly<{
   describedBy?: string;
   /** Whether the control is disabled; the dependent controls disable until a class document has loaded. */
   disabled: boolean;
+  /**
+   * Whether the Select shows its loading indicator; only the Classes control
+   * passes it, while the warm-up dataset or any selected class query settles.
+   */
+  loading?: boolean;
   /** Placeholder shown before a value is selected. */
   placeholder: string;
   /** Copy shown when no option matches the query. */
@@ -203,6 +208,7 @@ export function SelectAllDropdownHeader({
   labelledBy,
   describedBy,
   disabled,
+  loading,
   placeholder,
   notFoundContent,
   controlName,
@@ -286,6 +292,7 @@ export function SelectAllDropdownHeader({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       disabled={disabled}
+      loading={loading}
       mode="multiple"
       allowClear
       showSearch={{

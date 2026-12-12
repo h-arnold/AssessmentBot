@@ -16,24 +16,18 @@
  * rather than `PostAnalysisTaskOutcome`.
  */
 
+import type { App } from 'antd';
+
 /**
  * The minimal notification-host surface the owner publishes through: the App
- * context's `warning` and per-key `destroy`. The full `NotificationInstance`
- * satisfies it structurally, and the shared host doubles mirror it with
- * recorded calls.
+ * context's `warning` and per-key `destroy`, narrowed from the real Ant Design
+ * instance. The full `NotificationInstance` satisfies it structurally, and the
+ * shared host doubles mirror it with recorded calls.
  */
-type PartialClassNoticeHost = Readonly<{
-  warning: (config: {
-    key: string;
-    title: string;
-    description: string;
-    duration: number;
-    closable: boolean;
-    role: 'status';
-    onClose: () => void;
-  }) => void;
-  destroy: (key: string) => void;
-}>;
+type PartialClassNoticeHost = Pick<
+  ReturnType<typeof App.useApp>['notification'],
+  'warning' | 'destroy'
+>;
 
 /** The failure kinds the Heatmaps exclusion taxonomy reports. */
 export type PartialClassNoticeKind = 'load' | 'analysis' | 'projection';
