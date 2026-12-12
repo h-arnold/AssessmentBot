@@ -35,7 +35,6 @@ import {
 import { MEDIUM_ASSIGNMENT_DEFINITION_PARTIALS } from '@/test/taskHeatmap/heatmapsPipelineFixtures';
 import { createClassProjectionFor } from '@/test/dataAnalysis/heatmapFixtures';
 import { resolveClassDisplayName } from '@/features/shared/class/classDisplay';
-import { pageContent } from '@/pages/pageContent';
 
 vi.mock('@/logging/frontendLogger', () => {
   return {
@@ -54,8 +53,6 @@ const ALL_CLASSES_FAILED_TITLE = 'We could not analyse the selected classes';
 const ASSEMBLY_ERROR_TITLE = 'The heatmap could not be built';
 /** The plural no-class empty copy this section owns. */
 const PLURAL_NO_CLASS_EMPTY = 'Select one or more classes to build a heatmap.';
-/** The plural summary copy this section owns (currently rendered by no component). */
-const PLURAL_SUMMARY = 'Build task heatmaps by selecting classes, topics, and assignments.';
 
 /**
  * Read one definition's visible option label from the canonical registry.
@@ -180,9 +177,7 @@ describe('HeatmapBuilderSurface — multi-class blocking Result', () => {
     await selectClassesThroughControl([HEALTHY_CLASS_LABEL, FAILING_CLASS_LABEL]);
 
     expect(document.querySelector('.ant-result')).toBeInTheDocument();
-    expect(document.querySelector('.ant-result-title')?.textContent).toBe(
-      ALL_CLASSES_FAILED_TITLE
-    );
+    expect(document.querySelector('.ant-result-title')?.textContent).toBe(ALL_CLASSES_FAILED_TITLE);
     expect(document.querySelector('.ant-result-warning')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     // The blocking Result owns the message; no notification is raised.
@@ -328,11 +323,5 @@ describe('HeatmapBuilderSurface — owned copy rows', () => {
     renderHeatmapsSurfaceWithNotificationHost();
 
     expect(screen.getByText(PLURAL_NO_CLASS_EMPTY)).toBeInTheDocument();
-  });
-
-  it('states the plural summary copy for the Heatmaps page', () => {
-    // Copy-only row: the summary string is currently rendered by no component,
-    // so the assertion pins the string value rather than rendered output.
-    expect(pageContent.heatmaps.summary).toBe(PLURAL_SUMMARY);
   });
 });

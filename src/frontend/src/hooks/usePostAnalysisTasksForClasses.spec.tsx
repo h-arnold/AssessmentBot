@@ -2,12 +2,9 @@
  * Multi-context post-analysis lifecycle: sequential processing and queued writes.
  *
  * @remarks
- * RED PHASE: `@/hooks/usePostAnalysisTasksForClasses` is the multi-context
- * deliverable and does not exist yet, so this suite fails at module resolution
- * until the hook is implemented. Once it exists, the cases pin that one attach
- * effect processes entries one class at a time in array order (never concurrent)
- * and that each class's metadata write still reserves the shared
- * `classesBulkMutation` queued lane.
+ * The cases pin that one attach effect processes entries one class at a time in
+ * array order (never concurrent) and that each class's metadata write still
+ * reserves the shared `classesBulkMutation` queued lane.
  */
 
 import { act, cleanup, waitFor } from '@testing-library/react';

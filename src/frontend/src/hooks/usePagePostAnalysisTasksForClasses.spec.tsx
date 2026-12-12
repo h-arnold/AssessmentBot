@@ -2,15 +2,12 @@
  * Page-level multi-class post-analysis wrapper.
  *
  * @remarks
- * RED PHASE: `usePagePostAnalysisTasksForClasses` is the page wrapper
- * deliverable and is not exported by `usePagePostAnalysisTasks.ts` yet, so this
- * suite fails when the hook is called until it is implemented. The cases bind
- * the wrapper's contract through the real multi-context lifecycle: it builds
- * one context per analysed-class entry in selected-class order, only while the
- * surface is ready, forwards the committed selection for feedback lifetime, and
- * keeps its registry and context inputs memoised across an unrelated re-render.
- * The task registry is replaced with a local probe so no metadata write or
- * transport is involved.
+ * The cases bind the wrapper's contract through the real multi-context
+ * lifecycle: it builds one context per analysed-class entry in selected-class
+ * order, only while the surface is ready, forwards the committed selection for
+ * feedback lifetime, and keeps its registry and context inputs memoised across
+ * an unrelated re-render. The task registry is replaced with a local probe so no
+ * metadata write or transport is involved.
  */
 
 import { useLayoutEffect } from 'react';

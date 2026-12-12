@@ -2,13 +2,10 @@
  * Multi-context post-analysis feedback: per-class notice identity and lifetime.
  *
  * @remarks
- * RED PHASE: `@/hooks/usePostAnalysisTasksForClasses` is the multi-context
- * deliverable and does not exist yet, so this suite fails at module resolution
- * until the hook is implemented. Once it exists, the cases pin that each class's
- * metadata warning has its own key (a failure for one class neither suppresses
- * nor destroys another's notice), that removing a class destroys only its own
- * notices, and that shrinking the committed selection destroys the departed
- * class's notices without reopening them.
+ * The cases pin that each class's metadata warning has its own key (a failure
+ * for one class neither suppresses nor destroys another's notice), that removing
+ * a class destroys only its own notices, and that shrinking the committed
+ * selection destroys the departed class's notices without reopening them.
  */
 
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
