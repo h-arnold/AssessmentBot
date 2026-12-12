@@ -107,7 +107,6 @@ describe('useHeatmapsPageData — deferred selection derivation', () => {
     const view: HeatmapsView = renderHook(() => useHeatmapsPageData(), { wrapper });
     await selectReadyClassWithDefinitions(view, ['def1']);
 
-    const analyserBefore = view.result.current.analyserResult;
     const mergedBefore = view.result.current.mergedResult;
     expect(mergedBefore).not.toBeNull();
     mockAnalyse.mockClear();
@@ -120,7 +119,6 @@ describe('useHeatmapsPageData — deferred selection derivation', () => {
     // The selector state is urgent: the new selection is visible immediately.
     expect(view.result.current.selection.definitionKeys).toEqual(['def1', 'def2']);
     // Everything derived from the selection still reflects the committed value.
-    expect(view.result.current.analyserResult).toBe(analyserBefore);
     expect(view.result.current.mergedResult).toBe(mergedBefore);
     expect(mockAnalyse).not.toHaveBeenCalled();
     // Assembly depends only on deferred inputs, so the urgent render does not rebuild it.
@@ -250,15 +248,20 @@ describe('useHeatmapsPageData — empty to selected transition', () => {
     // The urgent selection is published, but the derived pipeline is still empty:
     // this is the intended transient where the surface shows its skeleton.
     expect(view.result.current.selection.definitionKeys).toEqual(['def1']);
-    expect(view.result.current.analyserResult).toBeNull();
     expect(view.result.current.mergedResult).toBeNull();
     expect(view.result.current.isRefreshing).toBe(true);
     expect(view.result.current.error).toBeNull();
     expect(view.result.current.surfaceState).toEqual({ status: 'ready' });
 
     await settleDeferredSelection(view.rerender);
-    expect(view.result.current.analyserResult).not.toBeNull();
     expect(view.result.current.mergedResult).not.toBeNull();
+    // The mocked analyser output reached the merged projection for the
+    // selected definition's instance.
+    expect(
+      view.result.current.mergedResult?.sourceAssignments.map(
+        (assignment) => assignment.assignmentId
+      )
+    ).toEqual(['a1']);
     expect(view.result.current.isRefreshing).toBe(false);
   });
 });

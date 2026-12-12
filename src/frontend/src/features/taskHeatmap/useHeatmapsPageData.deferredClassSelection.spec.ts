@@ -170,12 +170,12 @@ describe('useHeatmapsPageData — deferred class addition', () => {
 
     await settleDeferredSelection(view.rerender);
 
-    // Once the deferral settles, the committed classIds array is exposed as
-    // deferredClassIds and the per-class pipeline analyses every loaded class
-    // in it: exactly one analyse call per deferred class, each shaped to its
-    // own class under a one-class filter, never a class outside the deferred
-    // set.
-    expect(view.result.current.deferredClassIds).toEqual([DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+    // Once the deferral settles, the per-class pipeline analyses every loaded
+    // class in the committed deferred selection: exactly one analyse call per
+    // deferred class, each shaped to its own class under a one-class filter,
+    // never a class outside the deferred set. The analyse calls are the
+    // deferred selection's observable trace; the facade does not expose the
+    // deferred array itself.
     const settledAnalyseInputs = mockAnalyse.mock.calls.map((call) => call[0] as AnalyserCallInput);
     expect(settledAnalyseInputs).toHaveLength(TWO_CLASS_ANALYSE_CALLS);
     [DEFAULT_CLASS_ID, OTHER_CLASS_ID].forEach((classId, index) => {

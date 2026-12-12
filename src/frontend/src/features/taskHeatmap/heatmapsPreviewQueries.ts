@@ -167,10 +167,10 @@ export function buildPreviewInput(
  * Pairing is by `(classId, assignmentId)` so a definition shared across classes
  * pairs each class's instance to its own result. An instance absent from the
  * supplied preview results (for example when the deferred selection advances to
- * an instance whose committed preview result has not settled) is synthesised as
+ * an instance whose deferred preview result has not settled) is synthesised as
  * a pending input, mirroring a not-yet-returned fetch, so assembly never sees a
  * missing input and no error flash is raised. The `assembleMergedPreviewData`
- * missing-input throw remains the fail-loud wiring-regression invariant.
+ * missing-input throw remains the fail-loud wiring-regression guard.
  */
 export function buildPreviewInputsForInstances(
   instances: ReadonlyArray<AssignmentPreviewInstance>,

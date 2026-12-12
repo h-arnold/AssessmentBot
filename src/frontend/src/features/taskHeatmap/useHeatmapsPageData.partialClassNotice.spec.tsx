@@ -205,19 +205,27 @@ describe('useHeatmapsPageData — partial-class notification', () => {
     expect(view.result.current.surfaceState.status).toBe('loading');
     expect(warning).not.toHaveBeenCalled();
 
-    // The pending class settles as a load failure: the notice names it.
+    // The pending class settles as a load failure: the notice names it. The
+    // settled wave's shrink prune and deferred catch-up re-run the pipeline,
+    // and each re-render re-syncs the unchanged set, so the assertions pin the
+    // owner's contract — one open key, updated in place with the latest
+    // content — rather than a raw warning count.
     waves.set(THIRD_CLASS_ID, rejectedWithoutDocument(FIRST_READ_REJECTION));
     act(() => {
       view.rerender();
     });
 
-    expect(warning).toHaveBeenCalledTimes(1);
-    expect(warning.mock.calls[0][0]).toEqual(
-      expect.objectContaining({
-        title: NOTICE_TITLE,
-        description: `${FAILING_CLASS_LABEL} could not be loaded.`,
-      })
-    );
+    expect(warning).toHaveBeenCalled();
+    const noticeKeys = warning.mock.calls.map((call) => call[0].key as string);
+    expect(new Set(noticeKeys).size).toBe(1);
+    for (const call of warning.mock.calls) {
+      expect(call[0]).toEqual(
+        expect.objectContaining({
+          title: NOTICE_TITLE,
+          description: `${FAILING_CLASS_LABEL} could not be loaded.`,
+        })
+      );
+    }
   });
 
   it('updates the notice in place while a refresh keeps the class failed and destroys it once a refresh fixes it', () => {

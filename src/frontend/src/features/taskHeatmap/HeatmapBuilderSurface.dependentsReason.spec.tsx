@@ -33,9 +33,7 @@ describe('HeatmapBuilderSurface — dependents reason derivation', () => {
       selection: { classIds: ['class-1', 'class-2'], topicKeys: [], definitionKeys: [] },
       classFull: null,
       classDocuments: [],
-      loadedClassIds: [],
       failedClassIds: ['class-1', 'class-2'],
-      deferredClassIds: ['class-1', 'class-2'],
     });
 
     const dependents = screen.getAllByRole('combobox', { name: /topics|assignments/i });

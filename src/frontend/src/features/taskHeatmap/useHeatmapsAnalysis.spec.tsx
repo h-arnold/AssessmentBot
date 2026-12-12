@@ -201,8 +201,7 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
     expect(secondInput.classes[0].assignments.map((assignment) => assignment.assignmentId)).toEqual(
       mediumSelectedInstanceIds(SECOND_CLASS)
     );
-    expect(result.current.analyserError).toBeNull();
-    expect(result.current.adapterError).toBeNull();
+    expect(result.current.exclusions).toEqual([]);
     expect(
       result.current.analysedClasses.map((entry) => {
         return {
@@ -214,10 +213,12 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
       { classFullClassId: FIRST_CLASS_ID, averagingResultClassId: FIRST_CLASS_ID },
       { classFullClassId: SECOND_CLASS_ID, averagingResultClassId: SECOND_CLASS_ID },
     ]);
-    // The first analysed entry is the `analyserResult` convenience (retained
-    // for its spec pins); `mergedResult` is the multi-class merge built from
-    // BOTH classes' projections.
-    expect(result.current.analyserResult).toBe(mockAnalyse.mock.results[0].value[0]);
+    // The first analysed entry carries the analyser's own first result
+    // object; `mergedResult` is the multi-class merge built from BOTH
+    // classes' projections.
+    expect(result.current.analysedClasses[0]?.averagingResult).toBe(
+      mockAnalyse.mock.results[0].value[0]
+    );
     const merged = result.current.mergedResult;
     expect(merged).not.toBeNull();
     expect(merged?.classIds).toEqual([FIRST_CLASS_ID, SECOND_CLASS_ID]);
@@ -245,8 +246,6 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
     expect(mockAnalyse).toHaveBeenCalledTimes(TWO_CLASS_ANALYSE_CALLS);
     expect(result.current.analysedClasses).toHaveLength(1);
     expect(result.current.analysedClasses[0]?.classFull).toBe(secondClassFull);
-    expect(result.current.analyserError).toBe(analysisError);
-    expect(result.current.adapterError).toBeNull();
     expect(result.current.exclusions).toEqual([
       { classId: FIRST_CLASS_ID, kind: 'analysis', error: analysisError },
     ]);
@@ -271,7 +270,6 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
     expect(mockAnalyse).toHaveBeenCalledTimes(TWO_CLASS_ANALYSE_CALLS);
     expect(result.current.analysedClasses).toHaveLength(1);
     expect(result.current.analysedClasses[0]?.classFull).toBe(firstClassFull);
-    expect(result.current.adapterError).toBe(projectionError);
     expect(result.current.exclusions).toEqual([
       { classId: SECOND_CLASS_ID, kind: 'projection', error: projectionError },
     ]);
@@ -291,8 +289,6 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
     expect(result.current.analysedClasses).toHaveLength(1);
     expect(result.current.analysedClasses[0]?.classFull?.classId).toBe(FIRST_CLASS_ID);
     expect(result.current.exclusions).toEqual([]);
-    expect(result.current.analyserError).toBeNull();
-    expect(result.current.adapterError).toBeNull();
   });
 
   it('excludes a class whose read rejected while retaining its cached document', () => {
@@ -323,8 +319,6 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
     expect(result.current.exclusions).toEqual([
       { classId: FIRST_CLASS_ID, kind: 'load', error: readRejection },
     ]);
-    expect(result.current.analyserError).toBeNull();
-    expect(result.current.adapterError).toBeNull();
   });
 
   it('logs the synthesised no-document load exclusion once from the analysis stage', () => {
@@ -403,8 +397,7 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
       mockAnalyse.mock.calls.map((call) => (call[0] as MockAnalyserInput).filter.classIds[0])
     ).toEqual([FIRST_CLASS_ID, SECOND_CLASS_ID]);
     expect(result.current.analysedClasses).toHaveLength(TWO_CLASS_ANALYSE_CALLS);
-    expect(result.current.analyserError).toBeNull();
-    expect(result.current.adapterError).toBeNull();
+    expect(result.current.exclusions).toEqual([]);
   });
 
   it('lists analysed entries in selected-class order, omitting excluded classes', () => {
@@ -429,7 +422,9 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
       SECOND_CLASS_ID,
       FIRST_CLASS_ID,
     ]);
-    expect(result.current.analyserError).toBe(analysisError);
+    expect(result.current.exclusions).toEqual([
+      { classId: THIRD_CLASS_ID, kind: 'analysis', error: analysisError },
+    ]);
   });
 
   it('analyses nothing while the definition dataset is failed', () => {
@@ -453,7 +448,5 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
     expect(mockAnalyse).not.toHaveBeenCalled();
     expect(result.current.analysedClasses).toEqual([]);
     expect(result.current.exclusions).toEqual([]);
-    expect(result.current.analyserError).toBeNull();
-    expect(result.current.adapterError).toBeNull();
   });
 });

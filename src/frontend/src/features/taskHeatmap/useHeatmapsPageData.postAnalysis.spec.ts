@@ -41,7 +41,10 @@ import {
   createClassProjectionFor,
   createTestQueryClient,
 } from '@/test/dataAnalysis/heatmapFixtures';
-import { createReadyHeatmapsDatasetResult } from '@/test/taskHeatmap/hookMockFactories';
+import {
+  createReadyHeatmapsDatasetResult,
+  installStabilisedUseQueriesMock,
+} from '@/test/taskHeatmap/hookMockFactories';
 
 /** A second class fixture identity, distinct from the shared default. */
 const OTHER_CLASS_ID = 'class-xyz-456';
@@ -143,15 +146,10 @@ type HeatmapsView = RenderHookResult<ReturnType<typeof useHeatmapsPageData>, voi
 
 /** Installs the per-test dynamic query mock, including React Query's combine callback. */
 function installUseQueriesMock(): void {
-  mockUseQueries.mockImplementation(
-    (options: {
-      queries: ReadonlyArray<unknown>;
-      combine?: (results: ReadonlyArray<unknown>) => unknown;
-    }) => {
-      const results = options.queries.map((query) => mockUseQuery(query));
-      return typeof options.combine === 'function' ? options.combine(results) : results;
-    }
-  );
+  // Mirrors `QueriesObserver`'s reference behaviour (see
+  // `installStabilisedUseQueriesMock`): per-query results and the `combine`
+  // output keep their identities while their contents are unchanged.
+  installStabilisedUseQueriesMock(mockUseQueries, mockUseQuery);
 }
 
 /** Configures both selector datasets as trustworthily ready. */
@@ -403,7 +401,10 @@ describe('useHeatmapsPageData multi-class post-analysis binding', () => {
     expect(result.result.current.surfaceState.status).toBe('ready');
     // Scenario guard: both classes really are loaded and analysed before the
     // wrapper assertion, so a setup break cannot masquerade as the red state.
-    expect(result.result.current.loadedClassIds).toEqual([DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+    expect(result.result.current.classDocuments.map(({ classId }) => classId)).toEqual([
+      DEFAULT_CLASS_ID,
+      OTHER_CLASS_ID,
+    ]);
     expect(result.result.current.mergedResult?.classIds).toEqual([
       DEFAULT_CLASS_ID,
       OTHER_CLASS_ID,
@@ -432,7 +433,10 @@ describe('useHeatmapsPageData multi-class post-analysis binding', () => {
 
     expect(result.result.current.surfaceState.status).toBe('ready');
     // Scenario guard: the zero-instance class is loaded but contributes no rows.
-    expect(result.result.current.loadedClassIds).toEqual([DEFAULT_CLASS_ID, OTHER_CLASS_ID]);
+    expect(result.result.current.classDocuments.map(({ classId }) => classId)).toEqual([
+      DEFAULT_CLASS_ID,
+      OTHER_CLASS_ID,
+    ]);
     expect(result.result.current.mergedResult?.classIds).toEqual([DEFAULT_CLASS_ID]);
     expect(lastPostAnalysisCall()[1].map((entry) => entry.classFull.classId)).toEqual([
       DEFAULT_CLASS_ID,
@@ -451,7 +455,9 @@ describe('useHeatmapsPageData multi-class post-analysis binding', () => {
 
     expect(result.result.current.surfaceState.status).toBe('ready');
     // Scenario guard: only the healthy class is loaded; the other settled failed.
-    expect(result.result.current.loadedClassIds).toEqual([DEFAULT_CLASS_ID]);
+    expect(result.result.current.classDocuments.map(({ classId }) => classId)).toEqual([
+      DEFAULT_CLASS_ID,
+    ]);
     expect(result.result.current.failedClassIds).toEqual([OTHER_CLASS_ID]);
     const survivingEntries = lastPostAnalysisCall()[1];
     expect(survivingEntries.map((entry) => entry.classFull.classId)).toEqual([DEFAULT_CLASS_ID]);
@@ -478,8 +484,10 @@ describe('useHeatmapsPageData multi-class post-analysis binding', () => {
       result.result.current.selectClasses([OTHER_CLASS_ID]);
     });
 
-    // Scenario guard: the de-selected class's query is gone from the loaded set.
-    expect(result.result.current.loadedClassIds).toEqual([OTHER_CLASS_ID]);
+    // Scenario guard: the de-selected class's document is gone from the loaded set.
+    expect(result.result.current.classDocuments.map(({ classId }) => classId)).toEqual([
+      OTHER_CLASS_ID,
+    ]);
     const [, entries, , committedClassIds] = lastPostAnalysisCall();
     expect(committedClassIds).toEqual([OTHER_CLASS_ID]);
     expect(entries.map((entry) => entry.classFull.classId)).toEqual([OTHER_CLASS_ID]);

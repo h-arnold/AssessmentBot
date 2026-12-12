@@ -26,9 +26,10 @@
  *   `{ classFull, averagingResult }` entries, and the multi-class
  *   `mergedResult` merged from every analysed projection.
  * - `useHeatmapsPreview` — the per-instance preview stage: one `useQueries`
- *   entry per expanded `(classId, assignmentId)` instance, the
- *   deferred-result stabilisation, and the merged-preview lookup/status
- *   assembly from the merged result's instance-level `sourceAssignments`.
+ *   entry per expanded `(classId, assignmentId)` instance, and the
+ *   merged-preview lookup/status assembly from the merged result's
+ *   instance-level `sourceAssignments`, surfaced as an idle / ready / failed
+ *   assembly state.
  *
  * **Per-class queries.** Every selected class gets one `getABClass` query keyed
  * `queryKeys.abClass(classId)`; removing a class stops only that query. The
@@ -36,7 +37,7 @@
  * retained across a rejected refetch included). `classFull` is derived from the
  * first loaded document and serves the one-class title and summary paths — it
  * is never a second source of truth. A still-selected class settling with no
- * document fires `onLoadedSetShrink`, bound to the selection model's
+ * document fires `requestLoadedSetShrink`, bound to the selection model's
  * `pruneToAvailable`, so topic/definition selections prune against the
  * shrunken loaded set. Exclusion is never silent: the settled per-class
  * failures (a cached refetch rejection included) are named in the set-keyed
@@ -64,24 +65,22 @@
  *
  * **Per-instance preview queries.** The preview block — expanded
  * `(classId, assignmentId)` instances, the `useQueries` + `combine` projection,
- * the deferred-result stabilisation and the merged-preview assembly — is owned
- * by `useHeatmapsPreview` (a single hook call over the urgent expanded instances
- * keeps the dynamic list inside the rules-of-hooks invariant). The `combine`
- * output is referentially stable (React Query's `replaceEqualDeep`), and the
- * assembly keys on a deferred copy of it, so the urgent render never rebuilds
- * the expensive merged lookup. Pairing is by `(classId, assignmentId)`; a
- * deferred-selected instance with no matching result yet is synthesised as a
- * pending input by `buildPreviewInputsForInstances`, so
- * `assembleMergedPreviewData`'s missing-input throw stays the fail-loud
- * invariant.
+ * and the merged-preview assembly — is owned by `useHeatmapsPreview` (a single
+ * hook call over the urgent expanded instances keeps the dynamic list inside
+ * the rules-of-hooks rule). The `combine` output is referentially stable
+ * (React Query's `replaceEqualDeep`), and the assembly keys on a deferred copy
+ * of it, so the urgent render never rebuilds the expensive merged lookup.
+ * Pairing is by `(classId, assignmentId)`; a deferred-selected instance with
+ * no matching result yet is synthesised as a pending input by
+ * `buildPreviewInputsForInstances`, so `assembleMergedPreviewData`'s
+ * missing-input throw stays the fail-loud wiring guard.
  */
 
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { App } from 'antd';
-import { replaceEqualDeep, type UseQueryResult } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { usePageDataset } from '@/hooks/usePageDataset/usePageDataset';
 import { usePagePostAnalysisTasksForClasses } from '@/hooks/usePagePostAnalysisTasks';
-import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { AssignmentFull } from '@/services/assignmentAssessment/assignmentAssessment.zod';
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
@@ -127,14 +126,8 @@ export type HeatmapsPageData = Readonly<{
   classFull: ClassFull | null;
   /** Loaded documents per selected class, in selected-class order (loaded classes only). */
   classDocuments: ReadonlyArray<{ classId: string; classFull: ClassFull }>;
-  /** IDs of the selected classes whose query currently holds a document, in selected-class order. */
-  loadedClassIds: readonly string[];
   /** IDs of the selected classes settled with no document, in selected-class order. */
   failedClassIds: readonly string[];
-  /** The deferred selection's class IDs, lagging the urgent selection by the deferral. */
-  deferredClassIds: readonly string[];
-  /** First analysed class's averaging result. */
-  analyserResult: AveragingResult | null;
   /** Multi-class merged result over every analysed projection; null when nothing is analysed. */
   mergedResult: MergedHeatmapResult | null;
   /** Merged preview lookup + status map — non-null only when `surfaceState.status === 'ready'`. */
@@ -188,18 +181,17 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // -----------------------------------------------------------------------
 
   // The urgent selection drives the query list, so a newly selected class's
-  // document starts loading immediately. The shrink callback is deferred
-  // through a request flag: the query seam's effect fires during a commit
-  // before the selection model (instantiated below, from these queries'
-  // loaded documents) exists, so the flag is consumed by the effect below the
-  // model, which dispatches that render's `pruneToAvailable` — the prune must
-  // see the post-shrink availability map, not the previous commit's.
-  const hasPendingLoadedSetShrinkRef = useRef(false);
-  const onLoadedSetShrink = useCallback((): void => {
-    hasPendingLoadedSetShrinkRef.current = true;
+  // document starts loading immediately. The shrink callback only raises a
+  // request flag: the query seam's shrink effect fires during a commit before
+  // the selection model (instantiated below, from these queries' loaded
+  // documents) exists, so the flag is consumed by the consumer effect declared
+  // below the model.
+  const isLoadedSetShrinkPendingRef = useRef(false);
+  const requestLoadedSetShrink = useCallback((): void => {
+    isLoadedSetShrinkPendingRef.current = true;
   }, []);
-  const classQueries = useHeatmapsClassQueries(selection.classIds, onLoadedSetShrink);
-  const { classDocuments, loadedClassIds, failedClassIds, queryResults } = classQueries;
+  const classQueries = useHeatmapsClassQueries(selection.classIds, requestLoadedSetShrink);
+  const { classDocuments, failedClassIds, queryResults } = classQueries;
 
   // The first loaded document serves the one-class title and summary paths;
   // it is a derivation of the loaded set, never a second source of truth.
@@ -221,14 +213,15 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     loadedClasses,
   });
 
-  // Consume a pending loaded-set shrink (see the query-seam wiring above): this
-  // effect runs after the query seam's shrink effect in the same commit, so the
-  // prune dispatches against this render's already-shrunken availability map.
+  // Loaded-set shrink ordering contract: the query seam's shrink effect is
+  // declared before this consuming effect, so React runs it first in the same
+  // commit and the prune below dispatches against this render's
+  // already-shrunken availability map, not the previous commit's.
   useEffect(() => {
-    if (!hasPendingLoadedSetShrinkRef.current) {
+    if (!isLoadedSetShrinkPendingRef.current) {
       return;
     }
-    hasPendingLoadedSetShrinkRef.current = false;
+    isLoadedSetShrinkPendingRef.current = false;
     selectionModel.pruneToAvailable();
   });
 
@@ -245,7 +238,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // hook also merges every analysed projection into the multi-class
   // `mergedResult` that the table renders, and reports each excluded class
   // with its failure kind for the partial-class notice above.
-  const { analysedClasses, analyserResult, mergedResult, exclusions } = useHeatmapsAnalysis({
+  const { analysedClasses, mergedResult, exclusions } = useHeatmapsAnalysis({
     classIds: selection.classIds,
     queryResults,
     deferredClassIds: deferredSelection.classIds,
@@ -259,16 +252,24 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // -----------------------------------------------------------------------
 
   // The preview block — expanded (classId, assignmentId) instances, the
-  // `useQueries` + `combine` projection, the deferred-result stabilisation and
-  // the merged-preview assembly — is owned by `useHeatmapsPreview`, keeping
-  // this facade under the module-size gate. Only the assembly outputs cross
-  // the seam; the raw per-instance query results stay available for the
-  // refresh-busy derivation below.
-  const { mergedPreview, assemblyError, previewQueryResults } = useHeatmapsPreview({
+  // `useQueries` + `combine` projection, and the merged-preview assembly — is
+  // owned by `useHeatmapsPreview`, keeping this facade under the module-size
+  // gate. Only the assembly state and the raw per-instance query results cross
+  // the seam; the query results stay available for the refresh-busy derivation
+  // below.
+  const { assembly, previewQueryResults } = useHeatmapsPreview({
     selection,
     classDocuments,
     mergedResult,
   });
+
+  // Map the assembly state onto the facade's flat outputs: a ready assembly
+  // carries the merged preview, a failed assembly carries its error into the
+  // surface state's retryable `heatmapAssemblyError` branch, and an idle
+  // assembly (nothing to assemble) yields both null.
+  const mergedPreview: MergedPreviewAssemblyResult | null =
+    assembly.status === 'ready' ? assembly.mergedPreview : null;
+  const assemblyError: Error | null = assembly.status === 'failed' ? assembly.error : null;
 
   // -----------------------------------------------------------------------
   // 8. Surface state — error precedence, then loading, then ready
@@ -327,13 +328,20 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     ) {
       return [];
     }
+    // Resolve each exclusion's label through classId-keyed maps built once per
+    // memo run, rather than a `find` scan per exclusion.
+    const documentsByClassId = new Map<string, ClassFull>(
+      classDocuments.map((entry) => [entry.classId, entry.classFull])
+    );
+    const partialsByClassId = new Map<string, ClassPartial>(
+      (classPartials ?? []).map((partial) => [partial.classId, partial])
+    );
     return exclusions.map((exclusion) => {
-      const document = classDocuments.find((entry) => entry.classId === exclusion.classId);
-      const partial =
-        classPartials?.find((candidate) => candidate.classId === exclusion.classId) ?? null;
+      const document = documentsByClassId.get(exclusion.classId);
+      const partial = partialsByClassId.get(exclusion.classId);
       return {
         classId: exclusion.classId,
-        classLabel: resolveClassDisplayName(document?.classFull.className ?? partial?.className),
+        classLabel: resolveClassDisplayName(document?.className ?? partial?.className),
         kind: exclusion.kind,
       };
     });
@@ -346,24 +354,12 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     classPartials,
   ]);
 
-  // The entries are content-stabilised (mirroring the preview assembly's gate)
-  // so the sync effect below runs on a changed failed-class set or gate, not
-  // on the query doubles' per-render payload identities. The `exclusions`
-  // array itself stays in the effect's inputs as the settlement wave's
-  // identity: a new wave with the same set re-syncs and updates the notice in
-  // place, while a pure re-render holds the committed reference and syncs
-  // nothing.
-  const [committedNoticeEntries, setCommittedNoticeEntries] = useState<
-    readonly PartialClassNoticeEntry[]
-  >([]);
-  const stableNoticeEntries = replaceEqualDeep(committedNoticeEntries, noticeEntries);
-  if (stableNoticeEntries !== committedNoticeEntries) {
-    setCommittedNoticeEntries(stableNoticeEntries);
-  }
-
+  // The sync effect keys on the settlement wave's `exclusions` identity: a new
+  // wave re-syncs even when the failed-class set is unchanged, so the notice
+  // updates in place, while a changed set opens a new keyed notice.
   useEffect(() => {
-    noticeOwner.sync(notification, stableNoticeEntries);
-  }, [noticeOwner, notification, exclusions, stableNoticeEntries]);
+    noticeOwner.sync(notification, noticeEntries);
+  }, [noticeOwner, notification, exclusions, noticeEntries]);
 
   // The post-analysis binding consumes one context per analysed class, in
   // selected-class order, so its work trails the selection by the deferral lag
@@ -419,10 +415,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
     assignmentDefinitionPartials,
     classFull,
     classDocuments,
-    loadedClassIds,
     failedClassIds,
-    deferredClassIds: deferredSelection.classIds,
-    analyserResult,
     mergedResult,
     mergedPreview,
     error,

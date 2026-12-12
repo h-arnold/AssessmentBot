@@ -13,7 +13,10 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { StartupWarmupDatasetKey } from '@/query/sharedQueries';
 import { createTestWrapper } from '@/test/heatmapsPageDataFixtures';
 import { createTestQueryClient } from '@/test/dataAnalysis/heatmapFixtures';
-import { createReadyHeatmapsDatasetResult } from './hookMockFactories';
+import {
+  createReadyHeatmapsDatasetResult,
+  installStabilisedUseQueriesMock,
+} from './hookMockFactories';
 import {
   heatmapsPageDataMockHandles,
   type HeatmapsPageDataMockHandles,
@@ -40,19 +43,17 @@ export const heatmapsPageDataMocks = getMockHandles();
 /**
  * Installs the dynamic query mock, including React Query's combine callback.
  *
+ * @remarks
+ * Delegates to the shared `QueriesObserver`-mirroring installer: per-query
+ * results and the `combine` output keep their identities while their contents
+ * are unchanged, as the real `useQueries` provides, so the hook's memo chain
+ * does not re-run on an unrelated render.
+ *
  * @returns {void}
  */
 export function installUseQueriesMock(): void {
   const { mockUseQueries: useQueriesMock, mockUseQuery: useQueryMock } = heatmapsPageDataMocks;
-  useQueriesMock.mockImplementation(
-    (options: {
-      queries: ReadonlyArray<unknown>;
-      combine?: (results: ReadonlyArray<unknown>) => unknown;
-    }) => {
-      const results = options.queries.map((query) => useQueryMock(query));
-      return typeof options.combine === 'function' ? options.combine(results) : results;
-    }
-  );
+  installStabilisedUseQueriesMock(useQueriesMock, useQueryMock);
 }
 
 /**

@@ -29,7 +29,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useQueries, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
+import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import { getABClassQueryOptions } from '@/query/sharedQueries';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 
@@ -71,12 +71,10 @@ export function useHeatmapsClassQueries(
   classIds: readonly string[],
   onLoadedSetShrink: () => void
 ): HeatmapsClassQueriesResult {
-  const classQueryOptions = useMemo<ReadonlyArray<UseQueryOptions<ClassFull | null, Error>>>(() => {
-    return classIds.map(
-      (classId: string): UseQueryOptions<ClassFull | null, Error> =>
-        getABClassQueryOptions(classId) as unknown as UseQueryOptions<ClassFull | null, Error>
-    );
-  }, [classIds]);
+  const classQueryOptions = useMemo<ReadonlyArray<ReturnType<typeof getABClassQueryOptions>>>(
+    () => classIds.map((classId) => getABClassQueryOptions(classId)),
+    [classIds]
+  );
 
   const combined = useQueries({
     queries: classQueryOptions,

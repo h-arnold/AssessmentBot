@@ -6,6 +6,16 @@ import type { TaskPartial } from './taskPartial.zod';
 import { DEFAULT_WEIGHTING_VALUE } from './assignmentDefinition.zod';
 
 /**
+ * Per-response lookup index: `definitionKey` → partial, built once per
+ * partials array and held weakly so a replaced dataset response can be
+ * collected.
+ */
+const partialIndexByResponse = new WeakMap<
+  AssignmentDefinitionPartialsResponse,
+  Map<string, AssignmentDefinitionPartial>
+>();
+
+/**
  * Locate a warm-up assignment-definition partial by its `definitionKey`.
  *
  * @param {AssignmentDefinitionPartialsResponse} partials - The array of warm-up
@@ -18,12 +28,26 @@ import { DEFAULT_WEIGHTING_VALUE } from './assignmentDefinition.zod';
  * This is the single seam for warm-up-partial lookup by `definitionKey`. The
  * heatmap adapter and any other consumer that needs task-column structure or
  * per-task titles should use this helper rather than inlining the array `find`.
+ * Lookups are served from a `definitionKey`-keyed `Map` cached per partials
+ * array (weakly held, built on first use), so repeated lookups are O(1)
+ * amortised; the first entry for a key wins, as the previous array `find` did,
+ * and the null-on-miss contract is unchanged.
  */
 export function getAssignmentDefinitionPartial(
   partials: AssignmentDefinitionPartialsResponse,
   definitionKey: string
 ): AssignmentDefinitionPartial | null {
-  return partials.find((p) => p.definitionKey === definitionKey) ?? null;
+  let index = partialIndexByResponse.get(partials);
+  if (index === undefined) {
+    index = new Map<string, AssignmentDefinitionPartial>();
+    for (const partial of partials) {
+      if (!index.has(partial.definitionKey)) {
+        index.set(partial.definitionKey, partial);
+      }
+    }
+    partialIndexByResponse.set(partials, index);
+  }
+  return index.get(definitionKey) ?? null;
 }
 
 /**

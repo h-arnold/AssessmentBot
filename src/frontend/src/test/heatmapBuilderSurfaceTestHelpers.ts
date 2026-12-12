@@ -67,14 +67,13 @@ export const CLASS_FULL: ClassFull = createHeatmapClassFull({
 
 /**
  * Per-class query fixture fields mirrored from the real hook's page data,
- * where `classFull` is a derivation of the first loaded document.
+ * where `classFull` is a derivation of the first loaded document and the
+ * loaded set is the classes named in `classDocuments`.
  */
 type HeatmapsClassQueryFields = Readonly<{
   classFull: ClassFull | null;
   classDocuments: ReadonlyArray<{ classId: string; classFull: ClassFull }>;
-  loadedClassIds: readonly string[];
   failedClassIds: readonly string[];
-  deferredClassIds: readonly string[];
 }>;
 
 /**
@@ -95,18 +94,16 @@ function deriveFixtureClassFull(
 
 /**
  * Derive the per-class query fixture fields the way the real hook would, from
- * the caller's overrides, keeping every field overridable. `classFull` stays a
- * derivation of the first loaded document, never a second source of truth.
+ * the caller's overrides. `classFull` stays a derivation of the first loaded
+ * document, never a second source of truth.
  *
  * @param {Partial<HeatmapsPageData>} overrides - The caller's fixture overrides.
  * @param {ClassFull | null} classFull - The caller's seed for `classDocuments`, null when none.
- * @param {readonly string[]} selectionClassIds - The selected class ids.
  * @returns {HeatmapsClassQueryFields} The per-class query fields.
  */
 function makeClassQueryFields(
   overrides: Partial<HeatmapsPageData>,
-  classFull: ClassFull | null,
-  selectionClassIds: readonly string[]
+  classFull: ClassFull | null
 ): HeatmapsClassQueryFields {
   const classDocuments =
     overrides.classDocuments ??
@@ -114,9 +111,7 @@ function makeClassQueryFields(
   return {
     classFull: deriveFixtureClassFull(overrides, classDocuments),
     classDocuments,
-    loadedClassIds: overrides.loadedClassIds ?? classDocuments.map((entry) => entry.classId),
     failedClassIds: overrides.failedClassIds ?? [],
-    deferredClassIds: overrides.deferredClassIds ?? selectionClassIds,
   };
 }
 
@@ -127,25 +122,20 @@ function makeClassQueryFields(
  * The per-class query fields mirror the real hook: `classDocuments` holds one
  * entry per loaded class and `classFull` derives from its first document (the
  * caller's `classFull` seeds `classDocuments` unless overridden);
- * `loadedClassIds` lists the loaded document ids, `failedClassIds` starts empty
- * and `deferredClassIds` follows the selected class ids. Failure, partial-load
- * and deferral states pass those lists explicitly.
+ * `failedClassIds` starts empty, and failure and partial-load states pass the
+ * failed list explicitly.
  *
  * @param {Partial<HeatmapsPageData>} [overrides] Fields to override in the fixture.
  * @returns {HeatmapsPageData} A complete page-data fixture for the surface.
  */
 function makePageData(overrides: Partial<HeatmapsPageData> = {}): HeatmapsPageData {
-  const base: Omit<
-    HeatmapsPageData,
-    'classDocuments' | 'loadedClassIds' | 'failedClassIds' | 'deferredClassIds'
-  > = {
+  const base: Omit<HeatmapsPageData, 'classDocuments' | 'failedClassIds'> = {
     selection: INITIAL_SELECTION_STATE,
     classOptions: [],
     topicOptions: [],
     definitionOptions: [],
     assignmentDefinitionPartials: null,
     classFull: null,
-    analyserResult: null,
     mergedResult: null,
     mergedPreview: null,
     error: null,
@@ -157,11 +147,7 @@ function makePageData(overrides: Partial<HeatmapsPageData> = {}): HeatmapsPageDa
     refetch: vi.fn(),
   };
   const merged = { ...base, ...overrides };
-  const classQueryFields = makeClassQueryFields(
-    overrides,
-    merged.classFull,
-    merged.selection.classIds
-  );
+  const classQueryFields = makeClassQueryFields(overrides, merged.classFull);
   // Mirror the real hook: the option lists derive from the fixture's datasets
   // and selection, through the production derivation, unless the caller
   // supplied a list explicitly.

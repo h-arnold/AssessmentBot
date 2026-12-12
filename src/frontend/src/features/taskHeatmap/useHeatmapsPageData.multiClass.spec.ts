@@ -4,10 +4,12 @@
  *
  * @remarks
  * Covers the multi-class facade fields on `HeatmapsPageData`: one `getABClass`
- * query per selected class, `classDocuments` listed in selected-class order,
- * `loadedClassIds` / `failedClassIds` keyed on whether a query currently holds a
- * document (cached data retained across a rejected refetch stays loaded), and
- * `deferredClassIds` reported separately from the loaded and failed sets. Also
+ * query per selected class, `classDocuments` listed in selected-class order and
+ * `failedClassIds` keyed on the classes settled with no document (cached data
+ * retained across a rejected refetch stays loaded in `classDocuments`). The
+ * deferred class selection is not exposed by the facade; it is observed through
+ * the class IDs the analysis stage passes to `analyse` — one call per analysed
+ * class, each `filter.classIds` naming that class. Also
  * pins the definition expansion spanning every loaded class, ordered by
  * definition click order first, and the per-class analysis delegation feeding
  * the multi-class merged result. Mock registrations come from the shared
@@ -222,7 +224,10 @@ describe('useHeatmapsPageData — per-class queries across selected classes', ()
       { classId: DEFAULT_CLASS_ID, classFull: firstClassFull },
       { classId: SECOND_CLASS_ID, classFull: secondClassFull },
     ]);
-    expect(result.current.loadedClassIds).toEqual([DEFAULT_CLASS_ID, SECOND_CLASS_ID]);
+    expect(result.current.classDocuments.map(({ classId }) => classId)).toEqual([
+      DEFAULT_CLASS_ID,
+      SECOND_CLASS_ID,
+    ]);
 
     // The option lists union across both loaded classes: the second class's
     // def3 (absent from the first class) contributes its own topic, and the
@@ -253,8 +258,7 @@ describe('useHeatmapsPageData — per-class queries across selected classes', ()
     });
 
     // Both selected classes settled rejected with no document.
-    expect(result.current.classDocuments).toEqual([]);
-    expect(result.current.loadedClassIds).toEqual([]);
+    expect(result.current.classDocuments.map(({ classId }) => classId)).toEqual([]);
     expect(result.current.failedClassIds).toEqual([DEFAULT_CLASS_ID, SECOND_CLASS_ID]);
 
     // A refetch rejection that retains its cached document keeps the class
@@ -264,7 +268,7 @@ describe('useHeatmapsPageData — per-class queries across selected classes', ()
       rerender();
     });
 
-    expect(result.current.loadedClassIds).toEqual([DEFAULT_CLASS_ID]);
+    expect(result.current.classDocuments.map(({ classId }) => classId)).toEqual([DEFAULT_CLASS_ID]);
     expect(result.current.failedClassIds).toEqual([SECOND_CLASS_ID]);
   });
 
@@ -318,11 +322,11 @@ describe('useHeatmapsPageData — per-class queries across selected classes', ()
       result.current.selectClasses([DEFAULT_CLASS_ID, SECOND_CLASS_ID]);
     });
 
-    // One class settled rejected with no document while the other still loads.
+    // One class settled rejected with no document while the other still loads,
+    // and the committed selection still names both classes.
     expect(result.current.classDocuments).toEqual([]);
-    expect(result.current.loadedClassIds).toEqual([]);
     expect(result.current.failedClassIds).toEqual([DEFAULT_CLASS_ID]);
-    expect(result.current.deferredClassIds).toEqual([DEFAULT_CLASS_ID, SECOND_CLASS_ID]);
+    expect(result.current.selection.classIds).toEqual([DEFAULT_CLASS_ID, SECOND_CLASS_ID]);
 
     classStates.set(SECOND_CLASS_ID, { data: secondClassFull });
     act(() => {
@@ -330,13 +334,12 @@ describe('useHeatmapsPageData — per-class queries across selected classes', ()
     });
 
     // The loaded document is listed in selected-class order; the failed class
-    // stays only in failedClassIds and the deferred selection names both.
+    // stays only in failedClassIds and the selection still names both classes.
     expect(result.current.classDocuments).toEqual([
       { classId: SECOND_CLASS_ID, classFull: secondClassFull },
     ]);
-    expect(result.current.loadedClassIds).toEqual([SECOND_CLASS_ID]);
     expect(result.current.failedClassIds).toEqual([DEFAULT_CLASS_ID]);
-    expect(result.current.deferredClassIds).toEqual([DEFAULT_CLASS_ID, SECOND_CLASS_ID]);
+    expect(result.current.selection.classIds).toEqual([DEFAULT_CLASS_ID, SECOND_CLASS_ID]);
   });
 });
 
@@ -403,7 +406,5 @@ describe('useHeatmapsPageData — per-class analysis delegation and multi-class 
       `${DEFAULT_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
       `${SECOND_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
     ]);
-    // The first analysed entry is the `analyserResult` convenience.
-    expect(result.current.analyserResult).toBe(firstAveragingResult);
   });
 });

@@ -27,11 +27,12 @@
  *   silently. The selection bar renders the option lists, so it owns the
  *   omission warning; this module stays silent to keep one diagnostic per
  *   omitted assignment.
- * - The three lists are derived by the exported `deriveHeatmapsSelectionOptions`,
- *   which also returns the resolved-definition map it built: the hook memoises
- *   the result and reuses that map for availability, and the shared test helpers
- *   call it directly, so the bar receives the lists as props instead of
- *   re-deriving them.
+ * - The three lists come from the per-list helpers; the exported
+ *   `deriveHeatmapsSelectionOptions` composes them (and returns the
+ *   resolved-definition map) for the shared test helpers, which call it
+ *   directly. The hook memoises the resolved definitions on the loaded classes
+ *   and partials and derives each list in its own memo, so a topic toggle does
+ *   not re-run the definition scan.
  *
  * **Loaded set.** The facade fetches one document per selected class (the
  * query seam is split out into `useHeatmapsClassQueries`, which owns the
@@ -79,8 +80,9 @@ export type HeatmapsSelectionOptions = Readonly<{
 /**
  * The three option lists plus the resolved-definition map they were built from.
  *
- * @remarks The map lets the selection hook reuse the derivation's single
- * definition scan for the availability map the cascade prunes against.
+ * @remarks The map lets a caller reuse the derivation's single definition scan
+ * for the availability map the cascade prunes against; the shared test helpers
+ * consume it through `deriveHeatmapsSelectionOptions`.
  */
 type HeatmapsSelectionDerivation = HeatmapsSelectionOptions &
   Readonly<{ resolvedDefinitions: ReadonlyMap<string, AssignmentDefinitionPartial> }>;
@@ -268,10 +270,11 @@ function deriveDefinitionOptions(
  * Derive the three selector option lists in one definition scan.
  *
  * @remarks
- * The single derivation of the Heatmaps selector options: the selection-model
- * hook memoises the result and reuses the returned resolved-definition map for
- * the availability map, and the shared test helpers call it directly, so no
- * consumer re-derives the lists. A definition whose partial cannot be resolved
+ * Composition of the per-list helpers, returning the resolved-definition map
+ * the lists were built from. The selection-model hook derives the same lists
+ * from separate memos instead (a topic toggle must not re-run the definition
+ * scan); the shared test helpers call this function directly, so its output is
+ * pinned. A definition whose partial cannot be resolved
  * is omitted silently; the selection bar, which renders the lists, owns the
  * omission warning.
  *
@@ -314,17 +317,29 @@ export function useHeatmapsSelectionModel(
   const { selection, dispatch, classPartials, assignmentDefinitionPartials, loadedClasses } =
     inputs;
 
-  // One definition scan: the option derivation returns the resolved-partial
-  // map it built, which the availability map the reducer prunes against reuses.
-  const { classOptions, topicOptions, definitionOptions, resolvedDefinitions } =
-    useMemo<HeatmapsSelectionDerivation>(() => {
-      return deriveHeatmapsSelectionOptions(
-        classPartials,
-        assignmentDefinitionPartials,
-        loadedClasses,
-        selection.topicKeys
-      );
-    }, [classPartials, assignmentDefinitionPartials, loadedClasses, selection.topicKeys]);
+  // The definition scan runs once per loaded-classes/partials change; the
+  // option lists derive from its result in separate memos, so a topic toggle
+  // re-derives only the definition options. The resolved-definition map is
+  // also what the availability map the reducer prunes against is built from.
+  const resolvedDefinitions = useMemo<ReadonlyMap<string, AssignmentDefinitionPartial>>(
+    () => resolveLoadedDefinitions(loadedClasses, assignmentDefinitionPartials),
+    [loadedClasses, assignmentDefinitionPartials]
+  );
+
+  const classOptions = useMemo<readonly HeatmapsSelectionOption[]>(
+    () => deriveClassOptions(classPartials),
+    [classPartials]
+  );
+
+  const topicOptions = useMemo<readonly HeatmapsSelectionOption[]>(
+    () => deriveTopicOptions(resolvedDefinitions),
+    [resolvedDefinitions]
+  );
+
+  const definitionOptions = useMemo<readonly HeatmapsSelectionOption[]>(
+    () => deriveDefinitionOptions(resolvedDefinitions, selection.topicKeys),
+    [resolvedDefinitions, selection.topicKeys]
+  );
 
   const availableDefinitions = useMemo<AvailableDefinitions>(() => {
     const map = new Map<string, string>();

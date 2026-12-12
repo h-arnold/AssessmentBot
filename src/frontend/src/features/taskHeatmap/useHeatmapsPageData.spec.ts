@@ -194,7 +194,6 @@ describe('useHeatmapsPageData — initial state (no class)', () => {
     expect(mockGetABClassQueryOptions).not.toHaveBeenCalled();
     expect(result.current.surfaceState).toEqual({ status: 'ready' });
     expect(result.current.classFull).toBeNull();
-    expect(result.current.analyserResult).toBeNull();
     expect(result.current.mergedResult).toBeNull();
     expect(result.current.mergedPreview).toBeNull();
     expect(result.current.selection.classIds).toEqual([]);

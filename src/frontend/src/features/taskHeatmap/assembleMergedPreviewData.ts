@@ -40,7 +40,10 @@ export type AssignmentPreviewInput = Readonly<{
   assignmentId: string;
   /** The definition the instance was expanded from. */
   definitionKey: string;
-  /** Per-student → taskKey → cell-preview lookup for this assignment. */
+  /**
+   * taskKey → cell-preview lookup for this assignment, keyed by the opaque
+   * merged row key (`classId::studentId`).
+   */
   lookup: CellPreviewLookup;
   /** Whether this assignment's full-read query is still pending. */
   isLoading: boolean;
@@ -159,6 +162,27 @@ function aggregateStatus(
 }
 
 /**
+ * Group the preview inputs by definitionKey, preserving each group's input order.
+ *
+ * @param {ReadonlyArray<AssignmentPreviewInput>} inputs - Per-instance preview inputs.
+ * @returns {Map<string, AssignmentPreviewInput[]>} Inputs per definitionKey, in input order.
+ */
+function groupPreviewInputsByDefinitionKey(
+  inputs: ReadonlyArray<AssignmentPreviewInput>
+): Map<string, AssignmentPreviewInput[]> {
+  const inputsByDefinitionKey = new Map<string, AssignmentPreviewInput[]>();
+  for (const input of inputs) {
+    const group = inputsByDefinitionKey.get(input.definitionKey);
+    if (group) {
+      group.push(input);
+    } else {
+      inputsByDefinitionKey.set(input.definitionKey, [input]);
+    }
+  }
+  return inputsByDefinitionKey;
+}
+
+/**
  * Build the per-taskKey preview-status map from `columnOrder`: every distinct
  * taskKey represented, its status aggregated over EVERY instance input of the
  * taskKey's definition — since `taskKey = definitionKey::taskId`, instances of
@@ -166,7 +190,8 @@ function aggregateStatus(
  * error > loading > ready.
  *
  * @param {ReadonlyArray<MergedHeatmapTaskColumn>} columnOrder - Stable merged column order.
- * @param {ReadonlyArray<AssignmentPreviewInput>} inputs - Per-instance preview inputs grouped by definition for status aggregation.
+ * @param {ReadonlyArray<AssignmentPreviewInput>} inputs - Per-instance preview inputs, grouped by
+ *   `definitionKey` once before the column loop.
  * @param {ReadonlyMap<string, AssignmentPreviewInput>} inputById - Lookup of input by assignmentId.
  * @returns {Map<string, PreviewStatus>} The per-taskKey status map.
  */
@@ -175,6 +200,7 @@ function buildPreviewStatusByTaskKey(
   inputs: ReadonlyArray<AssignmentPreviewInput>,
   inputById: ReadonlyMap<string, AssignmentPreviewInput>
 ): Map<string, PreviewStatus> {
+  const inputsByDefinitionKey = groupPreviewInputsByDefinitionKey(inputs);
   const statusByTaskKey = new Map<string, PreviewStatus>();
   for (const column of columnOrder) {
     const input = inputById.get(column.assignmentId);
@@ -183,11 +209,10 @@ function buildPreviewStatusByTaskKey(
         `assembleMergedPreviewData: no preview input for assignmentId "${column.assignmentId}" (taskKey "${column.taskKey}")`
       );
     }
+    const definitionInputs = inputsByDefinitionKey.get(column.definitionKey) ?? [];
     let status: PreviewStatus | undefined;
-    for (const instanceInput of inputs) {
-      if (instanceInput.definitionKey === column.definitionKey) {
-        status = aggregateStatus(status, instanceInput);
-      }
+    for (const instanceInput of definitionInputs) {
+      status = aggregateStatus(status, instanceInput);
     }
     statusByTaskKey.set(column.taskKey, status ?? aggregateStatus(undefined, input));
   }

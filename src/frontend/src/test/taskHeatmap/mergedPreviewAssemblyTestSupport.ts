@@ -46,7 +46,10 @@ import {
   createDatasetState,
   createMockQueryResult,
 } from '@/test/heatmapsPageDataFixtures';
-import { createReadyHeatmapsDatasetResult } from '@/test/taskHeatmap/hookMockFactories';
+import {
+  createReadyHeatmapsDatasetResult,
+  installStabilisedUseQueriesMock,
+} from '@/test/taskHeatmap/hookMockFactories';
 
 /**
  * The hoisted doubles the merged-preview-assembly spec registers for the
@@ -324,15 +327,11 @@ export function installQueryDoubles(
     const previewState = previewStates.get(String(identifier));
     return createMockQueryResult<AssignmentFull | null>(previewState ?? { data: null });
   });
-  handles.mockUseQueries.mockImplementation(
-    (options: {
-      queries: ReadonlyArray<unknown>;
-      combine?: (results: ReadonlyArray<unknown>) => unknown;
-    }) => {
-      const results = options.queries.map((query) => handles.mockUseQuery(query));
-      return typeof options.combine === 'function' ? options.combine(results) : results;
-    }
-  );
+  // Mirrors `QueriesObserver`'s reference behaviour (see
+  // `installStabilisedUseQueriesMock`): per-query results and the `combine`
+  // output keep their identities while their contents are unchanged, so the
+  // hook's memo chain does not re-run on an unrelated render.
+  installStabilisedUseQueriesMock(handles.mockUseQueries, handles.mockUseQuery);
 }
 
 /**
