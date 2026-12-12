@@ -10,26 +10,23 @@
  */
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import {
-  installRuntimeMock,
-  selectVisibleOption,
-  type ResponseItem,
-} from './shared/endToEndRuntimeMocks';
+import { installRuntimeMock, selectVisibleOption } from './shared/endToEndRuntimeMocks';
 import {
   createHeatmapScenario,
   HEATMAP_ASSIGNMENT_DISPLAY_TITLE,
-  HEATMAP_CLASS_ID,
   HEATMAP_CLASS_NAME,
-  HEATMAP_SECOND_CLASS_ID,
   HEATMAP_SECOND_CLASS_NAME,
 } from './helpers/task-heatmap-end-to-end-helpers';
 import { stickyTableBody, stickyTableHeaderHolder } from './helpers/sticky-table-locators';
-import { ASSIGNMENTS_CONTROL_INDEX, CLASS_CONTROL_INDEX } from './helpers/shell-controls';
+import {
+  ASSIGNMENTS_CONTROL_INDEX,
+  CLASS_CONTROL_INDEX,
+  TOPICS_CONTROL_INDEX,
+} from './helpers/shell-controls';
+import { pageContent } from '@/pages/pageContent';
 
 const PARTIAL_NOTICE_TITLE = 'Some classes could not be included';
 const ALL_CLASSES_FAILED_TITLE = 'We could not analyse the selected classes';
-/** Length of the alternating multi-class first round: one entry per served class. */
-const FIRST_ROUND_LENGTH = 2;
 /**
  * Roster sizes of the two classes the `secondClass` scenario serves: the
  * primary fixture class has ten students and the second class two. The fixture
@@ -38,32 +35,6 @@ const FIRST_ROUND_LENGTH = 2;
  */
 const PRIMARY_CLASS_ROSTER_SIZE = 10;
 const SECOND_CLASS_ROSTER_SIZE = 2;
-
-/**
- * Read one runtime success entry's payload, failing loudly on any other kind.
- * @param {ResponseItem | undefined} entry - A queued runtime response.
- * @returns {unknown} The success payload.
- */
-function successData(entry: ResponseItem | undefined): unknown {
-  if (entry?.kind !== 'success') {
-    throw new Error('Expected a runtime success entry.');
-  }
-  return entry.data;
-}
-
-/**
- * Assert that every entry of a multi-class queue tail waits on the signal no
- * journey releases, so replays and refetches cannot overwrite the first round.
- * @param {ReadonlyArray<ResponseItem>} entries - The tail entries.
- * @returns {void}
- */
-function expectHeldTail(entries: ReadonlyArray<ResponseItem>): void {
-  expect(entries.length).toBeGreaterThan(0);
-  for (const entry of entries) {
-    expect(entry.kind).toBe('deferredSuccess');
-    expect(entry.releaseSignal).toBe('heatmap-multi-class-queue-tail');
-  }
-}
 
 /**
  * Navigate to the standalone Heatmaps page.
@@ -142,38 +113,6 @@ function classColumnCells(page: Page): Locator {
 }
 
 test.describe('Heatmaps multi-class builder', () => {
-  test('harness serves the second class partial only for multi-class scenarios', () => {
-    const multiClassPartials = successData(
-      createHeatmapScenario({ secondClass: true }).getABClassPartials?.[0]
-    ) as ReadonlyArray<{ classId: string }>;
-    expect(multiClassPartials.map((row) => row.classId)).toEqual([
-      HEATMAP_CLASS_ID,
-      HEATMAP_SECOND_CLASS_ID,
-    ]);
-
-    // The default scenario stays single-class.
-    const singleClassPartials = successData(
-      createHeatmapScenario().getABClassPartials?.[0]
-    ) as unknown[];
-    expect(singleClassPartials).toHaveLength(1);
-  });
-
-  test('harness serves per-class outcomes and a held tail', () => {
-    const scenario = createHeatmapScenario({ secondClass: true, secondClassFailure: true });
-
-    // One alternating round carries each class's own outcome...
-    const queue = scenario.getABClass ?? [];
-    expect(queue.slice(0, FIRST_ROUND_LENGTH).map((entry) => entry.kind)).toEqual([
-      'success',
-      'failureEnvelope',
-    ]);
-    // ...and every later read waits on a signal no journey releases.
-    expectHeldTail(queue.slice(FIRST_ROUND_LENGTH));
-
-    // The default scenario keeps its two-entry replay queue.
-    expect(createHeatmapScenario().getABClass).toHaveLength(FIRST_ROUND_LENGTH);
-  });
-
   test('selecting two classes shows the Class column and both class row sets', async ({ page }) => {
     await installRuntimeMock(page, createHeatmapScenario({ secondClass: true }));
     await openHeatmaps(page);
@@ -272,6 +211,12 @@ test.describe('Heatmaps multi-class builder', () => {
 
     await expect(page.getByText(ALL_CLASSES_FAILED_TITLE, { exact: true })).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    // Every selected class settled as failed with no cached document, so the
+    // dependents expose the unavailable reason through their `aria-describedby`
+    // node instead of the loading copy.
+    await expect(page.getByRole('combobox').nth(TOPICS_CONTROL_INDEX)).toHaveAccessibleDescription(
+      pageContent.heatmaps.selectionUnavailableReason
+    );
     await expect(stickyTableHeaderHolder(page)).toHaveCount(0);
     // The Classes control stays enabled so the teacher can change the selection.
     await expect(page.getByRole('combobox').nth(CLASS_CONTROL_INDEX)).toBeEnabled();
