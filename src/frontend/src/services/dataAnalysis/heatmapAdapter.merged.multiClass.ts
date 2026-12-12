@@ -119,11 +119,28 @@ function buildMergedColumns(
 }
 
 /**
+ * Build one projection's `taskKey → cells index` map, reused across that
+ * projection's rows: each row's `cells` index-align with the projection's
+ * `taskColumns`, so the map is row-independent.
+ *
+ * @param {ClassHeatmapProjection} projection - The projection whose columns to index.
+ * @returns {Map<string, number>} Each task key's index into the projection's
+ *   `taskColumns` and its rows' `cells`.
+ */
+function buildCellIndexByTaskKey(projection: ClassHeatmapProjection): Map<string, number> {
+  const cellIndexByTaskKey = new Map<string, number>();
+  projection.taskColumns.forEach((column, index) => {
+    cellIndexByTaskKey.set(column.taskKey, index);
+  });
+  return cellIndexByTaskKey;
+}
+
+/**
  * Expand one projection row's cells to the merged column list.
  *
  * @param {ProjectionRow} row - The projection row whose cells to expand.
- * @param {ClassHeatmapProjection} projection - The row's own projection; its
- *   `taskColumns` index-align with the row's `cells`.
+ * @param {ReadonlyMap<string, number>} cellIndexByTaskKey - The row's
+ *   projection's `taskKey → cells index` map, built once per projection.
  * @param {ReadonlyArray<MergedHeatmapTaskColumn>} taskColumns - The merged
  *   column list.
  * @returns {MergedHeatmapCell[]} One cell per merged column, in merged order;
@@ -139,17 +156,14 @@ function buildMergedColumns(
  */
 function buildMergedRowCells(
   row: ProjectionRow,
-  projection: ClassHeatmapProjection,
+  cellIndexByTaskKey: ReadonlyMap<string, number>,
   taskColumns: ReadonlyArray<MergedHeatmapTaskColumn>
 ): MergedHeatmapCell[] {
-  const cellByTaskKey = new Map<string, MergedHeatmapCell>();
-  projection.taskColumns.forEach((column, index) => {
-    const cell = row.cells.at(index);
-    if (cell !== undefined) {
-      cellByTaskKey.set(column.taskKey, cell);
-    }
+  return taskColumns.map((column) => {
+    const cellIndex = cellIndexByTaskKey.get(column.taskKey);
+    const cell = cellIndex === undefined ? undefined : row.cells.at(cellIndex);
+    return cell ?? NOT_ATTEMPTED_CELL;
   });
-  return taskColumns.map((column) => cellByTaskKey.get(column.taskKey) ?? NOT_ATTEMPTED_CELL);
 }
 
 /**
@@ -224,6 +238,7 @@ export function mergeClassHeatmaps(
   const rows = projections
     .flatMap((projection) => {
       const className = resolveClassDisplayName(projection.className);
+      const cellIndexByTaskKey = buildCellIndexByTaskKey(projection);
       return projection.rows.map((row): MergedHeatmapRow => {
         return {
           rowKey: buildMergedRowKey(projection.classId, row.studentId),
@@ -231,7 +246,7 @@ export function mergeClassHeatmaps(
           className,
           studentId: row.studentId,
           studentName: row.studentName,
-          cells: buildMergedRowCells(row, projection, taskColumns),
+          cells: buildMergedRowCells(row, cellIndexByTaskKey, taskColumns),
         };
       });
     })

@@ -292,9 +292,8 @@ function computeSeveralClassesSurfaceState(
     };
   }
 
-  const hasEverySelectedClassFailed = classIds.every((classId) =>
-    exclusions.some((exclusion) => exclusion.classId === classId)
-  );
+  const excludedClassIds = new Set(exclusions.map((exclusion) => exclusion.classId));
+  const hasEverySelectedClassFailed = classIds.every((classId) => excludedClassIds.has(classId));
   if (hasEverySelectedClassFailed) {
     return { status: 'blocking', error: { type: 'allClassesFailed' } };
   }

@@ -37,6 +37,20 @@ export interface MergedHeatmapTaskColumn extends HeatmapTaskColumn {
 }
 
 /**
+ * The row fields shared by the per-class projection rows and the multi-class
+ * merged result rows: one row per student with one cell per task column.
+ */
+export interface MergedHeatmapBaseRow {
+  studentId: string;
+  studentName: string;
+  cells: ReadonlyArray<{
+    completeness: TaskDisplayMetric;
+    accuracy: TaskDisplayMetric;
+    spag: TaskDisplayMetric;
+  }>;
+}
+
+/**
  * One class's projected merged-heatmap view model, produced by
  * {@link adaptMetricsToMergedHeatmap}.
  *
@@ -59,15 +73,7 @@ export interface ClassHeatmapProjection {
     assignmentName: string;
   }>;
   taskColumns: ReadonlyArray<MergedHeatmapTaskColumn>;
-  rows: ReadonlyArray<{
-    studentId: string;
-    studentName: string;
-    cells: ReadonlyArray<{
-      completeness: TaskDisplayMetric;
-      accuracy: TaskDisplayMetric;
-      spag: TaskDisplayMetric;
-    }>;
-  }>;
+  rows: ReadonlyArray<MergedHeatmapBaseRow>;
 }
 
 /**
@@ -97,18 +103,18 @@ export interface MergedHeatmapResult {
   }>;
   taskColumns: ReadonlyArray<MergedHeatmapTaskColumn>;
   selectedClassCount: number;
-  rows: ReadonlyArray<{
-    rowKey: string;
-    classId: string;
-    className: string;
-    studentId: string;
-    studentName: string;
-    cells: ReadonlyArray<{
-      completeness: TaskDisplayMetric;
-      accuracy: TaskDisplayMetric;
-      spag: TaskDisplayMetric;
-    }>;
-  }>;
+  rows: ReadonlyArray<MergedHeatmapResultRow>;
+}
+
+/**
+ * One merged result row: the shared {@link MergedHeatmapBaseRow} fields plus
+ * the merged identity the merge stamps on — the opaque `rowKey` and the
+ * contributing class's `classId` and resolved `className`.
+ */
+export interface MergedHeatmapResultRow extends MergedHeatmapBaseRow {
+  rowKey: string;
+  classId: string;
+  className: string;
 }
 
 /**

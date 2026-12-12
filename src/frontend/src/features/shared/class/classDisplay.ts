@@ -4,9 +4,11 @@
  * Lives in `features/shared` because the services layer consumes it: the
  * multi-class merge in
  * `services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` resolves each
- * merged row's `className` through `resolveClassDisplayName`, so the helper
- * must sit where the services and feature layers can both reach it without an
- * inversion. A second reason is the ban on `features/taskHeatmap` importing
+ * merged row's `className` through `resolveClassDisplayName`. Services
+ * importing features is a layer inversion; this placement is the sanctioned
+ * exception for that import, registered in
+ * `docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md`
+ * §3.3. A second reason is the ban on `features/taskHeatmap` importing
  * `features/classPage`: the selection bar's class options, the merged rows
  * and the Class column sorter share this one label rule.
  */

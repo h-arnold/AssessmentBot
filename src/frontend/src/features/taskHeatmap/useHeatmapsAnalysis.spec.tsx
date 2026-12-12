@@ -7,7 +7,10 @@
  * `projection` failures isolated to their own class, refetch rejections with
  * retained cache data excluded as `load` failures, stale loaded classes
  * outside the deferred set left unanalysed, and analysed entries listed in
- * selected-class order. Service, merged-adapter and logger doubles are
+ * selected-class order. The synthesised no-document `load` exclusion is pinned
+ * to log exactly once from `useHeatmapsAnalysis.analyseDeferredClasses`, while
+ * a rejected read emits nothing from that context (the transport owns that
+ * diagnostic). Service, merged-adapter and logger doubles are
  * registered exactly as in `heatmapsPipeline.spec.ts`, and each case uses a
  * distinct error message so the module-global `logPipelineError` dedupe never
  * suppresses a later case's assertion. Loaded class documents come from the
@@ -25,7 +28,11 @@ import {
   createTestQueryClient,
   PROJECTION_STUDENT_ID,
 } from '@/test/dataAnalysis/heatmapFixtures';
-import { createDatasetState, createTestWrapper } from '@/test/heatmapsPageDataFixtures';
+import {
+  createDatasetState,
+  createMockQueryResult,
+  createTestWrapper,
+} from '@/test/heatmapsPageDataFixtures';
 import {
   createAnalysisInputs,
   createAveragingResultFor,
@@ -290,6 +297,10 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
 
   it('excludes a class whose read rejected while retaining its cached document', () => {
     const readRejection = new Error('read-rejected-first-class');
+    // The retained second class is healthy, so the case isolates the
+    // refetch-rejection `load` exclusion without leaning on the pipeline's
+    // nullish-analyser-response guard.
+    mockHealthyAnalysis();
     const firstClassFull = FIRST_CLASS;
     const secondClassFull = SECOND_CLASS;
 
@@ -314,6 +325,64 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
     ]);
     expect(result.current.analyserError).toBeNull();
     expect(result.current.adapterError).toBeNull();
+  });
+
+  it('logs the synthesised no-document load exclusion once from the analysis stage', () => {
+    // The healthy second class keeps the wave realistic: the wave's single
+    // diagnostic must come from the no-document class alone.
+    mockHealthyAnalysis();
+
+    const { result } = renderWithLoadedClasses(
+      [
+        { classId: FIRST_CLASS_ID, classFull: FIRST_CLASS },
+        { classId: SECOND_CLASS_ID, classFull: SECOND_CLASS },
+      ],
+      {
+        queryResults: [
+          createMockQueryResult<ClassFull | null>({ data: null }),
+          createLoadedClassQuery(SECOND_CLASS),
+        ],
+      }
+    );
+
+    expect(mockAnalyse).toHaveBeenCalledTimes(1);
+    expect(result.current.exclusions).toHaveLength(1);
+    const exclusion = result.current.exclusions[0];
+    expect(exclusion?.classId).toBe(FIRST_CLASS_ID);
+    expect(exclusion?.kind).toBe('load');
+    expect(mockLogFrontendError).toHaveBeenCalledTimes(1);
+    const loggedCall = mockLogFrontendError.mock.calls[0] as [string, Error, { classId: string }];
+    expect(loggedCall[0]).toBe('useHeatmapsAnalysis.analyseDeferredClasses');
+    expect(loggedCall[1]).toBe(exclusion?.error);
+    expect(loggedCall[2]).toEqual({ classId: FIRST_CLASS_ID });
+  });
+
+  it('does not log from the analysis stage when the read itself rejected', () => {
+    // A real rejection's diagnostic is owned by the transport: the analysis
+    // stage must still exclude the class but stay silent about it.
+    const readRejection = new Error('log-pin-read-rejected-first-class');
+    mockHealthyAnalysis();
+
+    const { result } = renderWithLoadedClasses(
+      [
+        { classId: FIRST_CLASS_ID, classFull: FIRST_CLASS },
+        { classId: SECOND_CLASS_ID, classFull: SECOND_CLASS },
+      ],
+      {
+        queryResults: [
+          createRefetchRejectedClassQuery(FIRST_CLASS, readRejection),
+          createLoadedClassQuery(SECOND_CLASS),
+        ],
+      }
+    );
+
+    expect(result.current.exclusions).toEqual([
+      { classId: FIRST_CLASS_ID, kind: 'load', error: readRejection },
+    ]);
+    const stageLogCalls = mockLogFrontendError.mock.calls.filter(
+      (call) => call[0] === 'useHeatmapsAnalysis.analyseDeferredClasses'
+    );
+    expect(stageLogCalls).toHaveLength(0);
   });
 
   it('does not analyse a loaded class outside the deferred selection', () => {

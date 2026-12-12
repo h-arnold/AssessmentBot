@@ -46,8 +46,8 @@ import { mergeClassHeatmaps } from '@/services/dataAnalysis/heatmapAdapter.merge
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { PageDatasetState } from '@/hooks/usePageDataset/usePageDataset';
-import { runHeatmapsClassPipeline } from './heatmapsPipeline';
-import { expandDefinitionAssignmentIds } from './useHeatmapsSelectionModel';
+import { logPipelineError, runHeatmapsClassPipeline } from './heatmapsPipeline';
+import { buildAssignmentIdsByClassId } from './heatmapsPreviewQueries';
 
 /** Inputs for the per-class analysis stage, supplied by the owning facade. */
 export type HeatmapsAnalysisInputs = Readonly<{
@@ -122,7 +122,7 @@ type HeatmapsClassReadState = Readonly<{
 type AnalysedClassWithProjection = Readonly<{
   classFull: ClassFull;
   averagingResult: AveragingResult;
-  /** The class's projection; null when a step's missing payload rode through. */
+  /** The class's projection; nullable to match the pipeline outcome type. */
   classProjection: ClassHeatmapProjection | null;
 }>;
 
@@ -216,31 +216,28 @@ function hasUsableDefinitionDataset(adpDatasetState: PageDatasetState): boolean 
  *
  * @param {string} classId - The class's selection identity.
  * @param {HeatmapsClassReadState} readState - The class's read state.
- * @param {readonly string[]} deferredDefinitionKeys - The deferred selection's definition keys.
+ * @param {readonly string[]} selectedAssignmentIds - The class's precomputed
+ *   selected assignment instance IDs (expanded once for all loaded classes).
  * @param {AssignmentDefinitionPartialsResponse} assignmentDefinitionPartials - The definition registry.
  * @returns {ClassStageOutcome} The class's stage outcome.
  */
 function classifyClassStage(
   classId: string,
   readState: HeatmapsClassReadState,
-  deferredDefinitionKeys: readonly string[],
+  selectedAssignmentIds: readonly string[],
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse
 ): ClassStageOutcome {
   if (readState.isPending) {
     return { status: 'skip' };
   }
   if (readState.isError || readState.classFull === null) {
+    const error = readState.error ?? new Error(`Class ${classId} resolved with no document`);
     return {
       status: 'excluded',
-      exclusion: {
-        classId,
-        kind: 'load',
-        error: readState.error ?? new Error(`Class ${classId} resolved with no document`),
-      },
+      exclusion: { classId, kind: 'load', error },
     };
   }
   const classFull = readState.classFull;
-  const selectedAssignmentIds = expandDefinitionAssignmentIds(deferredDefinitionKeys, [classFull]);
   const outcome = runHeatmapsClassPipeline(
     classFull,
     assignmentDefinitionPartials,
@@ -307,20 +304,40 @@ function analyseDeferredClasses(stageInputs: {
     return { analysed, exclusions };
   }
 
+  const deferredClassIdSet = new Set(deferredClassIds);
+  // Expand the deferred definitions once over every loaded class, grouped by class.
+  const loadedClassDocuments: Array<{ classId: string; classFull: ClassFull }> = [];
+  classReadStates.forEach((readState) => {
+    if (readState.classFull !== null) {
+      loadedClassDocuments.push({ classId: readState.classId, classFull: readState.classFull });
+    }
+  });
+  const assignmentIdsByClassId = buildAssignmentIdsByClassId(
+    deferredDefinitionKeys,
+    loadedClassDocuments
+  );
+
   classReadStates.forEach((readState) => {
     const classId = readState.classId;
-    if (!deferredClassIds.includes(classId)) {
+    if (!deferredClassIdSet.has(classId)) {
       return;
     }
     const outcome = classifyClassStage(
       classId,
       readState,
-      deferredDefinitionKeys,
+      assignmentIdsByClassId.get(classId) ?? [],
       assignmentDefinitionPartials
     );
     if (outcome.status === 'analysed') {
       analysed.push(outcome.analysed);
     } else if (outcome.status === 'excluded') {
+      // The synthesised no-document error is logged once here; real query
+      // rejections are already logged by the transport.
+      if (outcome.exclusion.kind === 'load' && readState.error === null) {
+        logPipelineError('useHeatmapsAnalysis.analyseDeferredClasses', outcome.exclusion.error, {
+          classId,
+        });
+      }
       exclusions.push(outcome.exclusion);
     }
   });
@@ -455,14 +472,11 @@ export function useHeatmapsAnalysis(inputs: HeatmapsAnalysisInputs): HeatmapsAna
     [analysed]
   );
 
-  // Multi-class merge (Section 5): every analysed projection, in selected-
-  // class order, merged into one `MergedHeatmapResult`. The deferred selection
-  // built them, so its length is `selectedClassCount` (it counts excluded and
-  // zero-instance classes too). A step's missing (undefined, not merely empty)
-  // payload rides through the pipeline with no error — the production
-  // service/adapter contract never produces it — so such an analysed class
-  // contributes no projection and no rows, exactly as the old clamp's `?? null`
-  // did; the merge itself requires defined projections.
+  // Multi-class merge (Section 5): every analysed projection, in selected-class
+  // order, merged into one `MergedHeatmapResult`. The deferred selection's
+  // length is `selectedClassCount`, because it counts excluded and zero-instance
+  // classes too. The pipeline reports a missing step payload as an exclusion, so
+  // the null filter only narrows the outcome type for the merge.
   const mergedResult = useMemo<MergedHeatmapResult | null>(() => {
     const definedProjections = analysed.flatMap((entry) =>
       entry.classProjection === null ? [] : [entry.classProjection]

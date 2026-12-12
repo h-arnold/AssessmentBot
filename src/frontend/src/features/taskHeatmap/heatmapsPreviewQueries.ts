@@ -96,6 +96,32 @@ export function expandDefinitionPreviewInstances(
 }
 
 /**
+ * Group the expanded definition instances by class, so the analysis stage reads
+ * each class's assignment IDs without re-walking the definitions per class.
+ *
+ * @param {readonly string[]} definitionKeys - The selected definition keys, in click order.
+ * @param {ReadonlyArray<{ classId: string; classFull: ClassFull }>} classDocuments - Loaded
+ *   documents of the currently selected classes, in selected-class order.
+ * @returns {ReadonlyMap<string, readonly string[]>} Assignment IDs per class, in
+ *   expansion order; a class with no matching instance has no entry.
+ */
+export function buildAssignmentIdsByClassId(
+  definitionKeys: readonly string[],
+  classDocuments: ReadonlyArray<{ classId: string; classFull: ClassFull }>
+): ReadonlyMap<string, readonly string[]> {
+  const assignmentIdsByClassId = new Map<string, string[]>();
+  for (const { classId, assignmentId } of expandDefinitionPreviewInstances(
+    definitionKeys,
+    classDocuments
+  )) {
+    const classAssignmentIds = assignmentIdsByClassId.get(classId) ?? [];
+    classAssignmentIds.push(assignmentId);
+    assignmentIdsByClassId.set(classId, classAssignmentIds);
+  }
+  return assignmentIdsByClassId;
+}
+
+/**
  * Build a per-assignment preview input from its projected query state.
  *
  * @param {AssignmentPreviewInstance} instance - The expanded `(classId, assignmentId)` instance.

@@ -33,18 +33,12 @@
  *   call it directly, so the bar receives the lists as props instead of
  *   re-deriving them.
  *
- * **Expansion.** `expandDefinitionAssignmentIds` maps each selected definition
- * key to its assignment instances in the loaded selected classes, ordered by
- * definition selection order first and `ClassFull.assignments` order within
- * each class; a definition with no instance in a loaded class contributes
- * nothing for that class. The facade fetches one document per selected class
- * (the query seam is split out into `useHeatmapsClassQueries`, which owns the
+ * **Loaded set.** The facade fetches one document per selected class (the
+ * query seam is split out into `useHeatmapsClassQueries`, which owns the
  * per-class `useQueries` entries and the loaded/failed class sets), so
- * `loadedClasses` holds every loaded selected class and the expansion covers
- * all of them.
- *
- * **Loaded set.** A class is loaded while its query currently holds a document,
- * including cached data retained across a rejected refetch. The query seam's
+ * `loadedClasses` holds every loaded selected class. A class is loaded while
+ * its query currently holds a document, including cached data retained across
+ * a rejected refetch. The query seam's
  * `isPending` (no document yet) gates the loaded set and the surface's loading
  * state; its `isFetching` (any transport in flight, including refetches of
  * loaded queries) is only the refresh-busy signal. The model learns about a
@@ -61,7 +55,6 @@ import { getAssignmentDefinitionPartial } from '@/services/assignmentDefinition/
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { ClassPartial } from '@/services/googleClassrooms/classPartialsService';
 import { resolveClassDisplayName } from '../shared/class/classDisplay';
-import { expandDefinitionPreviewInstances } from './heatmapsPreviewQueries';
 import {
   INITIAL_SELECTION_STATE,
   selectionCascadeReducer,
@@ -162,32 +155,6 @@ export type HeatmapsSelectionModel = Readonly<{
 export function useHeatmapsSelectionState(): HeatmapsSelectionStateApi {
   const [selection, dispatch] = useReducer(selectionCascadeReducer, INITIAL_SELECTION_STATE);
   return { selection, dispatch };
-}
-
-/**
- * Expand selected definition keys into their assignment instance IDs.
- *
- * @remarks Projects the shared instance expansion
- * ({@link expandDefinitionPreviewInstances}) to bare assignment IDs, so the
- * definition → class → assignment walk has one implementation.
- *
- * @param {readonly string[]} definitionKeys - The selected definition keys, in
- *   click order.
- * @param {ReadonlyArray<ClassFull>} loadedClasses - Loaded documents of the
- *   currently selected classes, in selected-class order.
- * @returns {readonly string[]} One entry per matching assignment instance,
- *   ordered by definition selection order first, then `ClassFull.assignments`
- *   order within each class. A definition with no instance in a loaded class
- *   contributes nothing for that class.
- */
-export function expandDefinitionAssignmentIds(
-  definitionKeys: readonly string[],
-  loadedClasses: ReadonlyArray<ClassFull>
-): readonly string[] {
-  return expandDefinitionPreviewInstances(
-    definitionKeys,
-    loadedClasses.map((classFull) => ({ classId: classFull.classId, classFull }))
-  ).map((instance) => instance.assignmentId);
 }
 
 /**

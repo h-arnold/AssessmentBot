@@ -139,15 +139,14 @@ function runAnalyserStep(
 
     const response = _analysisService.analyse(analyserInput);
     // An empty response is a per-class analyser failure ("no analyser result");
-    // a missing (undefined) payload carries no error — the service contract
-    // returns a validated array or throws, so the missing case only exists
-    // where the analyser produced nothing for this class.
-    if (response?.length === 0) {
+    // the service contract returns a validated array or throws, so it is the
+    // only no-result case here.
+    if (response.length === 0) {
       const error = new Error('Analyser returned empty result');
       logPipelineError('heatmapsPipeline.runAnalyserStep', error, { classId });
       return [null, error];
     }
-    return [response?.[0] ?? null, null];
+    return [response[0] ?? null, null];
   } catch (error_: unknown) {
     // This pipeline boundary owns analyser diagnostics. The service rethrows
     // validation failures without logging, so the dedupe covers every emission.
@@ -223,12 +222,13 @@ export function runHeatmapsPipeline(
   if (aError !== null) {
     return [null, aError, null, null];
   }
-  // A missing (undefined, not merely empty) analyser payload carries no error
-  // and no taxonomy kind of its own, so it rides through to the adapter step;
-  // the production service contract (validated array or thrown error) never
-  // produces it.
+  if (aResult === null) {
+    const error = new Error('heatmapsPipeline.runHeatmapsPipeline: analyser returned no result');
+    logPipelineError('heatmapsPipeline.runHeatmapsPipeline', error, { classId });
+    return [null, error, null, null];
+  }
   const [adResult, adError] = runAdapterStep(
-    aResult as AveragingResult,
+    aResult,
     classFull,
     assignmentDefinitionPartials,
     selectedAssignmentIds
@@ -245,9 +245,8 @@ export function runHeatmapsPipeline(
  *
  * - `analysed` — the analyser and merged adapter both produced a result; the
  *   analysed class carries its averaging result and its per-class projection.
- *   A step's missing (undefined, not merely empty) payload rides through with
- *   no error — the production service/adapter contract never produces it — so
- *   `classProjection` is nullable and the merge stage drops such a class.
+ *   `classProjection` keeps the pipeline tuple's nullable slot; the merge stage
+ *   drops a class whose projection is null.
  * - `skipped` — the class has no selected-definition instance; `analyse()` is
  *   never called for it. This is not a failure: the class contributes no rows,
  *   no error and no exclusion.
@@ -293,7 +292,7 @@ export function runHeatmapsClassPipeline(
     return { status: 'skipped' };
   }
 
-  const [analyserResult, analyserError, classProjection = null, adapterError] = runHeatmapsPipeline(
+  const [analyserResult, analyserError, classProjection, adapterError] = runHeatmapsPipeline(
     classFull,
     assignmentDefinitionPartials,
     classFull.classId,
@@ -309,13 +308,18 @@ export function runHeatmapsClassPipeline(
   if (adapterError !== null) {
     return { status: 'excluded', kind: 'projection', error: adapterError };
   }
-  // A missing (undefined, not merely empty) step payload carries no step error
-  // and no taxonomy kind of its own, so the outcome stays `analysed` and the
-  // payload rides through as null; the production service/adapter contract
-  // (validated array or thrown error) never produces it.
+  if (analyserResult === null) {
+    const error = new Error(
+      'heatmapsPipeline.runHeatmapsClassPipeline: analyser returned no result'
+    );
+    logPipelineError('heatmapsPipeline.runHeatmapsClassPipeline', error, {
+      classId: classFull.classId,
+    });
+    return { status: 'excluded', kind: 'analysis', error };
+  }
   return {
     status: 'analysed',
-    averagingResult: analyserResult as AveragingResult,
+    averagingResult: analyserResult,
     classProjection,
   };
 }
