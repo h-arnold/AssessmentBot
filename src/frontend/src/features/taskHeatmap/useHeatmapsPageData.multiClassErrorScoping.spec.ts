@@ -15,18 +15,25 @@
  * With exactly one class selected the blocking mapping is unchanged; that
  * carve-out stays with `useHeatmapsPageData.postAnalysis.spec.ts` (analysis
  * and adapter throws) and `useHeatmapsPageData.spec.ts` (empty analyser
- * response), so it is not duplicated here. The global preview-assembly stage
- * always blocks, even with two classes selected, and the final case pins that
- * per-class scoping does not weaken it.
+ * response), so it is not duplicated here. The global stages always block,
+ * even with two classes selected: the preview-assembly case pins that
+ * per-class scoping does not weaken that contract, and the multi-class merge
+ * throw blocks through the same `heatmapAssemblyError` branch.
  *
  * Mock registrations come from the shared `useHeatmapsPageData.mockSetup`
  * module; the ready two-class scenario is wired through the shared deferred
  * harness, and each case overrides the single double whose failure it pins.
+ * The `mergeClassHeatmaps` double delegates to the real merge by default, so
+ * the other cases keep exercising the true multi-class merge.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
+import type {
+  ClassHeatmapProjection,
+  MergedHeatmapResult,
+} from '@/services/dataAnalysis/heatmapAdapter.merged';
 import '@/test/abClass/postAnalysisHookMockSetup';
 import '@/test/taskHeatmap/useHeatmapsPageData.mockSetup';
 import { useHeatmapsPageData } from './useHeatmapsPageData';
@@ -54,6 +61,28 @@ vi.mock('@/logging/frontendLogger', () => {
   };
 });
 
+/** The multi-class merge's signature, for the delegating double. */
+type MergeClassHeatmapsFn = (
+  projections: readonly ClassHeatmapProjection[],
+  selectedClassCount: number
+) => MergedHeatmapResult;
+
+const { mockMergeClassHeatmaps, mergeClassHeatmapsActual } = vi.hoisted(() => {
+  return {
+    mockMergeClassHeatmaps: vi.fn(),
+    mergeClassHeatmapsActual: { current: undefined as unknown as MergeClassHeatmapsFn },
+  };
+});
+
+vi.mock('@/services/dataAnalysis/heatmapAdapter.merged.multiClass', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  mergeClassHeatmapsActual.current = actual.mergeClassHeatmaps as MergeClassHeatmapsFn;
+  return {
+    ...actual,
+    mergeClassHeatmaps: mockMergeClassHeatmaps,
+  };
+});
+
 const { mockAnalyse, mockAdaptMergedHeatmap, mockAssembleMergedPreviewData } =
   heatmapsPageDataMocks;
 
@@ -61,6 +90,10 @@ let wrapper: ReturnType<typeof createHeatmapsPageDataHarness>['wrapper'];
 
 beforeEach(() => {
   ({ wrapper } = createHeatmapsPageDataHarness());
+  // The merge double delegates to the real merge by default; only the
+  // merge-throw case overrides it. Re-installed here because the afterEach
+  // reset clears mock implementations.
+  mockMergeClassHeatmaps.mockImplementation(mergeClassHeatmapsActual.current);
 });
 
 afterEach(() => {
@@ -152,6 +185,26 @@ describe('useHeatmapsPageData — multi-class per-class error scoping', () => {
     expect(merged?.rows.map((row) => row.rowKey)).toEqual([
       `${DEFAULT_CLASS_ID}::${PROJECTION_STUDENT_ID}`,
     ]);
+  });
+
+  it('blocks with heatmapAssemblyError when the multi-class merge throws', () => {
+    installReadyScenario(['a1']);
+    const mergeError = new Error('two-class-merge-boom');
+    mockMergeClassHeatmaps.mockImplementation(() => {
+      throw mergeError;
+    });
+
+    const view = renderWithTwoLoadedClasses();
+
+    // Both classes analysed healthily, so the merge throw is a global-stage
+    // failure: it blocks through the retryable heatmapAssemblyError branch
+    // rather than escaping render or scoping to a per-class exclusion.
+    expect(view.result.current.surfaceState.status).toBe('blocking');
+    expect(view.result.current.error).toEqual({
+      type: 'heatmapAssemblyError',
+      cause: mergeError,
+    });
+    expect(view.result.current.mergedResult).toBeNull();
   });
 
   it('blocks when the merged preview assembly throws with two classes selected', () => {

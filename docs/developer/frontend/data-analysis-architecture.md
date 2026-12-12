@@ -272,13 +272,13 @@ full contract is in
 The standalone Heatmaps page hook is split along its seams so each stays below the
 500-line warn and can be tested alone:
 
-| Module                        | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs.                                                                                                                                                                                                                                                   |
-| `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                                                                                                                                                                                                                                                                              |
-| `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, the multi-class merge into `mergedResult`, the settled `exclusions` that the surface state and partial-class notice consume, and the analysed-class `{ classFull, averagingResult }` entries consumed by the multi-class page post-analysis wrapper. The first-analysed `analyserResult` and the first-of-kind error scalars are spec-pinned conveniences with no production consumer. |
-| `useHeatmapsPreview`          | Owns the per-instance preview stage: the expanded `(classId, assignmentId)` instances, one preview query per instance with a class-aware `combine` projection, the deferred-result stabilisation, and the merged-preview assembly paired from the merged result's instance-level `sourceAssignments`.                                                                                                                               |
-| `useHeatmapsPageData.helpers` | Owns the refresh-busy derivation over the owned query families and the deferral lag.                                                                                                                                                                                                                                                                                                                                                |
+| Module                        | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs.                                                                                                                                                                                                                                                                                                                              |
+| `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, the multi-class merge into `mergedResult`, the settled `exclusions` that the surface state and partial-class notice consume, and the analysed-class `{ classFull, averagingResult }` entries consumed by the multi-class page post-analysis wrapper. Returns `analysedClasses`, `exclusions`, `mergedResult` and `mergeError`.                                                                                                                                    |
+| `useHeatmapsPreview`          | Owns the per-instance preview stage: the expanded `(classId, assignmentId)` instances, one preview query per instance with a class-aware `combine` projection, the deferred-result derivation, and the merged-preview assembly paired from the merged result's instance-level `sourceAssignments`. Returns the raw per-instance query results plus a discriminated assembly state (`idle` \| `ready` with the merged preview \| `failed` with the error), so the facade cannot observe an invalid combination. |
+| `useHeatmapsPageData.helpers` | Owns the refresh-busy derivation over the owned query families and the deferral lag.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 The delivered selection seam derives everything the cascade needs at dispatch time:
 `deriveHeatmapsSelectionOptions` is the single derivation of the class, topic and
@@ -299,9 +299,10 @@ document fires the seam's loaded-set-shrink callback once, wired through the fac
 `selectionModel.pruneToAvailable`, so topic and definition selections prune against the
 shrunken availability map (`isPending` — no document yet — gates the loaded set and the
 surface's loading state; `isFetching` is only the refresh-busy signal). The facade
-exposes `classDocuments`, `loadedClassIds`, `failedClassIds` and `deferredClassIds` in
-selected-class order, and `classFull` is a derivation of the first loaded document
-serving the one-class title and summary paths. Selected definitions and the per-instance
+exposes `classDocuments` and `failedClassIds` in selected-class order; `loadedClassIds` and
+`deferredClassIds` are no longer public, and `classDocuments` also feeds the selection bar's
+omission scan. `classFull` is a derivation of the first loaded document serving the one-class
+title and summary paths. Selected definitions and the per-instance
 `(classId, assignmentId)` preview queries expand across every loaded class, and the
 dependents' disabled reason switches to `No class data available` once every selected
 class has settled failed with no cached document.
@@ -316,7 +317,8 @@ Each class's outcome is classified independently: `load` when that wave's read r
 settled with no document (a refetch rejection retaining its cached document included);
 `analysis` when the analyser threw or returned no result; `projection` when the
 merged-adapter step threw. The `exclusions` list carries each excluded class's ID and kind,
-so one class's failure never discards another's result. A still-pending class is neither
+so one class's failure never discards another's result; an empty array means no class was
+excluded. A still-pending class is neither
 analysed nor excluded; a class with no instance for any selected definition is skipped
 without an `analyse()` call and is not a failure; an unusable definition dataset leaves
 every class unanalysed for the surface's dataset blocking state to own. The stage exposes
@@ -332,9 +334,10 @@ each class's ID, task columns deduplicated by `taskKey` in first-appearance orde
 keyed `classId::studentId` and ordered by resolved class display name then student name — and
 the table renders that `mergedResult`. The shape's contract is owned by the
 [data-shape contract](../data-shapes/frontend-data-analysis-response.md#multi-class-merged-view-model).
-The first-analysed `analyserResult` and the first-of-kind error scalars are spec-pinned
-conveniences with no production consumer; the multi-class page post-analysis wrapper consumes
-`analysedClasses`.
+The merge is a global stage: a throw from `mergeClassHeatmaps` is caught at the analysis
+boundary, logged once, and surfaced through the same retryable `heatmapAssemblyError`
+blocking variant as a preview-assembly throw. The multi-class page post-analysis wrapper
+consumes `analysedClasses`.
 
 ### Heatmaps surface states and blocking errors
 

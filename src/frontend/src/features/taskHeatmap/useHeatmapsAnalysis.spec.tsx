@@ -16,6 +16,9 @@
  * suppresses a later case's assertion. Loaded class documents come from the
  * canonical synthetic `medium` profile through the shared test support; only
  * the analyser-input shape is read back per call.
+ *
+ * The multi-class merge throw is contained here: one merge log, `mergeError` set, `mergedResult`
+ * null; nothing analysed returns both nulls without logging. The merge double delegates by default.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,6 +61,13 @@ const { mockAnalyse, mockAdaptMergedHeatmap, mockLogFrontendError } = vi.hoisted
   };
 });
 
+const { mockMergeClassHeatmaps, mergeActual } = vi.hoisted(() => {
+  return {
+    mockMergeClassHeatmaps: vi.fn(),
+    mergeActual: { current: undefined as unknown as (...args: unknown[]) => unknown },
+  };
+});
+
 vi.mock('@/services/dataAnalysis/dataAnalysisService', () => {
   return {
     DataAnalysisService: vi.fn().mockImplementation(function () {
@@ -74,6 +84,12 @@ vi.mock('@/services/dataAnalysis/heatmapAdapter.merged', async (importOriginal) 
   };
 });
 
+vi.mock('@/services/dataAnalysis/heatmapAdapter.merged.multiClass', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  mergeActual.current = actual.mergeClassHeatmaps as (...args: unknown[]) => unknown;
+  return { ...actual, mergeClassHeatmaps: mockMergeClassHeatmaps };
+});
+
 vi.mock('@/logging/frontendLogger', () => {
   return {
     logFrontendError: mockLogFrontendError,
@@ -87,6 +103,7 @@ let wrapper: ReturnType<typeof createTestWrapper>;
 beforeEach(() => {
   queryClient = createTestQueryClient();
   wrapper = createTestWrapper(queryClient);
+  mockMergeClassHeatmaps.mockImplementation(mergeActual.current);
 });
 
 afterEach(() => {
@@ -448,5 +465,35 @@ describe('useHeatmapsAnalysis — per-class analysis and failure isolation', () 
     expect(mockAnalyse).not.toHaveBeenCalled();
     expect(result.current.analysedClasses).toEqual([]);
     expect(result.current.exclusions).toEqual([]);
+  });
+
+  it('returns a null merged result and logs once when the multi-class merge throws', () => {
+    // An uncontained merge throw fails this case at the render call: renderHook re-throws it.
+    const mergeError = new Error('merge-boom-two-classes');
+    mockHealthyAnalysis();
+    mockMergeClassHeatmaps.mockImplementation(() => {
+      throw mergeError;
+    });
+    const { result } = renderHook(() => useHeatmapsAnalysis(createAnalysisInputs()), { wrapper });
+    expect(mockAnalyse).toHaveBeenCalledTimes(TWO_CLASS_ANALYSE_CALLS);
+    expect(result.current.exclusions).toEqual([]);
+    expect(result.current.mergedResult).toBeNull();
+    expect(result.current.mergeError).toBe(mergeError);
+    expect(mockLogFrontendError).toHaveBeenCalledTimes(1);
+    const loggedCall = mockLogFrontendError.mock.calls[0] as [string, unknown, unknown];
+    expect(loggedCall[0]).toBe('useHeatmapsAnalysis.mergeClassHeatmaps');
+    expect(loggedCall[2]).toEqual({ classIds: [FIRST_CLASS_ID, SECOND_CLASS_ID] });
+  });
+
+  it('returns null merge outputs without logging when nothing is analysed', () => {
+    // A loaded, deferred zero-instance class is skipped: the merge never runs, no log.
+    const { result } = renderWithLoadedClasses([
+      { classId: SECOND_CLASS_ID, classFull: ZERO_INSTANCE_CLASS },
+    ]);
+    expect(mockAnalyse).not.toHaveBeenCalled();
+    expect(mockMergeClassHeatmaps).not.toHaveBeenCalled();
+    expect(result.current.mergedResult).toBeNull();
+    expect(result.current.mergeError).toBeNull();
+    expect(mockLogFrontendError).not.toHaveBeenCalled();
   });
 });

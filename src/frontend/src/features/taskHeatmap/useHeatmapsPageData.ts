@@ -240,7 +240,7 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // hook also merges every analysed projection into the multi-class
   // `mergedResult` that the table renders, and reports each excluded class
   // with its failure kind for the partial-class notice above.
-  const { analysedClasses, mergedResult, exclusions } = useHeatmapsAnalysis({
+  const { analysedClasses, mergedResult, exclusions, mergeError } = useHeatmapsAnalysis({
     classIds: selection.classIds,
     queryResults,
     deferredClassIds: deferredSelection.classIds,
@@ -268,10 +268,12 @@ export function useHeatmapsPageData(): HeatmapsPageData {
   // Map the assembly state onto the facade's flat outputs: a ready assembly
   // carries the merged preview, a failed assembly carries its error into the
   // surface state's retryable `heatmapAssemblyError` branch, and an idle
-  // assembly (nothing to assemble) yields both null.
+  // assembly (nothing to assemble) yields both null. The analysis stage's
+  // `mergeError` feeds the same branch: a merge throw and a preview-assembly
+  // throw are both global-stage failures.
   const mergedPreview: MergedPreviewAssemblyResult | null =
     assembly.status === 'ready' ? assembly.mergedPreview : null;
-  const assemblyError: Error | null = assembly.status === 'failed' ? assembly.error : null;
+  const assemblyError: Error | null = assembly.status === 'failed' ? assembly.error : mergeError;
 
   // -----------------------------------------------------------------------
   // 8. Surface state — error precedence, then loading, then ready

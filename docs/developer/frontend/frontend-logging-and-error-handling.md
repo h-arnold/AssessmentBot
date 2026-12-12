@@ -174,6 +174,14 @@ reported as outcomes. Task-owned diagnostic metadata never includes raw class me
 submissions, rosters or analysis payloads. Both refresh failures are observed and
 distinct Error instances logged without an extra summary diagnostic.
 
+Within `attachAll`, each committed context is validated with
+`PostAnalysisContextSchema.safeParse` before any task runs. A rejected context is logged
+with its structured `zodIssues`, under context `usePostAnalysisTasks.attachAll`, and
+includes a `classId` only when one is recoverable from the input. When a class ID is
+recoverable, the class is published as one failed outcome per task, so the remaining
+classes still run; without one, the structured log is that class's only diagnostic.
+Validation never throws out of the attach effect.
+
 ## 5. Mapping rules (developer detail vs user-safe copy)
 
 Treat backend `error.code` as the source for user-safe messaging logic. Avoid showing raw thrown messages directly in production UI.

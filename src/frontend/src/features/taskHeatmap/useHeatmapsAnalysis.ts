@@ -20,9 +20,12 @@
  * or settled without a document is a `load` exclusion for that wave.
  *
  * **Multi-class merge.** `mergeClassHeatmaps` merges every analysed projection
- * into the multi-class `mergedResult`. The surface state derives blocking errors
- * from the settled `exclusions`, and the multi-class page post-analysis wrapper
- * consumes `analysedClasses`.
+ * into the multi-class `mergedResult`. A merge throw is caught at this boundary,
+ * logged once and exposed as `mergeError` instead of escaping render, because the
+ * merge is a global stage: the surface renders it through the retryable
+ * `heatmapAssemblyError` blocking variant. The surface state derives blocking
+ * errors from the settled `exclusions`, and the multi-class page post-analysis
+ * wrapper consumes `analysedClasses`.
  *
  * **Memoisation.** The stage memos consume the facade-supplied inputs
  * (`deferredClassIds`, `deferredDefinitionKeys`, `assignmentDefinitionPartials`)
@@ -40,6 +43,7 @@ import { mergeClassHeatmaps } from '@/services/dataAnalysis/heatmapAdapter.merge
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { PageDatasetState } from '@/hooks/usePageDataset/usePageDataset';
+import { toError } from '@/errors/normaliseUnknownError';
 import { logPipelineError, runHeatmapsClassPipeline } from './heatmapsPipeline';
 import { buildAssignmentIdsByClassId } from './heatmapsPreviewQueries';
 
@@ -86,8 +90,13 @@ export type HeatmapsAnalysisResult = Readonly<{
    * every entry names exactly one failed class with its failure kind.
    */
   exclusions: readonly HeatmapsAnalysisExclusion[];
-  /** The merged multi-class heatmap built from every analysed projection; null when nothing is analysed. */
+  /** The merged multi-class heatmap built from every analysed projection; null when nothing is analysed or the merge threw. */
   mergedResult: MergedHeatmapResult | null;
+  /**
+   * The multi-class merge's thrown error, already logged once at this boundary;
+   * null when the merge succeeded or did not run.
+   */
+  mergeError: Error | null;
 }>;
 
 /** One class's read state, classified per render from its query result. */
@@ -361,19 +370,38 @@ export function useHeatmapsAnalysis(inputs: HeatmapsAnalysisInputs): HeatmapsAna
   // length is `selectedClassCount`, because it counts excluded and zero-instance
   // classes too. The pipeline reports a missing step payload as an exclusion, so
   // the null filter only narrows the outcome type for the merge.
-  const mergedResult = useMemo<MergedHeatmapResult | null>(() => {
+  const merge = useMemo<{
+    mergedResult: MergedHeatmapResult | null;
+    mergeError: Error | null;
+  }>(() => {
     const definedProjections = analysed.flatMap((entry) =>
       entry.classProjection === null ? [] : [entry.classProjection]
     );
     if (definedProjections.length === 0) {
-      return null;
+      return { mergedResult: null, mergeError: null };
     }
-    return mergeClassHeatmaps(definedProjections, deferredClassIds.length);
+    try {
+      return {
+        mergedResult: mergeClassHeatmaps(definedProjections, deferredClassIds.length),
+        mergeError: null,
+      };
+    } catch (error) {
+      // The merge is a global stage: surface its throw through the retryable
+      // `heatmapAssemblyError` branch instead of letting it escape render. Log
+      // once here; `logPipelineError` dedupes repeated identical diagnostics
+      // across memo recomputations.
+      const mergeError = toError(error);
+      logPipelineError('useHeatmapsAnalysis.mergeClassHeatmaps', mergeError, {
+        classIds: deferredClassIds,
+      });
+      return { mergedResult: null, mergeError };
+    }
   }, [analysed, deferredClassIds]);
 
   return {
     analysedClasses,
     exclusions,
-    mergedResult,
+    mergedResult: merge.mergedResult,
+    mergeError: merge.mergeError,
   };
 }

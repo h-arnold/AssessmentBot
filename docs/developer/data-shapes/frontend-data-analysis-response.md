@@ -348,9 +348,11 @@ multi-class form; the class page keeps the single-class form described above.
   class writes never overlap inside one attach effect. A class's unexpected rejection is isolated
   and logged with that class's ID, so later classes still start. The single `attach` delegates to
   it with one entry.
-- `PostAnalysisFeedback.navigate(committedClassIds)` destroys notices and generations for classes
-  absent from the set and leaves the rest untouched; a notice key includes the owning `classId`.
-  Dismissal memory lasts the mount, so a class that returns does not reopen a dismissed notice.
+- `PostAnalysisFeedback.navigate(committedClassIds)` destroys notices for classes absent from the
+  set and leaves the rest untouched; a notice key includes the owning `classId`. The matching
+  generation teardown belongs to `PostAnalysisOwner.navigate`, which calls the feedback owner
+  after dropping the absent classes' generations. Dismissal memory lasts the mount, so a class
+  that returns does not reopen a dismissed notice.
 - `usePagePostAnalysisTasks` keeps its single-class signature. The multi-class
   `usePagePostAnalysisTasksForClasses(status, analysedClasses, assignmentDefinitionPartials, selectedClassIds)`
   takes `ReadonlyArray<{ classFull; averagingResult }>` in selected-class order, builds one context
@@ -883,6 +885,13 @@ Rules:
 - `selectedClassCount` is counted separately from `classIds`: it is the number of classes selected
   when the result was built, including excluded and zero-instance classes, so it can exceed
   `classIds.length`.
+
+The per-class stage also reports a settled `exclusions` array that the surface-state derivation and
+the partial-class notice consume. An empty array means no class was excluded. Every entry names
+exactly one failed class with its `classId`, the `Error`, and a `kind` of `load` (the read rejected
+or settled with no document), `analysis` (the analyser threw or returned no result) or `projection`
+(the merged-adapter step threw). The array is settled per analysis wave: a pending class is neither
+analysed nor excluded.
 
 The merged table consumes this shape structurally. `TaskHeatmapRow` (owner
 `features/taskHeatmap/taskHeatmapTableColumns.tsx`) carries optional `rowKey`, `classId` and
