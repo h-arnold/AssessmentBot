@@ -99,7 +99,9 @@ describe('usePostAnalysisTasks required metadata invalidation', () => {
     try {
       await waitFor(() => expect(invalidation).toHaveBeenCalledTimes(REQUIRED_INVALIDATIONS));
       expect(owner.read(0).outcomes[0].data.status).toBe('pending');
-      expect(later).not.toHaveBeenCalled();
+      // Both descriptors start together: the independent task has already run
+      // once while the required invalidations are still in flight.
+      expect(later).toHaveBeenCalledTimes(1);
     } finally {
       await act(async () => list.resolve());
     }

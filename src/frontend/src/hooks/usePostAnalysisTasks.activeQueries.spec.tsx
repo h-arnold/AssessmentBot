@@ -78,7 +78,9 @@ describe('usePostAnalysisTasks real query refresh integration', () => {
       await act(async () => detailGate.reject(detailError));
       expect(detail.getCurrentResult().error).toBe(detailError);
       expect(owner.read(0).outcomes[0].data.status).toBe('pending');
-      expect(later).not.toHaveBeenCalled();
+      // Both descriptors start together: the independent task has already run
+      // once while the metadata invalidations are still in flight.
+      expect(later).toHaveBeenCalledTimes(1);
       expect(screen.queryByText(REFRESH_TITLE)).not.toBeInTheDocument();
       await act(async () => listGate.reject(listError));
       await waitFor(() => expect(owner.read(0).outcomes[1].data.status).toBe('succeeded'));
