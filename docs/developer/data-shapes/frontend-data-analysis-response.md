@@ -1,7 +1,5 @@
 # Contract: Frontend Data Analysis Response
 
-## Scope
-
 Contract for the frontend-only, in-memory data-analysis response; its values stay in memory
 (see [Persistence](#persistence)). This document covers the ABClass metadata lifecycle, the shared
 post-analysis contracts, both consumer surfaces, the error-aware task-preview view models and the
@@ -688,6 +686,30 @@ substitutes the frozen `NOT_ATTEMPTED_METRIC` even when the analyser reported
 `computed`, so a `computed` metric is never shown against a cell with no
 submission.
 
+### `ClassPageAdapterResult`
+
+Frontend Zod: `ClassPageAdapterResultSchema` in
+`src/frontend/src/features/classPage/classPageAdapter.zod.ts`.
+Adapter: `adaptClassPageToViewModel()` in `src/frontend/src/features/classPage/classPageAdapter.ts`.
+
+`recentAssignments` carries the complete supplied class assignment history, not a
+truncated top-three selection. Trust validation covers the whole list before it is
+ordered: duplicate `assignmentId` values throw, and `validateUpdatedAt` rejects a
+null or unparseable `updatedAt` on any assignment. Every validated assignment then
+builds a `RecentAssignmentCardModel` through `buildRecentAssignment`, rolling up its
+available per-task evidence through `rollupCardCriteria` (or the no-data placeholder
+when no rows exist) and computing `average` via `computeOverallComposite`. No entry
+is omitted for recency.
+
+Ordering is `updatedAt` descending with `assignmentId` ascending as the
+equal-timestamp tie-break, applied by the shared `compareAssignmentUpdatedAtDesc`
+comparator so the adapter result and the Class-page prefetch use identical
+newest-first ordering. `ClassPageAdapterResultSchema` validates the array shape only
+and imposes no length cap. The initial three-entry display limit is temporary and
+owned by the presentation layer: `RecentAssignmentsSection` filters and sorts the
+supplied list, then slices the matching rows with `INITIAL_VISIBLE_ASSIGNMENTS = 3`
+for display only. It is not a property of the adapter result or its schema.
+
 ### `ClassPageDisplayMetric` (adapter-local exception)
 
 Frontend Zod: `ClassPageDisplayMetricSchema` in
@@ -783,8 +805,9 @@ zero-configured criteria, so the result reports every displayed observation. An
 resolve to `excluded`, `buildPerTaskRows` substitutes the task's display overall
 so the row retains a valid narrow display state.
 
-Recent Assignment card averages are aggregate scope. They apply this same
-contribution-aware roll-up over their per-task display inputs and resolve an
+Assignments table row aggregates are aggregate scope. Each row's `average`, built
+by the adapter's `buildRecentAssignment` / `rollupCardCriteria`, applies this same
+contribution-aware roll-up over its per-task display inputs and resolves an
 all-zero-weight assignment to `excluded`, not a throw or a numeric task result.
 
 ### Heatmap projection contract
@@ -1219,12 +1242,12 @@ Aggregate rules:
    Classification: **Deliberate boundary** — stricter parsing is confined to the metadata task
    boundary so timestamp-only freshness comparisons are trustworthy.
 
-## Legacy assignment display
+### Legacy assignment display
 
 Valid legacy scores are included in analysis through the heatmap/averaging and `E` rules. The
 `Reassessment required` tag is shown from the `'legacy'` marker on task heatmaps.
 
-## Attempt-baseline analysis mode
+### Attempt-baseline analysis mode
 
 The top-decile attempt-baseline analysis mode uses a required filter field, a result echo and an
 optional baseline block, together with the analyser's baseline-mode behaviour: post-accumulation
@@ -1322,7 +1345,7 @@ caption follow.
    input continues to validate the caller's supplied `analysisMode`.
 
 6. **Downstream aggregate consumers.** Per-assignment aggregates on the Class
-   page (recent-assignment cards) are recomputed in baseline mode from
+   page (Assignments table rows) are recomputed in baseline mode from
    baseline-restricted per-task evidence: the adapter reads
    `analyserResult.appliedAnalysisMode` and rolls up the filtered rows; when
    the filtered set is empty it rolls up the unfiltered rows per criterion and
@@ -1370,7 +1393,7 @@ caption follow.
    Class-page
    consumers pass the mode explicitly — `ClassPage` → `ClassPageContent`
    (optional prop) → `renderReadyContent` (options object) → `ClassPageReady` →
-   `RecentAssignmentsSection` → `RecentAssignmentCard` → `MetricPill`, and
+   `RecentAssignmentsSection` → `MetricPill`, and
    `ClassPageReady` → `StudentAveragesTableCard` →
    `buildStudentAveragesTableColumns(filters, analysisMode)` → the resolver for
    the students-table `aria-label` — so excluded pills and table cells announce
@@ -1433,11 +1456,11 @@ caption follow.
       This override stays preview-local: class-query data, analysed scores/averages and the public
       `MetricResult` output are unaffected, and no repair is persisted.
 
-## Class summary contract
+### Class summary contract
 
-The in-memory contract below is the source contract for this section.
-All entries are delivered: the typed error, analyser, baseline-key reuse, strict schema and
-writer consumption. See also
+The in-memory class-summary contract below is defined by `ClassSummarySchema` in
+`classSummary.zod.ts` and `ClassSummaryAnalyser` in `classSummaryAnalyser.ts`. The rules cover the
+typed error, analyser, baseline-key reuse, strict schema and writer consumption. See also
 [abclass.md § Baseline averages and student standings](abclass.md#baseline-averages-and-student-standings).
 
 - **Typed `AttemptBaselineUnavailableError`**: `deriveAttemptBaseline` throws `AttemptBaselineUnavailableError` extending `Error` for exactly the three documented failure conditions (roster below three students, fewer than two attempt candidates, empty pool intersection), keeping the existing messages; plain invariant errors remain plain `Error`. `ClassSummaryAnalyser` catches only this type around the full-class baseline analysis and emits `available: false` with null baseline averages and standings; every other error propagates without message matching.
@@ -1448,9 +1471,10 @@ writer consumption. See also
 
 `ClassSummary` carries `updatedAt: string | null` on its `target` and `recentAssignments`
 identities: the analyser copies these verbatim from `AssignmentPartial.updatedAt`, which is
-nullable on the read shape. The in-memory schema keeps that nullability and does not
-validate canonical timestamps, which stay with `CanonicalMetadataTimestampSchema` in the ABClass
-metadata schema and are applied when the summary is projected into persisted metadata.
+nullable on the read shape. `ClassSummarySchema` encodes each identity's `updatedAt` as
+`string | null` rather than a plain `string`, and does not validate canonical timestamps; that
+validation stays with `CanonicalMetadataTimestampSchema` in the ABClass metadata schema and is
+applied when the summary is projected into persisted metadata.
 
 ## File Index
 
@@ -1482,6 +1506,8 @@ Heatmap table contract: `src/frontend/src/features/taskHeatmap/taskHeatmapTableC
 Class display-name helper: `src/frontend/src/features/shared/class/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
 Metric display: `src/frontend/src/services/dataAnalysis/metricDisplay/`
 Class-page adapter schema: `src/frontend/src/features/classPage/classPageAdapter.zod.ts`
+Class-page adapter: `src/frontend/src/features/classPage/classPageAdapter.ts` → `adaptClassPageToViewModel()` (full-history `recentAssignments`); `classPageModel.ts` → `compareAssignmentUpdatedAtDesc` (shared recency comparator, also used by the three-assignment prefetch)
+Class-page presentation limit: `src/frontend/src/features/classPage/RecentAssignmentsSection.tsx` → `INITIAL_VISIBLE_ASSIGNMENTS` (display-only three-row preview slice applied after filtering and sorting the full history)
 Class-page adapter card-rollup rule: `src/frontend/src/features/classPage/classPageAdapter.baselineCardRollup.ts` → `rollupCardCriteria` (baseline-mode card aggregates); `deriveBaselineTaskKeySet` (`src/frontend/src/services/dataAnalysis/analysers/attemptBaselineSelection.ts`)
 
 Metadata refresh execution companions:
