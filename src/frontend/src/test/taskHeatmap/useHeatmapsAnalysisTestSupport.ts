@@ -30,19 +30,18 @@ import {
   MEDIUM_SECOND_CLASS_ID,
   MEDIUM_SELECTED_DEFINITION_KEY,
   MEDIUM_THIRD_CLASS,
-  MEDIUM_THIRD_CLASS_ID,
 } from './heatmapsPipelineFixtures';
 
-export { mediumSelectedInstanceIds } from './heatmapsPipelineFixtures';
+export {
+  mediumSelectedInstanceIds,
+  MEDIUM_THIRD_CLASS_ID as THIRD_CLASS_ID,
+} from './heatmapsPipelineFixtures';
 
 /** The first selected class's ID in the per-class analysis cases. */
 export const FIRST_CLASS_ID = MEDIUM_FIRST_CLASS_ID;
 
 /** The second selected class's ID in the per-class analysis cases. */
 export const SECOND_CLASS_ID = MEDIUM_SECOND_CLASS_ID;
-
-/** The third selected class's ID, used to prove selected-class entry ordering. */
-export const THIRD_CLASS_ID = MEDIUM_THIRD_CLASS_ID;
 
 /** The definition key the healthy multi-class cases select. */
 export const SELECTED_DEFINITION_KEY = MEDIUM_SELECTED_DEFINITION_KEY;

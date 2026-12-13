@@ -143,11 +143,11 @@ class PostAnalysisOwner {
    * @param {QueryClient} queryClient - Shared server-state owner.
    * @param {ReturnType<typeof App.useApp>['notification']} notification - Existing App host API.
    * @returns {() => void} Detaches publication without aborting active network work.
-   * @remarks Entries run sequentially in array order: each class's task sequence settles
-   * before the next class starts, so class writes never overlap inside one attach effect.
-   * A schema-invalid context never throws out of the effect: it is logged with its
-   * structured issues and recorded as one failed outcome per task, so the remaining
-   * classes continue.
+   * @remarks Entries and their tasks start together, so one class no longer waits for another to
+   * settle and class writes may overlap inside one attach effect. Each task is isolated: an
+   * unexpected rejection is logged with its class ID without stopping sibling tasks or later
+   * classes. A schema-invalid context never throws out of the effect: it is logged with its
+   * structured issues and recorded as one failed outcome per task.
    */
   attachAll(
     inputs: readonly PostAnalysisContext[],
@@ -188,57 +188,54 @@ class PostAnalysisOwner {
     }
     this.publish(working, new Set(working.keys()));
 
-    const complete = async (): Promise<void> => {
-      for (const entry of entries) {
-        const runAt = async (index: number): Promise<void> => {
-          if (index >= tasks.length) return;
-          const task = tasks[index];
-          // Key computation is execution too: a task-local failure must not break
-          // the effect or prevent a later independent descriptor from starting.
-          let key: AttemptKey;
-          let descriptor = task;
-          try {
-            key = task.getAttemptKey ? task.getAttemptKey(entry.context) : entry.input;
-          } catch (error: unknown) {
-            key = entry.input;
-            descriptor = {
-              id: task.id,
-              run: () => {
-                throw error;
-              },
-            };
-          }
-          let taskAttempts = this.attempts.get(task.id);
-          if (!taskAttempts) {
-            taskAttempts = new Map();
-            this.attempts.set(task.id, taskAttempts);
-          }
-          let attempt = taskAttempts.get(key);
-          if (!attempt) {
-            attempt = runPostAnalysisTasks(entry.context, [descriptor]).then((results) =>
-              completePostAnalysisInvalidation(queryClient, entry.context, results[0])
-            );
-            taskAttempts.set(key, attempt);
-          }
-          entry.outcomes[index] = await attempt;
-          if (isAttached) this.publish(working, new Set([entry.classId]));
-          this.showFeedback(
-            notification,
-            entry.classId,
-            key,
-            entry.outcomes[index],
-            entry.generation
-          );
-          await runAt(index + 1);
-        };
+    const runTask = async (
+      entry: AttachedClass,
+      task: PostAnalysisTaskDescriptor,
+      index: number
+    ): Promise<void> => {
+      try {
+        // Key computation is execution too: a task-local failure must not break
+        // the effect or prevent an independent descriptor from starting.
+        let key: AttemptKey;
+        let descriptor = task;
         try {
-          await runAt(0);
+          key = task.getAttemptKey ? task.getAttemptKey(entry.context) : entry.input;
         } catch (error: unknown) {
-          // Isolate one class's unexpected rejection so later classes still
-          // start, and attribute the diagnostic to the class that raised it.
-          logFrontendError('usePostAnalysisTasks.complete', error, { classId: entry.classId });
+          key = entry.input;
+          descriptor = {
+            id: task.id,
+            run: () => {
+              throw error;
+            },
+          };
         }
+        let taskAttempts = this.attempts.get(task.id);
+        if (!taskAttempts) {
+          taskAttempts = new Map();
+          this.attempts.set(task.id, taskAttempts);
+        }
+        let attempt = taskAttempts.get(key);
+        if (!attempt) {
+          attempt = runPostAnalysisTasks(entry.context, [descriptor]).then((results) =>
+            completePostAnalysisInvalidation(queryClient, entry.context, results[0])
+          );
+          taskAttempts.set(key, attempt);
+        }
+        const outcome = await attempt;
+        entry.outcomes[index] = outcome;
+        if (isAttached) this.publish(working, new Set([entry.classId]));
+        this.showFeedback(notification, entry.classId, key, outcome, entry.generation);
+      } catch (error: unknown) {
+        // Isolate one task's unexpected rejection so sibling tasks and later
+        // classes still run, and attribute the diagnostic to the class that raised it.
+        logFrontendError('usePostAnalysisTasks.complete', error, { classId: entry.classId });
       }
+    };
+
+    const complete = async (): Promise<void> => {
+      await Promise.all(
+        entries.map((entry) => Promise.all(tasks.map((task, index) => runTask(entry, task, index))))
+      );
     };
     void complete();
     return detach;

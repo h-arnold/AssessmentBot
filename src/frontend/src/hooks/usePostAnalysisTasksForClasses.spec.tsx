@@ -1,10 +1,10 @@
 /**
- * Multi-context post-analysis lifecycle: sequential processing and queued writes.
+ * Multi-context post-analysis lifecycle: concurrent class starts and queued writes.
  *
  * @remarks
- * The cases pin that one attach effect processes entries one class at a time in
- * array order (never concurrent) and that each class's metadata write still
- * reserves the shared `classesBulkMutation` queued lane.
+ * The cases pin that one attach effect starts every class's tasks together, so
+ * no class waits for another to settle, and that each class's metadata write
+ * still reserves the shared `classesBulkMutation` queued lane.
  */
 
 import { act, cleanup, waitFor } from '@testing-library/react';
@@ -21,9 +21,20 @@ import {
 /** The number of class contexts in the two-class cases. */
 const TWO_CLASSES = 2;
 
-/** One gate per class, in processing order. */
-const FIRST_CLASS = 0;
-const SECOND_CLASS = 1;
+/**
+ * Builds one open gate per class, keyed by class ID.
+ * @param {readonly string[]} classIds - The class IDs in surface order.
+ * @returns {object} The gate map and its per-class lookup.
+ */
+function createClassGates(classIds: readonly string[]) {
+  const gates = new Map(classIds.map((classId) => [classId, Promise.withResolvers<void>()]));
+  const gateFor = (classId: string) => {
+    const gate = gates.get(classId);
+    if (!gate) throw new Error(`Expected a gate for class: ${classId}`);
+    return gate;
+  };
+  return { gates, gateFor };
+}
 
 afterEach(() => {
   cleanup();
@@ -31,26 +42,24 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-describe('usePostAnalysisTasksForClasses sequential processing', () => {
-  it('starts the second class only after the first class settles', async () => {
+describe('usePostAnalysisTasksForClasses concurrent processing', () => {
+  it('starts every class before either settles', async () => {
     const contexts = [
       createMetadataRefreshFixture('small'),
       createMetadataRefreshFixture('medium'),
     ];
-    const expectedOrder = contexts.map((context) => context.classFull.classId);
-    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const classIds = contexts.map((context) => context.classFull.classId);
+    const { gates, gateFor } = createClassGates(classIds);
     const started: string[] = [];
     let activeRuns = 0;
     let maxActiveRuns = 0;
 
     const run = vi.fn(async (context: PostAnalysisContext) => {
-      const gateIndex =
-        context.classFull.classId === expectedOrder[FIRST_CLASS] ? FIRST_CLASS : SECOND_CLASS;
       started.push(context.classFull.classId);
       activeRuns += 1;
       maxActiveRuns = Math.max(maxActiveRuns, activeRuns);
       try {
-        await gates[gateIndex].promise;
+        await gateFor(context.classFull.classId).promise;
       } finally {
         activeRuns -= 1;
       }
@@ -59,63 +68,63 @@ describe('usePostAnalysisTasksForClasses sequential processing', () => {
 
     const owner = renderMultiContextOwner(
       toMultiContextScenario(contexts),
-      [{ id: 'sequential-probe', run }],
+      [{ id: 'concurrent-probe', run }],
       false
     );
 
-    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
-    expect(started).toEqual([expectedOrder[FIRST_CLASS]]);
-    expect(maxActiveRuns).toBe(1);
-
-    await act(async () => gates[FIRST_CLASS].resolve());
     await waitFor(() => expect(run).toHaveBeenCalledTimes(TWO_CLASSES));
-    expect(started).toEqual(expectedOrder);
-    expect(run.mock.calls[SECOND_CLASS][0].classFull.classId).toBe(expectedOrder[SECOND_CLASS]);
-    expect(maxActiveRuns).toBe(1);
+    // Both classes start while neither has settled: no class gates another.
+    expect(new Set(started)).toEqual(new Set(classIds));
+    expect(maxActiveRuns).toBe(TWO_CLASSES);
+    for (const classId of classIds) {
+      expect(owner.read().outcomesByClassId.get(classId)?.[0].data.status).toBe('pending');
+    }
 
-    await act(async () => gates[SECOND_CLASS].resolve());
+    await act(async () => {
+      for (const gate of gates.values()) gate.resolve();
+    });
     await waitFor(() => {
       const { outcomesByClassId } = owner.read();
       // One entry per context: a last-wins map would expose only one class.
       expect(outcomesByClassId.size).toBe(TWO_CLASSES);
-      expect(outcomesByClassId.get(expectedOrder[FIRST_CLASS])?.[0].data.status).toBe('succeeded');
-      expect(outcomesByClassId.get(expectedOrder[SECOND_CLASS])?.[0].data.status).toBe('succeeded');
+      for (const classId of classIds) {
+        expect(outcomesByClassId.get(classId)?.[0].data.status).toBe('succeeded');
+      }
     });
   });
 });
 
 describe('usePostAnalysisTasksForClasses metadata writes', () => {
-  it('reserves the classesBulkMutation lane for every class write in turn', async () => {
+  it('reserves the classesBulkMutation lane for every class write', async () => {
     const contexts = [
       createMetadataRefreshFixture('small'),
       createMetadataRefreshFixture('medium'),
     ];
-    const expectedOrder = contexts.map((context) => context.classFull.classId);
-    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const classIds = contexts.map((context) => context.classFull.classId);
+    const { gates, gateFor } = createClassGates(classIds);
     const laneExecutions: string[] = [];
 
     const run = vi.fn((context: PostAnalysisContext) => {
-      const gateIndex =
-        context.classFull.classId === expectedOrder[FIRST_CLASS] ? FIRST_CLASS : SECOND_CLASS;
       return runApiQueuedTask(CLASSES_BULK_MUTATION_JOB_NAME, async () => {
         laneExecutions.push(context.classFull.classId);
-        await gates[gateIndex].promise;
+        await gateFor(context.classFull.classId).promise;
         return { status: 'succeeded' } as const;
       });
     });
 
     renderMultiContextOwner(toMultiContextScenario(contexts), [{ id: 'queued-probe', run }], false);
 
-    await waitFor(() =>
-      expect(getQueueState(CLASSES_BULK_MUTATION_JOB_NAME)).toEqual({ pending: 0, active: true })
-    );
-    expect(laneExecutions).toEqual([expectedOrder[FIRST_CLASS]]);
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(TWO_CLASSES));
+    // Both writes reserve the lane before either executes: one active, one queued.
+    await waitFor(() => expect(laneExecutions).toHaveLength(1));
+    expect(getQueueState(CLASSES_BULK_MUTATION_JOB_NAME)).toEqual({ pending: 1, active: true });
 
-    await act(async () => gates[FIRST_CLASS].resolve());
-    await waitFor(() => expect(laneExecutions).toEqual(expectedOrder));
-    expect(getQueueState(CLASSES_BULK_MUTATION_JOB_NAME).active).toBe(true);
-
-    await act(async () => gates[SECOND_CLASS].resolve());
+    await act(async () => {
+      for (const gate of gates.values()) gate.resolve();
+    });
+    // Each class's write went through the lane exactly once.
+    await waitFor(() => expect(laneExecutions).toHaveLength(TWO_CLASSES));
+    expect(new Set(laneExecutions)).toEqual(new Set(classIds));
     await waitFor(() =>
       expect(getQueueState(CLASSES_BULK_MUTATION_JOB_NAME)).toEqual({ pending: 0, active: false })
     );

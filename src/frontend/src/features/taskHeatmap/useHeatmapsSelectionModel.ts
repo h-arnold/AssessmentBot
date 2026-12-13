@@ -50,8 +50,10 @@
 
 import { useCallback, useMemo, useReducer } from 'react';
 import type { Dispatch } from 'react';
-import type { AssignmentDefinitionPartial } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
-import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
+import type {
+  AssignmentDefinitionPartial,
+  AssignmentDefinitionPartialsResponse,
+} from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import { getAssignmentDefinitionPartial } from '@/services/assignmentDefinition/assignmentDefinitionUtilities';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { ClassPartial } from '@/services/googleClassrooms/classPartialsService';

@@ -73,7 +73,9 @@ export type HeatmapsView = RenderHookResult<ReturnType<typeof useHeatmapsPageDat
  * @returns {Promise<void>} Resolves after the action commits.
  */
 export async function runSelectionAction(action: () => void): Promise<void> {
-  await act(async () => action());
+  await act(() => {
+    action();
+  });
 }
 
 /**

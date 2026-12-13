@@ -220,10 +220,10 @@ The generic lifecycle, feedback and invalidation coverage is split by responsibi
   context, `null` for each missing input, stable descriptor identity and retained
   selected-class ownership when readiness becomes blocking.
 - `hooks/usePostAnalysisTasksForClasses.spec.tsx` and `.feedback.spec.tsx`: the multi-context
-  lifecycle over `multiContextPostAnalysisTestSupport.tsx` pins sequential per-class processing
-  (one active class at a time), one `outcomesByClassId` entry per context, per-class notice keys,
-  and that shrinking the committed set destroys only the departed class's notice without
-  reopening it or publishing its late attempt.
+  lifecycle over `multiContextPostAnalysisTestSupport.tsx` pins concurrent per-class processing
+  (every class starts before any settles), one `outcomesByClassId` entry per context, per-class
+  notice keys, and that shrinking the committed set destroys only the departed class's notice
+  without reopening it or publishing its late attempt.
 - `hooks/usePagePostAnalysisTasksForClasses.spec.tsx`: the page wrapper builds one context per
   analysed-class entry in selected-class order only when ready, forwards the committed set,
   keeps its descriptor registry and context inputs stable across rerenders, and dispatches

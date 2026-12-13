@@ -6,6 +6,8 @@
  * for one class neither suppresses nor destroys another's notice), that removing
  * a class destroys only its own notices, and that shrinking the committed
  * selection destroys the departed class's notices without reopening them.
+ * Gates are keyed per class, so no case assumes one class settles before
+ * another starts.
  */
 
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
@@ -57,38 +59,41 @@ function createIdenticalSourceContexts(): readonly [PostAnalysisContext, PostAna
 }
 
 /**
- * Build a metadata registry whose runs fail one at a time under test control.
+ * Build a metadata registry whose per-class runs are held open under test control.
  *
- * @returns {object} The registry plus the per-run gates and the run double.
+ * @param {readonly PostAnalysisContext[]} contexts - The class contexts in surface order.
+ * @returns {object} The registry, per-class gate lookup, run double and reject helper.
  */
-function createSequentialFailingMetadata() {
-  const gates = [Promise.withResolvers<never>(), Promise.withResolvers<never>()];
-  let runIndex = 0;
-  const run = vi.fn(() => {
-    const gate = gates[runIndex];
-    runIndex += 1;
-    return gate.promise;
-  });
+function createGatedFailingMetadata(contexts: readonly PostAnalysisContext[]) {
+  const gates = new Map(
+    contexts.map((context) => [context.classFull.classId, Promise.withResolvers<never>()])
+  );
+  const gateFor = (context: PostAnalysisContext) => {
+    const gate = gates.get(context.classFull.classId);
+    if (!gate) throw new Error(`Unexpected class: ${context.classFull.classId}`);
+    return gate;
+  };
+  const run = vi.fn((context: PostAnalysisContext) => gateFor(context).promise);
+  const rejectAll = (message: string): void => {
+    for (const gate of gates.values()) gate.reject(new Error(message));
+  };
   const tasks: readonly PostAnalysisTaskDescriptor[] = [{ id: METADATA_TASK_ID, run }];
-  return { tasks, gates, run };
+  return { tasks, gateFor, run, rejectAll };
 }
 
 /**
- * Settle both class metadata runs as failures, in processing order.
+ * Settle both class metadata runs as failures, then await both notices.
  *
- * @param {ReturnType<typeof createSequentialFailingMetadata>} metadata - The gated metadata registry.
+ * @param {ReturnType<typeof createGatedFailingMetadata>} metadata - The gated metadata registry.
  * @param {ReturnType<typeof vi.spyOn>} warning - The host warning spy.
  * @returns {Promise<void>} Resolves once both warnings have been published.
  */
-async function settleTwoMetadataFailures(
-  metadata: ReturnType<typeof createSequentialFailingMetadata>,
+async function settleBothMetadataFailures(
+  metadata: ReturnType<typeof createGatedFailingMetadata>,
   warning: ReturnType<typeof vi.spyOn>
 ): Promise<void> {
-  await waitFor(() => expect(metadata.run).toHaveBeenCalledTimes(1));
-  await act(async () => metadata.gates[0].reject(new Error('first save failed')));
-  await waitFor(() => expect(warning).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(metadata.run).toHaveBeenCalledTimes(TWO_CLASSES));
-  await act(async () => metadata.gates[1].reject(new Error('second save failed')));
+  await act(async () => metadata.rejectAll('metadata save failed'));
   await waitFor(() => expect(warning).toHaveBeenCalledTimes(TWO_CLASSES));
 }
 
@@ -116,23 +121,40 @@ function warningKeys(
   return calls.map(([config]) => config.key as string);
 }
 
+/**
+ * Collect the single notice key published for one class.
+ * @param {ReadonlyArray<Parameters<PostAnalysisNotificationHost['warning']>>} calls - The warning call arguments.
+ * @param {string} classId - The class whose key is wanted.
+ * @returns {string} The one key containing the class ID.
+ */
+function noticeKeyFor(
+  calls: ReadonlyArray<Parameters<PostAnalysisNotificationHost['warning']>>,
+  classId: string
+): string {
+  const matches = warningKeys(calls).filter((key) => key.includes(classId));
+  expect(matches).toHaveLength(1);
+  return matches[0];
+}
+
 describe('usePostAnalysisTasksForClasses per-class notice keys', () => {
   it.each([[0, 1] as const, [1, 0] as const])(
-    'keeps the first class notice when the second class fails (%i then %i)',
+    'keeps each class notice when both classes fail (contexts %i, %i)',
     async (leadIndex, trailIndex) => {
       const contexts = createIdenticalSourceContexts();
       const ordered = [contexts[leadIndex], contexts[trailIndex]];
-      const metadata = createSequentialFailingMetadata();
+      const metadata = createGatedFailingMetadata(ordered);
       const owner = renderMultiContextOwner(toMultiContextScenario(ordered), metadata.tasks, false);
       const warning = vi.spyOn(owner.notification(), 'warning');
       const destroy = vi.spyOn(owner.notification(), 'destroy');
 
-      await settleTwoMetadataFailures(metadata, warning);
+      await settleBothMetadataFailures(metadata, warning);
 
+      // Exactly one notice per class, each keyed independently of the other.
       const keys = warningKeys(warning.mock.calls);
-      expect(new Set(keys).size).toBe(TWO_CLASSES);
-      expect(keys[0]).toContain(ordered[0].classFull.classId);
-      expect(keys[1]).toContain(ordered[1].classFull.classId);
+      expect(keys).toHaveLength(TWO_CLASSES);
+      for (const context of ordered) {
+        expect(keys.filter((key) => key.includes(context.classFull.classId))).toHaveLength(1);
+      }
       // Neither failure should destroy a notice. A no-argument destroy() that
       // cleared both would evade a key-specific assertion, so assert it was not
       // called at all, and that both notices are still mounted.
@@ -145,8 +167,7 @@ describe('usePostAnalysisTasksForClasses per-class notice keys', () => {
 describe('usePostAnalysisTasksForClasses notice lifetime', () => {
   it('destroys only the removed class notice when its context leaves the lifecycle', async () => {
     const contexts = createIdenticalSourceContexts();
-    const [first, second] = contexts;
-    const metadata = createSequentialFailingMetadata();
+    const metadata = createGatedFailingMetadata(contexts);
     const owner: MultiContextOwnerHarness = renderMultiContextOwner(
       toMultiContextScenario(contexts),
       metadata.tasks,
@@ -155,12 +176,13 @@ describe('usePostAnalysisTasksForClasses notice lifetime', () => {
     const warning = vi.spyOn(owner.notification(), 'warning');
     const destroy = vi.spyOn(owner.notification(), 'destroy');
 
-    await settleTwoMetadataFailures(metadata, warning);
-    const [firstKey, secondKey] = warningKeys(warning.mock.calls);
+    await settleBothMetadataFailures(metadata, warning);
+    const firstKey = noticeKeyFor(warning.mock.calls, contexts[0].classFull.classId);
+    const secondKey = noticeKeyFor(warning.mock.calls, contexts[1].classFull.classId);
 
     owner.update({
-      entries: [toMultiContextEntry(second)],
-      committedClassIds: [second.classFull.classId],
+      entries: [toMultiContextEntry(contexts[1])],
+      committedClassIds: [contexts[1].classFull.classId],
     });
 
     await waitFor(() => expect(destroy).toHaveBeenCalledWith(firstKey));
@@ -168,25 +190,26 @@ describe('usePostAnalysisTasksForClasses notice lifetime', () => {
     await completeNotificationLeave(await findLeavingNotice());
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent(SAVE_TITLE);
-    expect(warningKeys(warning.mock.calls)).toEqual([firstKey, secondKey]);
-    expect(firstKey).toContain(first.classFull.classId);
+    // The reattachment must not publish a second notice for either class.
+    expect(warning).toHaveBeenCalledTimes(TWO_CLASSES);
+    expect(noticeKeyFor(warning.mock.calls, contexts[1].classFull.classId)).toBe(secondKey);
   });
 
   it('destroys the departed class notice when the committed selection shrinks without reopening it', async () => {
     const contexts = createIdenticalSourceContexts();
-    const [first, second] = contexts;
-    const metadata = createSequentialFailingMetadata();
+    const metadata = createGatedFailingMetadata(contexts);
     const owner = renderMultiContextOwner(toMultiContextScenario(contexts), metadata.tasks, false);
     const warning = vi.spyOn(owner.notification(), 'warning');
     const destroy = vi.spyOn(owner.notification(), 'destroy');
 
-    await settleTwoMetadataFailures(metadata, warning);
-    const [firstKey, secondKey] = warningKeys(warning.mock.calls);
+    await settleBothMetadataFailures(metadata, warning);
+    const firstKey = noticeKeyFor(warning.mock.calls, contexts[0].classFull.classId);
+    const secondKey = noticeKeyFor(warning.mock.calls, contexts[1].classFull.classId);
 
     // The contexts stay attached; only the committed selection drops the first class.
     owner.update({
-      entries: [toMultiContextEntry(first), toMultiContextEntry(second)],
-      committedClassIds: [second.classFull.classId],
+      entries: [toMultiContextEntry(contexts[0]), toMultiContextEntry(contexts[1])],
+      committedClassIds: [contexts[1].classFull.classId],
     });
 
     await waitFor(() => expect(destroy).toHaveBeenCalledWith(firstKey));
@@ -195,34 +218,45 @@ describe('usePostAnalysisTasksForClasses notice lifetime', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent(SAVE_TITLE);
     // The reattachment must not republish the departed class's warning.
-    expect(warningKeys(warning.mock.calls)).toEqual([firstKey, secondKey]);
+    expect(warning).toHaveBeenCalledTimes(TWO_CLASSES);
+    expect(noticeKeyFor(warning.mock.calls, contexts[0].classFull.classId)).toBe(firstKey);
   });
 
   it('suppresses a pending class attempt that settles after its committed class is removed', async () => {
     const contexts = createIdenticalSourceContexts();
-    const [first, second] = contexts;
-    const metadata = createSequentialFailingMetadata();
+    const metadata = createGatedFailingMetadata(contexts);
     const owner = renderMultiContextOwner(toMultiContextScenario(contexts), metadata.tasks, false);
     const warning = vi.spyOn(owner.notification(), 'warning');
 
-    await waitFor(() => expect(metadata.run).toHaveBeenCalledTimes(1));
-    // The first class's metadata attempt is still pending when the teacher
-    // removes it: the contexts stay attached through the deferral lag.
+    await waitFor(() => expect(metadata.run).toHaveBeenCalledTimes(TWO_CLASSES));
+    // Both class attempts are still pending when the teacher removes the first
+    // class: the contexts stay attached through the deferral lag.
     owner.update({
-      entries: [toMultiContextEntry(first), toMultiContextEntry(second)],
-      committedClassIds: [second.classFull.classId],
+      entries: [toMultiContextEntry(contexts[0]), toMultiContextEntry(contexts[1])],
+      committedClassIds: [contexts[1].classFull.classId],
     });
 
-    await act(async () => metadata.gates[0].reject(new Error('late first save failed')));
-    await waitFor(() => expect(metadata.run).toHaveBeenCalledTimes(TWO_CLASSES));
-    // The departed class's late attempt must publish neither a warning nor a
-    // reopened notice.
+    await act(async () =>
+      metadata.gateFor(contexts[0]).reject(new Error('late first save failed'))
+    );
+    // The departed class's late attempt still settles into the published state,
+    // but must publish neither a warning nor a reopened notice.
+    await waitFor(() => {
+      expect(metadata.run).toHaveBeenCalledTimes(TWO_CLASSES);
+      expect(
+        owner.read().outcomesByClassId.get(contexts[0].classFull.classId)?.[0].data.status
+      ).toBe('failed');
+    });
     expect(warning).not.toHaveBeenCalled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     // The still-committed class's own attempt still reports its failure.
-    await act(async () => metadata.gates[1].reject(new Error('second save failed')));
+    await act(async () => metadata.gateFor(contexts[1]).reject(new Error('second save failed')));
     await waitFor(() => expect(warning).toHaveBeenCalledTimes(1));
-    expect(warningKeys(warning.mock.calls)[0]).toContain(second.classFull.classId);
+    // The only notice belongs to the still-committed class.
+    const keys = warningKeys(warning.mock.calls);
+    expect(keys).toHaveLength(1);
+    expect(keys.filter((key) => key.includes(contexts[0].classFull.classId))).toHaveLength(0);
+    expect(keys[0]).toContain(contexts[1].classFull.classId);
   });
 });

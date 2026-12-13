@@ -341,11 +341,11 @@ multi-class form; the class page keeps the single-class form described above.
   `queryClient`/`notification` internally. Both hooks share one mount-owned session
   (`usePostAnalysisSession`); the single form delegates with a one-element array, or an empty one
   for a `null` context.
-- `PostAnalysisOwner.attachAll(entries, tasks, queryClient, notification)` processes entries
-  sequentially in array order: each class's task sequence settles before the next class starts, so
-  class writes never overlap inside one attach effect. A class's unexpected rejection is isolated
-  and logged with that class's ID, so later classes still start. The single `attach` delegates to
-  it with one entry.
+- `PostAnalysisOwner.attachAll(entries, tasks, queryClient, notification)` starts every entry and
+  every descriptor together, so one class never waits for another and class writes may overlap
+  inside one attach effect; the `classesBulkMutation` lane still serialises the writes themselves.
+  A task's unexpected rejection is isolated and logged with that class's ID, so sibling tasks and
+  later classes still run. The single `attach` delegates to it with one entry.
 - `PostAnalysisFeedback.navigate(committedClassIds)` destroys notices for classes absent from the
   set and leaves the rest untouched; a notice key includes the owning `classId`. The matching
   generation teardown belongs to `PostAnalysisOwner.navigate`, which calls the feedback owner

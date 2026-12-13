@@ -175,17 +175,18 @@ describe('usePagePostAnalysisTasksForClasses context construction', () => {
       };
     });
     const partials = contexts[FIRST_ENTRY].assignmentDefinitionPartials;
-    const gates = [
-      Promise.withResolvers<{ status: 'succeeded' }>(),
-      Promise.withResolvers<{ status: 'succeeded' }>(),
-    ];
-    let runIndex = 0;
-    probeRun.mockImplementation(() => {
-      const gate = gates.at(runIndex);
-      if (gate === undefined) throw new Error('Expected at most one run per class.');
-      runIndex += 1;
-      return gate.promise;
-    });
+    const classIds = contexts.map((context) => context.classFull.classId);
+    const gates = new Map(
+      classIds.map((classId) => [classId, Promise.withResolvers<{ status: 'succeeded' }>()])
+    );
+    const gateFor = (classId: string) => {
+      const gate = gates.get(classId);
+      if (!gate) throw new Error(`Expected a gate for class: ${classId}`);
+      return gate;
+    };
+    probeRun.mockImplementation((context) =>
+      gateFor((context as PostAnalysisContext).classFull.classId).promise
+    );
 
     const view = renderHook(
       ({ committed }: Readonly<{ committed: readonly string[] }>) =>
@@ -196,21 +197,30 @@ describe('usePagePostAnalysisTasksForClasses context construction', () => {
     const warning = vi.spyOn(notification, 'warning');
     const destroy = vi.spyOn(notification, 'destroy');
 
-    await waitFor(() => expect(probeRun).toHaveBeenCalledTimes(1));
-    await act(async () => gates[0].reject(new Error('first save failed')));
-    await waitFor(() => expect(warning).toHaveBeenCalledTimes(1));
+    // Both classes start together and settle independently of each other.
     await waitFor(() => expect(probeRun).toHaveBeenCalledTimes(TWO_CLASSES));
-    await act(async () => gates[1].reject(new Error('second save failed')));
+    await act(async () => {
+      gateFor(classIds[FIRST_ENTRY]).reject(new Error('first save failed'));
+      gateFor(classIds[SECOND_ENTRY]).reject(new Error('second save failed'));
+    });
     await waitFor(() => expect(warning).toHaveBeenCalledTimes(TWO_CLASSES));
 
-    const keys = warning.mock.calls.map(([config]) => config.key as string);
-    expect(keys).toHaveLength(TWO_CLASSES);
+    // Exactly one notice per class, keyed independently of the other.
+    const keyForClass = (classId: string): string => {
+      const matches = warning.mock.calls
+        .map(([config]) => config.key as string)
+        .filter((key) => key.includes(classId));
+      expect(matches).toHaveLength(1);
+      return matches[0];
+    };
+    const departedKey = keyForClass(classIds[FIRST_ENTRY]);
+    const keptKey = keyForClass(classIds[SECOND_ENTRY]);
 
     // The contexts stay attached; only the committed selection drops the first class.
     view.rerender({ committed: [OWNED_CLASS_IDS[SECOND_ENTRY]] });
 
-    await waitFor(() => expect(destroy).toHaveBeenCalledWith(keys[FIRST_ENTRY]));
-    expect(destroy).not.toHaveBeenCalledWith(keys[SECOND_ENTRY]);
+    await waitFor(() => expect(destroy).toHaveBeenCalledWith(departedKey));
+    expect(destroy).not.toHaveBeenCalledWith(keptKey);
     // The reattachment must not republish either class's warning.
     expect(warning).toHaveBeenCalledTimes(TWO_CLASSES);
   });
