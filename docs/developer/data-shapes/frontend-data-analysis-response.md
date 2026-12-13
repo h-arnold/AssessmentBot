@@ -1435,7 +1435,7 @@ caption follow.
 
 ## Class summary contract
 
-The in-memory contract below is recorded from `SPEC.md`, which remains the source contract.
+The in-memory contract below is the source contract for this section.
 All entries are delivered: the typed error, analyser, baseline-key reuse, strict schema and
 writer consumption. See also
 [abclass.md § Baseline averages and student standings](abclass.md#baseline-averages-and-student-standings).
@@ -1448,7 +1448,7 @@ writer consumption. See also
 
 `ClassSummary` carries `updatedAt: string | null` on its `target` and `recentAssignments`
 identities: the analyser copies these verbatim from `AssignmentPartial.updatedAt`, which is
-nullable on the read shape. `SPEC.md` simplifies this to `string`; the in-memory schema does not
+nullable on the read shape. The in-memory schema keeps that nullability and does not
 validate canonical timestamps, which stay with `CanonicalMetadataTimestampSchema` in the ABClass
 metadata schema and are applied when the summary is projected into persisted metadata.
 

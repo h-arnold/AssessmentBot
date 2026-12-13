@@ -59,7 +59,7 @@ import { BASELINE_CAPTION, buildTaskHeaderPresentation } from './taskHeatmapColu
  * `.ant-table-header.ant-table-sticky-holder` above a body table inside
  * `.ant-table-body`. Ant Design copies `aria-label="Task Heatmap"` onto both
  * tables, so the accessible name resolves to two table elements. That
- * duplication is accepted (SPEC.md decision 8) and must not be deduplicated.
+ * duplication is accepted by design and must not be deduplicated.
  *
  * **Structural-subset typing (why not generics).** The prop type is a plain
  * structural contract (`TaskHeatmapData`) rather than a generic over the two

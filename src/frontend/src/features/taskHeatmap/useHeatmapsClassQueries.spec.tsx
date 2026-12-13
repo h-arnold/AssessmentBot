@@ -4,7 +4,7 @@
  * @remarks
  * Written red-first: this suite failed to resolve its import until the
  * green phase created `./useHeatmapsClassQueries`. The cases
- * pin the seam contract from SPEC.md ("Query or transport additions", "Class
+ * pin the query-seam contract ("Query or transport additions", "Class
  * and option derivation", "Loading"):
  *
  * - one query entry per selected class, keyed `queryKeys.abClass(classId)` in
@@ -75,10 +75,7 @@ type RawDefinitionPartial = Readonly<{
   primaryTopic: string;
 }>;
 
-const MEDIUM_RAW_CLASSES = JSON.parse(classesByIdRaw) as Record<
-  string,
-  RawMediumClass | undefined
->;
+const MEDIUM_RAW_CLASSES = JSON.parse(classesByIdRaw) as Record<string, RawMediumClass | undefined>;
 const MEDIUM_RAW_PARTIALS = JSON.parse(
   assignmentDefinitionPartialsRaw
 ) as ReadonlyArray<RawDefinitionPartial>;
@@ -279,10 +276,16 @@ describe('useHeatmapsClassQueries', () => {
       .map((call) => call[0]);
     expect(readsAfterRemoval).not.toContain('class-1');
     expect(
-      queryClient.getQueryCache().find({ queryKey: queryKeys.abClass('class-1') })?.getObserversCount()
+      queryClient
+        .getQueryCache()
+        .find({ queryKey: queryKeys.abClass('class-1') })
+        ?.getObserversCount()
     ).toBe(0);
     expect(
-      queryClient.getQueryCache().find({ queryKey: queryKeys.abClass('class-2') })?.getObserversCount()
+      queryClient
+        .getQueryCache()
+        .find({ queryKey: queryKeys.abClass('class-2') })
+        ?.getObserversCount()
     ).toBe(1);
     expect(onLoadedSetShrink).not.toHaveBeenCalled();
   });
