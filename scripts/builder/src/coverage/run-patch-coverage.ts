@@ -284,11 +284,15 @@ export async function loadCoverageFiles(
   coveragePaths: string[],
   cwd: string
 ): Promise<CoverageByFile> {
+  const coverageFileReads = await Promise.all(
+    coveragePaths.map(async (coveragePath) => ({
+      coveragePath,
+      fileText: await readCoverageFile(path.resolve(cwd, coveragePath), coveragePath),
+    }))
+  );
   const parsedCoverageFiles: CoverageByFile[] = [];
 
-  for (const coveragePath of coveragePaths) {
-    const absolutePath = path.resolve(cwd, coveragePath);
-    const fileText = await readCoverageFile(absolutePath, coveragePath);
+  for (const { coveragePath, fileText } of coverageFileReads) {
     const rawCoverage = parseCoverageJson(fileText, coveragePath);
     const parsedCoverage = istanbulCoverageSchema.safeParse(rawCoverage);
 

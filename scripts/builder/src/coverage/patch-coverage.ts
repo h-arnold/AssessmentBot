@@ -402,9 +402,7 @@ export function formatPatchCoverageReport(
   }
 
   lines.push(
-    `Total: ${String(result.coveredStatements)}/${String(result.totalStatements)} statements covered (${formatNumber(evaluation.percentage)}%)`
-  );
-  lines.push(
+    `Total: ${String(result.coveredStatements)}/${String(result.totalStatements)} statements covered (${formatNumber(evaluation.percentage)}%)`,
     evaluation.passed
       ? `PASS: patch coverage ${formatNumber(evaluation.percentage)}% meets threshold ${formatNumber(threshold)}%`
       : `FAIL: patch coverage ${formatNumber(evaluation.percentage)}% is below threshold ${formatNumber(threshold)}%`

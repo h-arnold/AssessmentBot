@@ -9,7 +9,7 @@ const thresholdSchema = z
     (value) => value.length > 0 && Number.isFinite(Number(value)),
     '--threshold must be a number between 0 and 100.'
   )
-  .transform((value) => Number(value))
+  .transform(Number)
   .refine(
     (value) => value >= 0 && value <= MAX_PERCENTAGE,
     `--threshold must be between 0 and ${MAX_PERCENTAGE}.`

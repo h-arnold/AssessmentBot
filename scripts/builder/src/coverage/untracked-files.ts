@@ -11,6 +11,11 @@ export type UntrackedFilesDiff = {
   skippedFiles: string[];
 };
 
+type UntrackedFileReadResult = {
+  filePath: string;
+  fileText: string | null;
+};
+
 /**
  * Maximum size in bytes of an untracked file that is turned into a synthetic diff.
  */
@@ -68,15 +73,13 @@ export async function readUntrackedFilesDiff(
     .filter((filePath) => filePath.length > 0);
   const sections: string[] = [];
   const skippedFiles: string[] = [];
+  const fileReads = await Promise.all(
+    filePaths.map((filePath) => readUntrackedFile(cwd, filePath))
+  );
 
-  for (const filePath of filePaths) {
-    if (filePath.includes(NEWLINE_SUFFIX) || filePath.includes(CARRIAGE_RETURN)) {
-      skippedFiles.push(filePath);
-      continue;
-    }
-
-    const fileText = await readUntrackedFile(cwd, filePath, skippedFiles);
+  for (const { filePath, fileText } of fileReads) {
     if (fileText === null) {
+      skippedFiles.push(filePath);
       continue;
     }
 
@@ -90,34 +93,37 @@ export async function readUntrackedFilesDiff(
 }
 
 /**
- * Reads an untracked text file, skipping binary or oversized files.
+ * Reads an untracked text file, returning `null` text when it cannot be gated.
+ *
+ * Files with line breaks in their name, binary files and files above the size
+ * cap are skipped so they cannot produce malformed diff headers or exhaust memory.
  *
  * @param {string} cwd - Repository working directory.
  * @param {string} filePath - Repo-relative file path.
- * @param {string[]} skippedFiles - Accumulator for files that cannot be gated.
- * @returns {Promise<string | null>} File text, or `null` when the file was skipped.
+ * @returns {Promise<UntrackedFileReadResult>} File path and text, or `null` text when skipped.
  */
 async function readUntrackedFile(
   cwd: string,
-  filePath: string,
-  skippedFiles: string[]
-): Promise<string | null> {
+  filePath: string
+): Promise<UntrackedFileReadResult> {
+  if (filePath.includes(NEWLINE_SUFFIX) || filePath.includes(CARRIAGE_RETURN)) {
+    return { filePath, fileText: null };
+  }
+
   const absolutePath = path.resolve(cwd, filePath);
 
   try {
     const fileStats = await fs.stat(absolutePath);
     if (fileStats.size > MAX_UNTRACKED_FILE_BYTES) {
-      skippedFiles.push(filePath);
-      return null;
+      return { filePath, fileText: null };
     }
 
     const fileBuffer = await fs.readFile(absolutePath);
     if (fileBuffer.includes(NUL_BYTE)) {
-      skippedFiles.push(filePath);
-      return null;
+      return { filePath, fileText: null };
     }
 
-    return fileBuffer.toString('utf8');
+    return { filePath, fileText: fileBuffer.toString('utf8') };
   } catch (error) {
     throw new Error(`Unable to read untracked file: ${filePath}`, { cause: error });
   }
