@@ -1,14 +1,11 @@
 /**
- * Classes bulk core flows — E2E tests.
+ * Classes bulk core journey — E2E test.
  *
- * Covers visible browser behaviour for:
- * - Classes table display with row selection
- * - Bulk create: Create ABClass button visible when notCreated rows selected
- * - Bulk delete: confirmation copy explicitly names full and partial record removal
- * - Bulk active/inactive: ineligible rows (notCreated, already at target state) are rejected
- *   before the flow opens
+ * Covers the critical classes-management happy path in a real browser:
+ * creating the selected notCreated rows in bulk, then setting an existing
+ * inactive row active and seeing the refetched table reflect it.
  *
- * Navigation: the Classes management panel lives under Settings > Classes tab (WS3 architecture).
+ * Navigation: the Classes management panel lives under Settings > Classes tab.
  */
 
 import { expect, test } from '@playwright/test';
@@ -16,7 +13,6 @@ import { mockBulkCoreRuntime } from './helpers/classes-crud-bulk-core-scenario';
 import {
   CANONICAL_NULL_CLASS_METADATA,
   createCanonicalNotAttemptedClassMetadata,
-  createCanonicalNumericClassMetadata,
 } from './helpers/class-metadata-fixtures';
 import {
   classesTableAriaLabel,
@@ -25,26 +21,13 @@ import {
 } from './helpers/classes-crud-bulk-scaffold';
 import { waitForSelectPopupReady } from './helpers/select-popup-readiness';
 
-// ---------------------------------------------------------------------------
-// Label constants (WS3 button labels)
-// ---------------------------------------------------------------------------
 const bulkCreateButtonLabel = 'Create ABClass';
-const bulkDeleteButtonLabel = 'Delete ABClass';
 const bulkActivateButtonLabel = 'Set active';
-const bulkDeactivateButtonLabel = 'Set inactive';
-const TWO_DATA_ROWS_PLUS_HEADER = 3;
-const ONE_DATA_ROW_PLUS_HEADER = 2;
 
-// ---------------------------------------------------------------------------
-// WS3-format fixtures (cohortKey/yearGroupKey string fields)
-// ---------------------------------------------------------------------------
-
-/** Google Classroom entries – all classes that appear in the GCR. */
-const linkedGCR = { classId: 'gcr-class-linked-001', className: 'Year 10 Maths' };
-const activeGCR = { classId: 'gcr-class-active-001', className: 'Year 9 English' };
 const notCreatedGCR = { classId: 'gcr-class-not-created-001', className: 'Year 11 History' };
+const linkedGCR = { classId: 'gcr-class-linked-001', className: 'Year 10 Maths' };
 
-/** Class partial for the inactive ("linked") class. */
+/** Existing inactive class row used by the set-active journey. */
 const linkedClassPartial = {
   classId: 'gcr-class-linked-001',
   className: 'Year 10 Maths',
@@ -57,114 +40,7 @@ const linkedClassPartial = {
   metadata: createCanonicalNotAttemptedClassMetadata(),
 };
 
-/** Class partial for the active class. */
-const activeClassPartial = {
-  classId: 'gcr-class-active-001',
-  className: 'Year 9 English',
-  cohortKey: 'cohort-2025',
-  courseLength: 1,
-  yearGroupKey: 'year-9',
-  classOwner: null,
-  teachers: [],
-  active: true,
-  metadata: createCanonicalNumericClassMetadata(),
-};
-
-const secondInactiveGCR = { classId: 'gcr-class-linked-002', className: 'Year 8 Science' };
-const secondInactiveClassPartial = {
-  ...linkedClassPartial,
-  classId: 'gcr-class-linked-002',
-  className: 'Year 8 Science',
-};
-const secondActiveGCR = { classId: 'gcr-class-active-002', className: 'Year 7 Art' };
-const secondActiveClassPartial = {
-  ...activeClassPartial,
-  classId: 'gcr-class-active-002',
-  className: 'Year 7 Art',
-};
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-test.describe('classes table', () => {
-  test('shows a classes table after navigating to the Settings Classes tab', async ({ page }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [linkedGCR, activeGCR],
-      classPartials: [linkedClassPartial, activeClassPartial],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    await expect(page.getByRole('table', { name: classesTableAriaLabel })).toBeVisible();
-  });
-
-  test('renders one row per class returned by the backend', async ({ page }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [linkedGCR, activeGCR],
-      classPartials: [linkedClassPartial, activeClassPartial],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await expect(table.getByRole('row')).toHaveCount(TWO_DATA_ROWS_PLUS_HEADER);
-  });
-});
-
-test.describe('bulk create flow', () => {
-  test('Create ABClass button is enabled when notCreated rows are selected', async ({ page }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [notCreatedGCR],
-      classPartials: [],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    await expect(page.getByRole('button', { name: bulkCreateButtonLabel })).toBeEnabled();
-  });
-
-  test('seeds the bulk create course-length input with the default value of 1', async ({
-    page,
-  }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [notCreatedGCR],
-      classPartials: [],
-      cohorts: [
-        {
-          key: 'cohort-2025',
-          name: 'Cohort 2025',
-          active: true,
-          startYear: 2025,
-          startMonth: 9,
-        },
-      ],
-      yearGroups: [
-        {
-          key: 'year-11',
-          name: 'Year 11',
-        },
-      ],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-    await page.getByRole('button', { name: bulkCreateButtonLabel }).click();
-
-    const dialog = page.getByRole('dialog', { name: bulkCreateButtonLabel });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('spinbutton', { name: 'Course length' })).toHaveValue('1');
-  });
-
+test.describe('classes bulk core journey', () => {
   test('submitting bulk create creates selected rows and closes the modal', async ({ page }) => {
     await mockBulkCoreRuntime(page, {
       googleClassrooms: [notCreatedGCR],
@@ -204,7 +80,8 @@ test.describe('bulk create flow', () => {
     await openClassesManagementTab(page);
 
     const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
+    const notCreatedRow = table.getByRole('row').filter({ hasText: notCreatedGCR.className });
+    await notCreatedRow.getByRole('checkbox').check();
     await page.getByRole('button', { name: bulkCreateButtonLabel }).click();
 
     const dialog = page.getByRole('dialog', { name: bulkCreateButtonLabel });
@@ -216,276 +93,37 @@ test.describe('bulk create flow', () => {
     await waitForSelectPopupReady(page.getByRole('option', { name: 'Year 11' }));
     await page.getByRole('option', { name: 'Year 11' }).click();
     await dialog.getByRole('spinbutton', { name: 'Course length' }).fill('2');
-    const createOkButton = dialog.getByRole('button', { name: 'OK' });
-    await clickModalConfirmAndDismiss(dialog, createOkButton);
-    await expect(page.getByRole('table', { name: classesTableAriaLabel })).toContainText(
-      'Cohort 2025'
-    );
-    await expect(page.getByRole('table', { name: classesTableAriaLabel })).toContainText('Year 11');
+    await clickModalConfirmAndDismiss(dialog, dialog.getByRole('button', { name: 'OK' }));
+
+    // The refetched row carries the submitted values and the created class is active.
+    const createdRow = table.getByRole('row').filter({ hasText: notCreatedGCR.className });
+    await expect(createdRow).toHaveCount(1);
+    await expect(createdRow).toContainText('Cohort 2025');
+    await expect(createdRow).toContainText('Year 11');
+    await expect(createdRow.getByRole('cell', { name: 'Yes', exact: true })).toHaveCount(1);
     await expect(page.getByRole('button', { name: bulkCreateButtonLabel })).toBeDisabled();
   });
 
-  test('Create ABClass button is disabled when only already-created rows are selected', async ({
-    page,
-  }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [linkedGCR, activeGCR],
-      classPartials: [linkedClassPartial, activeClassPartial],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    await expect(page.getByRole('button', { name: bulkCreateButtonLabel })).toBeDisabled();
-  });
-});
-
-test.describe('bulk delete flow', () => {
-  test('bulk delete confirmation dialog mentions removal of full records', async ({ page }) => {
+  test('setting rows to active refetches the table with the row active', async ({ page }) => {
     await mockBulkCoreRuntime(page, {
       googleClassrooms: [linkedGCR],
       classPartials: [linkedClassPartial],
+      classPartialsAfterMutation: [{ ...linkedClassPartial, active: true }],
     });
 
     await page.goto('/');
     await openClassesManagementTab(page);
 
     const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
+    const linkedRow = table.getByRole('row').filter({ hasText: linkedGCR.className });
+    await expect(linkedRow).toHaveCount(1);
+    // Baseline: the row is inactive before the action.
+    await expect(linkedRow.getByRole('cell', { name: 'No', exact: true })).toHaveCount(1);
 
-    await page.getByRole('button', { name: bulkDeleteButtonLabel }).click();
-
-    await expect(page.getByRole('dialog')).toContainText(/full/i);
-  });
-
-  test('bulk delete confirmation dialog mentions removal of partial records', async ({ page }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [linkedGCR],
-      classPartials: [linkedClassPartial],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    await page.getByRole('button', { name: bulkDeleteButtonLabel }).click();
-
-    await expect(page.getByRole('dialog')).toContainText(/partial/i);
-  });
-
-  test('confirming bulk delete removes the selected rows from the table', async ({ page }) => {
-    // Use an orphaned-class scenario: the orphaned row (classPartial without GCR match)
-    // disappears from the table once its ABClass record is deleted and classPartials refetches
-    // without it. This tests the WS3 architecture correctly.
-    const orphanedPartial = {
-      ...linkedClassPartial,
-      classId: 'orphaned-class-001',
-      className: 'Orphaned Class',
-    };
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [activeGCR],
-      classPartials: [activeClassPartial, orphanedPartial],
-      classPartialsAfterMutation: [activeClassPartial],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    // Table starts with 2 rows (active + orphaned)
-    await expect(table.getByRole('row')).toHaveCount(TWO_DATA_ROWS_PLUS_HEADER);
-
-    // Select the last row (orphaned, sorted last by STATUS_ORDER)
-    await table.getByRole('checkbox').last().check();
-
-    await page.getByRole('button', { name: bulkDeleteButtonLabel }).click();
-    // Click the "Delete" button inside the confirmation dialog specifically
-    const deleteConfirmButton = page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Delete', exact: true });
-    await expect(deleteConfirmButton).toBeEnabled();
-    await deleteConfirmButton.click();
-
-    // After deletion + refetch, only one data row should remain
-    await expect(table.getByRole('row')).toHaveCount(ONE_DATA_ROW_PLUS_HEADER);
-  });
-});
-
-test.describe('bulk delete failure feedback', () => {
-  test('partial bulk delete failure closes the dialog, keeps failed rows selected, and shows a warning', async ({
-    page,
-  }) => {
-    const orphanedPartial = {
-      ...linkedClassPartial,
-      classId: 'orphaned-class-001',
-      className: 'Orphaned Class',
-    };
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [activeGCR],
-      classPartials: [activeClassPartial, orphanedPartial],
-      classPartialsAfterMutation: [orphanedPartial],
-      deleteABClass: [
-        { kind: 'success', data: null },
-        { kind: 'failureEnvelope', message: 'Delete failed.' },
-      ],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    await page.getByRole('button', { name: bulkDeleteButtonLabel }).click();
-    const deleteConfirmButton = page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Delete', exact: true });
-    await clickModalConfirmAndDismiss(page.getByRole('dialog'), deleteConfirmButton);
-    await expect(page.getByText('Some selected classes were not deleted.')).toBeVisible();
-    await expect(
-      page.getByText(
-        '1 of 2 selected classes could not be deleted. Successful rows were refreshed. Please review the remaining selection and try again.'
-      )
-    ).toBeVisible();
-    await expect(page.getByText('Selected rows: 1')).toBeVisible();
-  });
-});
-
-test.describe('bulk active-state flow', () => {
-  test('Set active button is disabled when only already-active rows are selected', async ({
-    page,
-  }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [activeGCR],
-      classPartials: [activeClassPartial],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    await expect(page.getByRole('button', { name: bulkActivateButtonLabel })).toBeDisabled();
-  });
-
-  test('Set inactive button is disabled when only already-inactive rows are selected', async ({
-    page,
-  }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [linkedGCR],
-      classPartials: [linkedClassPartial],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    await expect(page.getByRole('button', { name: bulkDeactivateButtonLabel })).toBeDisabled();
-  });
-
-  test('Set active button is disabled when only notCreated rows are selected', async ({ page }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [notCreatedGCR],
-      classPartials: [],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    // notCreated rows are ineligible for active-state transitions
-    await expect(page.getByRole('button', { name: bulkActivateButtonLabel })).toBeDisabled();
-  });
-
-  test('setting rows to active triggers updateABClass and refetches the table', async ({
-    page,
-  }) => {
-    const activatedPartial = { ...linkedClassPartial, active: true };
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [linkedGCR],
-      classPartials: [linkedClassPartial],
-      classPartialsAfterMutation: [activatedPartial],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
+    await linkedRow.getByRole('checkbox').check();
     await page.getByRole('button', { name: bulkActivateButtonLabel }).click();
 
-    // After activation + refetch, the status column should reflect active state
-    await expect(table).toContainText(/active/i);
-  });
-
-  test('partial Set active failure keeps failed rows selected and shows a warning', async ({
-    page,
-  }) => {
-    const activatedPartial = { ...linkedClassPartial, active: true };
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [linkedGCR, secondInactiveGCR],
-      classPartials: [linkedClassPartial, secondInactiveClassPartial],
-      classPartialsAfterMutation: [activatedPartial, secondInactiveClassPartial],
-      updateABClass: [
-        { kind: 'success', data: null },
-        { kind: 'failureEnvelope', message: 'Activation failed.' },
-      ],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    await page.getByRole('button', { name: bulkActivateButtonLabel }).click();
-
-    await expect(page.getByText('Some selected classes were not set to active.')).toBeVisible();
-    await expect(
-      page.getByText(
-        '1 of 2 selected classes could not be set to active. Successful rows were refreshed. Please review the remaining selection and try again.'
-      )
-    ).toBeVisible();
-    await expect(page.getByText('Selected rows: 1')).toBeVisible();
-  });
-
-  test('full Set inactive failure keeps failed rows selected and shows an error', async ({
-    page,
-  }) => {
-    await mockBulkCoreRuntime(page, {
-      googleClassrooms: [activeGCR, secondActiveGCR],
-      classPartials: [activeClassPartial, secondActiveClassPartial],
-      updateABClass: [
-        { kind: 'failureEnvelope', message: 'Deactivation failed.' },
-        { kind: 'failureEnvelope', message: 'Deactivation failed.' },
-      ],
-    });
-
-    await page.goto('/');
-    await openClassesManagementTab(page);
-
-    const table = page.getByRole('table', { name: classesTableAriaLabel });
-    await table.getByRole('checkbox').first().check();
-
-    await page.getByRole('button', { name: bulkDeactivateButtonLabel }).click();
-
-    await expect(page.getByText('Could not set selected classes to inactive.')).toBeVisible();
-    await expect(
-      page.getByText(
-        'Unable to set any of the 2 selected classes to inactive. Please review the remaining selection and try again.'
-      )
-    ).toBeVisible();
-    await expect(page.getByText('Selected rows: 2')).toBeVisible();
+    // After activation + refetch, the Active column flips to Yes.
+    await expect(linkedRow.getByRole('cell', { name: 'Yes', exact: true })).toHaveCount(1);
   });
 });

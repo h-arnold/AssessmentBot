@@ -131,7 +131,7 @@ const CANONICAL_DEFINITION_PARTIALS: ReadonlyArray<Record<string, unknown>> =
 // ============================================================================
 
 /** A single canonical reference-data option. */
-export type CanonicalReferenceOption = Readonly<{ key: string; name: string }>;
+type CanonicalReferenceOption = Readonly<{ key: string; name: string }>;
 
 /**
  * Builds topic and year-group reference data from the canonical full definitions.
@@ -169,7 +169,7 @@ function buildCanonicalReferenceData(): {
 const referenceData = buildCanonicalReferenceData();
 
 /** Canonical topics view derived from the full definitions. */
-export const CANONICAL_TOPICS = referenceData.topics;
+const CANONICAL_TOPICS = referenceData.topics;
 
 /** Canonical year-groups view derived from the full definitions. */
 export const CANONICAL_YEAR_GROUPS = referenceData.yearGroups;
@@ -268,7 +268,7 @@ export const REPARSE_DISABLED_EXPLANATION =
 /**
  * Optional per-method queue overrides for a stale-recovery journey scenario.
  */
-export type StaleRecoveryScenarioOverrides = Readonly<{
+type StaleRecoveryScenarioOverrides = Readonly<{
   startAssessmentRun?: ReadonlyArray<ResponseItem>;
   upsertAssignmentDefinition?: ReadonlyArray<ResponseItem>;
   getAssignmentDefinition?: ReadonlyArray<ResponseItem>;

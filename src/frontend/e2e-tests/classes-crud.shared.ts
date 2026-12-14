@@ -60,7 +60,7 @@ export type ClassesCrudRuntimeScenario = Readonly<{
   deleteYearGroup?: ReadonlyArray<ClassesCrudApiResponseScenario>;
 }>;
 
-export type ClassesCrudDataBundle = Readonly<{
+type ClassesCrudDataBundle = Readonly<{
   classPartials: readonly ClassPartial[];
   cohorts: readonly Cohort[];
   googleClassrooms: readonly GoogleClassroom[];
@@ -211,36 +211,6 @@ export function strictModeSafeReadQueue(
 ): ClassesCrudApiResponseScenario[] {
   // One entry per logical call: return the queue unchanged.
   return [...entries];
-}
-
-/**
- * Pads the data-loading queues of a Classes CRUD runtime scenario so they are
- * resilient to React 19 StrictMode double-fetch and the post-mutation
- * class-partials refetch. Mutation queues are left untouched — they are driven
- * by user actions, not effects, and their sizing is owned by each test.
- *
- * @param {ClassesCrudRuntimeScenario} scenario The scenario to pad.
- * @returns {ClassesCrudRuntimeScenario} Scenario with StrictMode-safe read queues.
- */
-export function padClassesCrudReadQueues(
-  scenario: ClassesCrudRuntimeScenario
-): ClassesCrudRuntimeScenario {
-  return {
-    ...scenario,
-    hasScriptAuthorisation: strictModeSafeReadQueue(scenario.hasScriptAuthorisation ?? []),
-    getApplicationAccess: strictModeSafeReadQueue(
-      scenario.getApplicationAccess ?? [
-        {
-          kind: 'success',
-          data: { allowed: true, role: 'admin', email: 'owner@example.com', reason: 'ok' },
-        },
-      ]
-    ),
-    getABClassPartials: strictModeSafeReadQueue(scenario.getABClassPartials ?? []),
-    getCohorts: strictModeSafeReadQueue(scenario.getCohorts ?? []),
-    getYearGroups: strictModeSafeReadQueue(scenario.getYearGroups ?? []),
-    getGoogleClassrooms: strictModeSafeReadQueue(scenario.getGoogleClassrooms ?? []),
-  };
 }
 
 /**

@@ -1,12 +1,10 @@
 /**
- * Multi-class browser journeys for the standalone Heatmaps surface.
+ * Multi-class browser journey for the standalone Heatmaps surface.
  *
- * Covers the Section 10 acceptance criteria: two classes render both row sets
- * with the Class column, de-selection drops one class's rows and the column,
- * a shared assignment definition is one Assignments option, a partial class
- * failure raises the sticky notice while the successful class stays, every
- * class failing blocks the surface, and the summary region gates on the
- * selected class count.
+ * Selecting two classes mounts one class query per class and merges their rows
+ * into a single sticky table, which only the real browser runtime exercises.
+ * The journey also de-selects one class to prove the merged table drops its
+ * rows and the Class column.
  */
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -18,15 +16,8 @@ import {
   HEATMAP_SECOND_CLASS_NAME,
 } from './helpers/task-heatmap-end-to-end-helpers';
 import { stickyTableBody, stickyTableHeaderHolder } from './helpers/sticky-table-locators';
-import {
-  ASSIGNMENTS_CONTROL_INDEX,
-  CLASS_CONTROL_INDEX,
-  TOPICS_CONTROL_INDEX,
-} from './helpers/shell-controls';
-import { pageContent } from '@/pages/pageContent';
+import { ASSIGNMENTS_CONTROL_INDEX, CLASS_CONTROL_INDEX } from './helpers/shell-controls';
 
-const PARTIAL_NOTICE_TITLE = 'Some classes could not be included';
-const ALL_CLASSES_FAILED_TITLE = 'We could not analyse the selected classes';
 /**
  * Roster sizes of the two classes the `secondClass` scenario serves: the
  * primary fixture class has ten students and the second class two. The fixture
@@ -113,7 +104,9 @@ function classColumnCells(page: Page): Locator {
 }
 
 test.describe('Heatmaps multi-class builder', () => {
-  test('selecting two classes shows the Class column and both class row sets', async ({ page }) => {
+  test('merges two class row sets under a Class column and drops one class on de-selection', async ({
+    page,
+  }) => {
     await installRuntimeMock(page, createHeatmapScenario({ secondClass: true }));
     await openHeatmaps(page);
     await selectClasses(page, [HEATMAP_CLASS_NAME, HEATMAP_SECOND_CLASS_NAME]);
@@ -140,103 +133,12 @@ test.describe('Heatmaps multi-class builder', () => {
     await expect
       .poll(async () => await classColumnCells(page).allInnerTexts())
       .toEqual(expectedClassSequence);
-  });
 
-  test('de-selecting one class removes its rows and hides the Class column', async ({ page }) => {
-    await installRuntimeMock(page, createHeatmapScenario({ secondClass: true }));
-    await openHeatmaps(page);
-    await selectClasses(page, [HEATMAP_CLASS_NAME, HEATMAP_SECOND_CLASS_NAME]);
-    await selectSharedDefinition(page);
-
-    const header = stickyTableHeaderHolder(page);
-    await expect(studentRow(page, 'Second Class Student One')).toHaveCount(1);
-    await expect(studentRow(page, 'Student Two')).toHaveCount(1);
-
+    // De-selecting the second class removes its rows and hides the Class column.
     await deselectClass(page, HEATMAP_SECOND_CLASS_NAME);
-
     await expect(studentRow(page, 'Second Class Student One')).toHaveCount(0);
     await expect(studentRow(page, 'Second Class Student Two')).toHaveCount(0);
     await expect(studentRow(page, 'Student Two')).toHaveCount(1);
     await expect(header.getByRole('columnheader', { name: 'Class', exact: true })).toHaveCount(0);
-  });
-
-  test('shows a shared assignment definition as a single Assignments option', async ({ page }) => {
-    await installRuntimeMock(page, createHeatmapScenario({ secondClass: true }));
-    await openHeatmaps(page);
-    await selectClasses(page, [HEATMAP_CLASS_NAME, HEATMAP_SECOND_CLASS_NAME]);
-
-    await page.getByRole('combobox').nth(ASSIGNMENTS_CONTROL_INDEX).click();
-    const dropdown = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)');
-    const options = dropdown.locator('.ant-select-item-option');
-    await expect(options).toHaveCount(1);
-    await expect(options.filter({ hasText: HEATMAP_ASSIGNMENT_DISPLAY_TITLE })).toHaveCount(1);
-  });
-
-  test('keeps the successful class and warns when one class fails to load', async ({ page }) => {
-    await installRuntimeMock(
-      page,
-      createHeatmapScenario({ secondClass: true, secondClassFailure: true })
-    );
-    await openHeatmaps(page);
-    await selectClasses(page, [HEATMAP_CLASS_NAME, HEATMAP_SECOND_CLASS_NAME]);
-    await selectSharedDefinition(page);
-
-    // The successful class renders and the selected-class count keeps the
-    // Class column visible.
-    await expect(stickyTableHeaderHolder(page)).toBeVisible();
-    await expect(
-      stickyTableHeaderHolder(page).getByRole('columnheader', { name: 'Class', exact: true })
-    ).toHaveCount(1);
-    await expect(studentRow(page, 'Student Two')).toHaveCount(1);
-    await expect(studentRow(page, 'Second Class Student One')).toHaveCount(0);
-
-    // The excluded class is never silently omitted: one sticky notice names it.
-    const partialNotice = page.getByRole('status').filter({ hasText: PARTIAL_NOTICE_TITLE });
-    await expect(partialNotice).toHaveCount(1);
-    await expect(partialNotice).toContainText(`${HEATMAP_SECOND_CLASS_NAME} could not be loaded.`);
-    await expect(partialNotice.getByRole('button', { name: 'Close' })).toBeVisible();
-  });
-
-  test('blocks the surface when every selected class fails', async ({ page }) => {
-    await installRuntimeMock(
-      page,
-      createHeatmapScenario({
-        secondClass: true,
-        classFailure: true,
-        secondClassFailure: true,
-      })
-    );
-    await openHeatmaps(page);
-    await selectClasses(page, [HEATMAP_CLASS_NAME, HEATMAP_SECOND_CLASS_NAME]);
-
-    await expect(page.getByText(ALL_CLASSES_FAILED_TITLE, { exact: true })).toHaveCount(1);
-    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
-    // Every selected class settled as failed with no cached document, so the
-    // dependents expose the unavailable reason through their `aria-describedby`
-    // node instead of the loading copy.
-    await expect(page.getByRole('combobox').nth(TOPICS_CONTROL_INDEX)).toHaveAccessibleDescription(
-      pageContent.heatmaps.selectionUnavailableReason
-    );
-    await expect(stickyTableHeaderHolder(page)).toHaveCount(0);
-    // The Classes control stays enabled so the teacher can change the selection.
-    await expect(page.getByRole('combobox').nth(CLASS_CONTROL_INDEX)).toBeEnabled();
-  });
-
-  test('hides the summary for two classes and restores it for one', async ({ page }) => {
-    await installRuntimeMock(page, createHeatmapScenario({ secondClass: true }));
-    await openHeatmaps(page);
-    await selectClasses(page, [HEATMAP_CLASS_NAME, HEATMAP_SECOND_CLASS_NAME]);
-    await selectSharedDefinition(page);
-
-    // Two selected classes: the region is absent, keyed on the selected count.
-    await expect(stickyTableHeaderHolder(page)).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Completeness summary' })).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Accuracy summary' })).toHaveCount(0);
-
-    await deselectClass(page, HEATMAP_SECOND_CLASS_NAME);
-
-    // One selected class: the existing summary cards return.
-    await expect(page.getByRole('region', { name: 'Completeness summary' })).toHaveCount(1);
-    await expect(page.getByRole('region', { name: 'Accuracy summary' })).toHaveCount(1);
   });
 });

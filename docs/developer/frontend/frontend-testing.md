@@ -270,9 +270,9 @@ dispatches `animationend` inside `act`, then asserts actual DOM removal. Do not
 disable production motion, manufacture a leave or weaken removal assertions.
 
 Playwright runtime types and the dispatch inventory register `upsertABClass` and
-`updateABClass`. The Heatmaps summary journeys set explicit equal-version metadata
-boundaries so the metadata task takes its no-op path; the consumer-binding cases
-sit in the suites above.
+`updateABClass`. The remaining Heatmaps summary journey sets an explicit
+equal-version metadata boundary so the metadata task takes its no-op path; the
+consumer-binding cases sit in the suites above.
 
 ### Post-analysis metadata browser and Node integration coverage
 

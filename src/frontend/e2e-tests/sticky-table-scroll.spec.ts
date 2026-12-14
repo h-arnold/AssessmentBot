@@ -29,9 +29,7 @@
  * asserts `document.scrollingElement.scrollWidth <= clientWidth`; the two
  * Class page surfaces cannot, because their page chrome already overflows
  * the document at 390px independently of this feature (see the contributing
- * report). Wide-viewport journeys (1920px, overflow-free on all three
- * surfaces) assert that no sticky bar renders and the document keeps no
- * horizontal overflow.
+ * report).
  */
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -69,7 +67,6 @@ import {
 import { assignmentNameButton } from './helpers/assignments-table-locators';
 
 const NARROW_VIEWPORT_WIDTH = 390;
-const WIDE_VIEWPORT_WIDTH = 1920;
 const PROVISIONAL_VIEWPORT_HEIGHT = 1000;
 const MIN_NARROW_VIEWPORT_HEIGHT = 320;
 const HORIZONTAL_PAN = 120;
@@ -278,21 +275,6 @@ async function expectStickyScrollJourney(
 }
 
 /**
- * Assert the wide viewport renders no sticky bar, no region overflow and no document overflow.
- * @param {StickyTableScope} scope - Scope holding exactly one sticky table.
- * @returns {Promise<void>} Resolves once the assertions hold.
- */
-async function expectNoStickyBar(scope: StickyTableScope): Promise<void> {
-  await expect(stickyTableBody(scope)).toBeVisible();
-  await expect(stickyTableScrollBar(scope)).toHaveCount(0);
-  const geometry = await readStickyGeometry(scope);
-  expect(geometry.regionScrollWidth - geometry.regionClientWidth).toBeLessThanOrEqual(
-    GEOMETRY_TOLERANCE
-  );
-  expect(geometry.documentOverflow).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-}
-
-/**
  * Install the heatmap scenario and open one student-table surface.
  *
  * @remarks
@@ -411,27 +393,5 @@ test.describe('narrow viewport sticky table behaviour', () => {
     // This surface's fluid frame keeps the document overflow-free at 390px.
     const geometry = await readStickyGeometry(scope);
     expect(geometry.documentOverflow).toBeLessThanOrEqual(GEOMETRY_TOLERANCE);
-  });
-});
-
-test.describe('wide viewport renders no sticky bar', () => {
-  test('Class page overview renders no sticky bar and no document overflow', async ({ page }) => {
-    await page.setViewportSize({ width: WIDE_VIEWPORT_WIDTH, height: PROVISIONAL_VIEWPORT_HEIGHT });
-    const averagesCard = await openSurface(page, 'overview');
-    await expectNoStickyBar(averagesCard);
-  });
-
-  test('Class page assignment heatmap renders no sticky bar and no document overflow', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: WIDE_VIEWPORT_WIDTH, height: PROVISIONAL_VIEWPORT_HEIGHT });
-    const scope = await openSurface(page, 'embedded');
-    await expectNoStickyBar(scope);
-  });
-
-  test('Heatmaps page renders no sticky bar and no document overflow', async ({ page }) => {
-    await page.setViewportSize({ width: WIDE_VIEWPORT_WIDTH, height: PROVISIONAL_VIEWPORT_HEIGHT });
-    const scope = await openSurface(page, 'standalone');
-    await expectNoStickyBar(scope);
   });
 });

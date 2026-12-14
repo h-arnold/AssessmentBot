@@ -1,14 +1,10 @@
 /**
- * Settings Topics CRUD — browser journey tests.
+ * Settings Topics browser journey.
  *
- * Covers the visible browser interactions for the topics management modal:
- * - Manage Topics button visibility in the Settings > Reference Data tab
- * - Opening the management modal and viewing the topics list
- * - Mask close behavior (explicit coverage for skipped unit test)
- *
- * Note: This complements the unit tests in the `ManageTopicsModal` spec suite under
- * `features/referenceData/ManageTopicsModal/` which skip mask click tests due to
- * JSDOM/HappyDOM limitations.
+ * The mask-close route is covered here because HappyDOM cannot reproduce Ant
+ * Design's mask mousedown/mouseup handling. The modal's other interactions are
+ * covered by the `ManageTopicsModal` unit suite under
+ * `features/referenceData/ManageTopicsModal/`.
  */
 
 import { expect, test, type Page } from '@playwright/test';
@@ -38,7 +34,7 @@ const baseTopics = mockTopics;
 /**
  * Installs a browser-side `google.script.run` mock for the topics management feature.
  *
- * @param {import('@playwright/test').Page} page Playwright page.
+ * @param {Page} page Playwright page.
  * @returns {Promise<void>} A promise that resolves once the init script is installed.
  */
 async function mockTopicsCrudRuntime(page: Page) {
@@ -109,7 +105,7 @@ async function mockTopicsCrudRuntime(page: Page) {
 /**
  * Opens the Settings page with topics management scenario.
  *
- * @param {import('@playwright/test').Page} page Playwright page.
+ * @param {Page} page Playwright page.
  * @returns {Promise<void>} A promise that resolves once the Settings > Reference Data tab is active.
  */
 async function openSettingsTopicsTab(page: Page) {
@@ -126,47 +122,10 @@ async function openSettingsTopicsTab(page: Page) {
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Opens the Manage Topics modal from the Settings > Reference Data tab.
- *
- * @param {import('@playwright/test').Page} page Playwright page.
- * @returns {Promise<void>} A promise that resolves once the modal is open.
- */
-async function openManageTopicsModal(page: Page) {
-  await page.getByRole('button', { name: topicsModalConfig.managementButtonName }).click();
-  const modal = page.getByRole('dialog', { name: topicsModalConfig.modalName });
-  await expect(modal).toBeVisible();
-  return modal;
-}
-
-// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
 test.describe('Settings Topics CRUD — Manage Topics', () => {
-  // Section 1: Basic modal visibility
-
-  test('Manage Topics button is visible in Reference Data tab', async ({ page }) => {
-    await openSettingsTopicsTab(page);
-
-    const manageTopicsButton = page.getByRole('button', {
-      name: topicsModalConfig.managementButtonName,
-    });
-    await expect(manageTopicsButton).toBeVisible();
-  });
-
-  test('opens Manage Topics modal when button is clicked', async ({ page }) => {
-    await openSettingsTopicsTab(page);
-
-    const modal = await openManageTopicsModal(page);
-    await expect(modal).toBeVisible();
-  });
-
-  // Section 2: Mask close route
-
   test('Mask close dismisses modal and reopening starts from a clean ready state', async ({
     page,
   }) => {
@@ -174,19 +133,6 @@ test.describe('Settings Topics CRUD — Manage Topics', () => {
       page,
       setupScenario: () => openSettingsTopicsTab(page),
       closeMethod: 'mask',
-      config: topicsModalConfig,
-    });
-  });
-
-  // Section 3: Keyboard close route
-
-  test('Keyboard Escape dismisses modal and reopening starts from a clean ready state', async ({
-    page,
-  }) => {
-    await assertTransientStateResetOnClose({
-      page,
-      setupScenario: () => openSettingsTopicsTab(page),
-      closeMethod: 'Escape',
       config: topicsModalConfig,
     });
   });

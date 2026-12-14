@@ -12,16 +12,6 @@ import { type Locator, type Page } from '@playwright/test';
 /** Accessible name of the panel title and the table region. */
 export const ASSIGNMENTS_TABLE_NAME = 'Assignments';
 
-/** Column headings in their fixed display order. */
-export const ASSIGNMENTS_HEADINGS = [
-  'Name',
-  'Completeness',
-  'Accuracy',
-  'SPaG',
-  'Average',
-  'Last Assessed',
-] as const;
-
 /**
  * Resolve the named Assignments table.
  * @param {Page} page - Browser page showing the Class page overview.

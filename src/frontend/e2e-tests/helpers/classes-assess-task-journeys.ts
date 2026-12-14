@@ -1,8 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import type { ResponseItem, RuntimeScenario } from '../shared/endToEndRuntimeMocks';
+import type { RuntimeScenario } from '../shared/endToEndRuntimeMocks';
 import { installRuntimeMock, selectVisibleOption } from '../shared/endToEndRuntimeMocks';
 import {
-  algebraHomeworkEntry,
   CLASSES_LABEL,
   createLinkableScenario,
   DEFAULT_LINKABLE_PARTIAL,
@@ -17,63 +16,13 @@ import {
 // and picker suites so their test data stays identical.
 
 // ---------------------------------------------------------------------------
-// Link-picker fixtures and shared search setup
+// Link-picker fixtures
 // ---------------------------------------------------------------------------
-
-export const LINK_PICKER_INFO_TEXT = 'Choose the Assignment you want to link this one to:' as const;
 
 export const ALGEBRA_HW_PARTIAL = {
   ...DEFAULT_LINKABLE_PARTIAL,
   definitionKey: 'algebra-hw-key',
 };
-
-export const POETRY_ANALYSIS_PARTIAL = {
-  ...ALGEBRA_HW_PARTIAL,
-  definitionKey: 'poetry-key',
-  primaryTitle: 'Poetry Analysis',
-  primaryTopicKey: 'topic-poetry',
-  primaryTopic: 'Poetry',
-  updatedAt: '2025-04-01T00:00:00.000Z',
-};
-
-export const ALGEBRA_HOMEWORK_PARTIAL = {
-  ...ALGEBRA_HW_PARTIAL,
-  definitionKey: 'algebra-homework-key',
-  primaryTitle: 'Algebra Homework Original',
-  updatedAt: '2025-02-15T00:00:00.000Z',
-};
-
-const THREE_PARTIALS_ENTRY = {
-  kind: 'success' as const,
-  data: [POETRY_ANALYSIS_PARTIAL, ALGEBRA_HW_PARTIAL, ALGEBRA_HOMEWORK_PARTIAL],
-};
-
-/**
- * Opens the link picker dropdown with the three-partial entry and filters by
- * "Algebra". Shared setup for search-related tests — verifies initial all-three
- * visibility, the filter action, and the filtered state, then returns the
- * search input for further test-specific assertions.
- * @param {Page} page - Playwright page under test
- * @returns {{ searchInput: import('@playwright/test').Locator }} The search input locator for further test-specific interactions
- */
-export async function setupPickerSearch(page: Page) {
-  const { searchInput } = await openLinkPickerDropdown({
-    page,
-    linkablePartialsEntry: THREE_PARTIALS_ENTRY,
-  });
-
-  await expect(page.getByText('Algebra HW', { exact: true })).toBeVisible();
-  await expect(page.getByText('Poetry Analysis', { exact: true })).toBeVisible();
-  await expect(page.getByText('Algebra Homework Original', { exact: true })).toBeVisible();
-
-  await searchInput.fill('Algebra');
-
-  await expect(page.getByText('Algebra HW', { exact: true })).toBeVisible();
-  await expect(page.getByText('Algebra Homework Original', { exact: true })).toBeVisible();
-  await expect(page.getByText('Poetry Analysis', { exact: true })).toHaveCount(0);
-
-  return { searchInput };
-}
 
 /**
  * Installs a linkable runtime scenario and opens the Assess Task modal.
@@ -180,38 +129,4 @@ export async function pickAssignmentE2E(
 ): Promise<void> {
   await dialog.getByTestId('assignment-select').click();
   await selectVisibleOption(page, title);
-}
-
-/**
- * Sets up a linkable dialog with three linkable partials, opens the link picker
- * dropdown, and returns the search input locator.
- *
- * Replaces the common preamble shared by link-picker search tests.
- *
- * @param {{ page: Page; linkablePartialsEntry: ResponseItem }} options
- *   Page and the linkable partials entry containing the definitions to populate
- *   the picker.
- * @returns {Promise<{ searchInput: Locator }>} The combobox search input locator.
- */
-async function openLinkPickerDropdown({
-  page,
-  linkablePartialsEntry,
-}: {
-  page: Page;
-  linkablePartialsEntry: ResponseItem;
-}): Promise<{ searchInput: Locator }> {
-  const dialog = await setupLinkableDialog(
-    page,
-    createLinkableScenario({
-      getGoogleClassroomAssignments: [algebraHomeworkEntry(), algebraHomeworkEntry()],
-      linkablePartialsEntry,
-    })
-  );
-
-  await selectAssignmentAndStart(dialog, page);
-  await dialog.getByRole('button', { name: 'Link to Existing Definition' }).click();
-  await dialog.getByTestId('linkable-definition-select').click();
-
-  const searchInput = page.getByTestId('linkable-definition-select').getByRole('combobox');
-  return { searchInput };
 }

@@ -10,8 +10,6 @@ const MAX_KEYBOARD_FOCUS_STEPS = 20;
 export const backendSettingsTabLabel = 'Backend settings';
 /** Accessible name of the backend settings panel region. */
 export const backendSettingsPanelLabel = 'Backend settings panel';
-/** Accessible name of the backend settings loading indicator. */
-export const loadingBackendSettingsLabel = 'Loading backend settings';
 /** Label of the backend settings save button. */
 export const saveButtonLabel = 'Save';
 /** Label of the API key field. */
@@ -23,22 +21,10 @@ export const backendAssessorBatchSizeLabel = 'Backend assessor batch size';
 /** Helper copy shown when a stored API key already exists. */
 export const storedApiKeyHelperCopy =
   'Stored API key already exists. Leave this field blank to keep it.';
-/** Helper copy shown when no API key is stored. */
-export const emptyApiKeyHelperCopy = 'Enter a new API key.';
-/** Warning text carried by a partially loaded configuration payload. */
-export const partialLoadWarning = 'apiKey: REDACTED';
-/** Top-level alert copy for a hard backend settings load failure. */
-export const backendSettingsLoadFailureCopy = 'Unable to load backend settings right now.';
-/** Alert copy for a rejected backend settings save. */
-export const backendSettingsSaveFailureCopy = 'Configuration save failed.';
 /** Confirmation copy for a successful backend settings save. */
 export const backendSettingsSavedCopy = 'Backend settings saved.';
-/** Release signal that holds the initial backend settings read. */
-export const backendSettingsLoadReleaseSignal = 'backend-settings-initial-load';
 /** Delay applied to the queued save so the loading state is observable. */
 export const backendSettingsSaveDelayMs = 150;
-/** Release signal that holds the post-save backend settings refresh. */
-export const backendSettingsRefreshReleaseSignal = 'backend-settings-post-save-refresh';
 
 /**
  * Opens the settings page and activates the backend settings tab.

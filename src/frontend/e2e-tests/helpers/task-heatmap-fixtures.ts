@@ -32,10 +32,6 @@ export const HEATMAP_UPDATED_CLASSROOM_TITLE =
 
 export const HEATMAP_ASSIGNMENT_ID = '100000000037';
 export const HEATMAP_DEFINITION_KEY = '00000000-0000-0000-0000-000000000004';
-/** Definition key of the distinct second-assignment fixture variant. */
-export const HEATMAP_SECOND_DEFINITION_KEY = '00000000-0000-0000-0000-000000000005';
-/** Distinct display title of the second-assignment fixture variant's option. */
-export const HEATMAP_SECOND_ASSIGNMENT_DISPLAY_TITLE = '9. Spreadsheet Model';
 /** Task identifiers shared by the class snapshot builders and preview payloads. */
 export const HEATMAP_TASK_IDS = ['task_001', 'task_002', 'task_003'] as const;
 
@@ -68,12 +64,10 @@ export function buildGoogleClassroomAssignment(): Record<string, unknown> {
  * partial is unavailable, the adapter raises `TaskTitlesUnavailableError`.
  * The zero-weight option changes only `assignmentWeighting` in this live
  * partial, leaving the class and assignment snapshots unchanged.
- * @param {boolean} hasZeroTasks - Whether to omit task columns.
  * @param {boolean} isZeroWeightAssignment - Whether assignment weighting is zero.
  * @returns {Record<string, unknown>} Definition partial payload.
  */
 export function buildAssignmentDefinitionPartial(
-  hasZeroTasks: boolean,
   isZeroWeightAssignment: boolean
 ): Record<string, unknown> {
   return {
@@ -89,39 +83,15 @@ export function buildAssignmentDefinitionPartial(
     templateDocumentId: 'tpl',
     assignmentWeighting: isZeroWeightAssignment ? 0 : 1,
     definitionKey: HEATMAP_DEFINITION_KEY,
-    tasks: hasZeroTasks
-      ? []
-      : HEATMAP_TASK_IDS.map((taskId, index) => {
-          return {
-            taskId,
-            taskWeighting: 1,
-            taskTitle: `Task ${index + 1}`,
-          };
-        }),
+    tasks: HEATMAP_TASK_IDS.map((taskId, index) => {
+      return {
+        taskId,
+        taskWeighting: 1,
+        taskTitle: `Task ${index + 1}`,
+      };
+    }),
     createdAt: '2026-07-07T07:45:23.916Z',
     updatedAt: '2026-07-07T07:49:06.791Z',
-  };
-}
-
-/**
- * Build the second assignment-definition partial used by the dropdown-header
- * journeys.
- *
- * The partial mirrors {@link buildAssignmentDefinitionPartial} but carries a
- * distinct primary title and definition key, so the Assignments dropdown lists
- * two options whose labels a search query can tell apart. Its topic now comes
- * from the canonical multi-topic corpus so the Topics dropdown also has two
- * options and renders its dropdown header.
- * @returns {Record<string, unknown>} Definition partial payload.
- */
-export function buildDistinctSecondAssignmentDefinitionPartial(): Record<string, unknown> {
-  return {
-    ...buildAssignmentDefinitionPartial(false, false),
-    primaryTitle: HEATMAP_SECOND_ASSIGNMENT_DISPLAY_TITLE,
-    primaryTopic: HEATMAP_SECOND_TOPIC_NAME,
-    primaryTopicKey: HEATMAP_SECOND_TOPIC_KEY,
-    alternateTopics: [HEATMAP_SECOND_TOPIC_NAME],
-    definitionKey: HEATMAP_SECOND_DEFINITION_KEY,
   };
 }
 
@@ -162,38 +132,6 @@ const canonicalAssignments = assignmentsByKeyRaw as Record<
     submissions: Array<{ items: Record<string, { artifact: CanonicalSourceArtifact }> }>;
   }
 >;
-
-/** Zero-based index of the second distinct topic in the corpus first-seen order. */
-const SECOND_DISTINCT_TOPIC_INDEX = 1;
-
-/**
- * Collect distinct corpus topics in first-seen order, deduplicated by topic key.
- * @returns {Array<{ key: string; name: string }>} Distinct topic key and name pairs.
- */
-function distinctCorpusTopics(): Array<{ key: string; name: string }> {
-  const seen = new Set<string>();
-  const topics: Array<{ key: string; name: string }> = [];
-  for (const assignment of Object.values(canonicalAssignments)) {
-    const definition = assignment.assignmentDefinition;
-    if (seen.has(definition.primaryTopicKey)) {
-      continue;
-    }
-    seen.add(definition.primaryTopicKey);
-    topics.push({ key: definition.primaryTopicKey, name: definition.primaryTopic });
-  }
-  return topics;
-}
-
-const corpusTopics = distinctCorpusTopics();
-const secondCorpusTopic = corpusTopics[SECOND_DISTINCT_TOPIC_INDEX];
-if (!secondCorpusTopic) {
-  throw new Error('Canonical corpus has fewer than two distinct topics.');
-}
-
-/** Name of the second distinct topic in the canonical multi-topic corpus. */
-export const HEATMAP_SECOND_TOPIC_NAME = secondCorpusTopic.name;
-/** Key of the second distinct topic in the canonical multi-topic corpus. */
-export const HEATMAP_SECOND_TOPIC_KEY = secondCorpusTopic.key;
 
 /**
  * Find an actual usable body and paired source hash for a canonical artefact type.

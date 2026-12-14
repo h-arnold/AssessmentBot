@@ -38,26 +38,3 @@ export async function clickModalConfirmAndDismiss(
   }
   await expect(dialog).toHaveCount(0);
 }
-
-/** Builds success entries for row mutations that complete on explicit signals.
- * @param {number} count Number of row mutations.
- * @param {string} prefix Release-signal prefix.
- * @returns {ReadonlyArray<object>} Queued response entries.
- */
-export function buildDeferredMutationEntries(count: number, prefix: string) {
-  return Array.from({ length: count }, (_, index) => {
-    return {
-      kind: 'success' as const,
-      data: null,
-      releaseSignal: `${prefix}${index}`,
-    };
-  });
-}
-
-/** Builds success entries for unrelated mutation methods used as queue safety nets.
- * @param {number} count Number of responses.
- * @returns {ReadonlyArray<object>} Queued response entries.
- */
-export function buildMutationSuccessEntries(count: number) {
-  return Array.from({ length: count }, () => ({ kind: 'success' as const, data: null }));
-}

@@ -4,7 +4,7 @@ This document lists e2e tests with known flake patterns and their current mitiga
 
 ## Flaky Tests Identified
 
-### 1. Geometry Assertion Tests (Ant Design v6)
+### Geometry Assertion Tests (Ant Design v6)
 
 **Test**: `src/frontend/e2e-tests/classes-crud-manage-year-groups.spec.ts` - "Create year group button stays near the table start edge within tolerance"
 
@@ -13,17 +13,6 @@ This document lists e2e tests with known flake patterns and their current mitiga
 **Current state**: `ALIGNMENT_TOLERANCE_PX` is set to 72px and still proves insufficient in some environments; the test flakes across Chromium versions and rendering modes.
 
 **Reference**: See [geometry assertion stabilisation](frontend/frontend-playwright-e2e.md#geometry-assertion-stabilisation).
-
-### 2. Bulk Progress Modal Tests (Ant Design v6 modal-click race)
-
-**Tests**: `src/frontend/e2e-tests/classes-crud-bulk-progress.spec.ts`
-
-- "cancelling pending rows in a multi-row create closes the progress modal and shows a cancellation message"
-- "toolbar bulk-action buttons remain disabled while the bulk-create queue is active and re-enable after drain"
-
-**Root cause**: Intermittent Ant Design v6 modal entrance-animation race. During the `rc-dialog` open animation the confirmation click can be swallowed, so the cancel/dismiss interaction occasionally fails to register. The `clickModalConfirmAndDismiss` helper in `src/frontend/e2e-tests/helpers/classes-crud-bulk-scaffold.ts` waits for enablement and retries only while the dialog is genuinely open.
-
-**Current state**: Flaky under full-suite load; the helper mitigates the click race.
 
 ---
 
@@ -51,5 +40,4 @@ This document lists e2e tests with known flake patterns and their current mitiga
 
 - [Geometry assertion stabilisation](frontend/frontend-playwright-e2e.md#geometry-assertion-stabilisation) - the documented stabilisation pattern
 - `docs/developer/frontend/frontend-testing.md` - Frontend testing guidelines
-- `src/frontend/e2e-tests/classes-crud-manage-year-groups.spec.ts` - The flaky test file (section 1)
-- `src/frontend/e2e-tests/classes-crud-bulk-progress.spec.ts` - Bulk progress modal flaky tests (section 2)
+- `src/frontend/e2e-tests/classes-crud-manage-year-groups.spec.ts` - The flaky test file

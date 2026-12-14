@@ -8,7 +8,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * Options for asserting create button positioning relative to the modal content
  * flex container.
  */
-export type AssertCreateButtonPositioningOptions =
+type AssertCreateButtonPositioningOptions =
   | {
       modal: Locator;
       assertionType: 'left edge';
@@ -111,23 +111,12 @@ export async function assertCreateButtonPositioning(
 /**
  * Configuration preset for cohort management modal tests.
  */
-export const cohortModalConfig = {
+const cohortModalConfig = {
   managementButtonName: 'Manage Cohorts',
   modalName: /manage cohorts/i,
   createFormName: /create cohort/i,
   tableName: /cohorts/i,
   createButtonName: /create cohort/i,
-} as const;
-
-/**
- * Configuration preset for year group management modal tests.
- */
-export const yearGroupModalConfig = {
-  managementButtonName: 'Manage Year Groups',
-  modalName: /manage year groups/i,
-  createFormName: /create year group/i,
-  tableName: /year groups/i,
-  createButtonName: /create year group/i,
 } as const;
 
 /**
@@ -144,7 +133,7 @@ export const topicsModalConfig = {
 /**
  * Type for transient state reset modal configuration.
  */
-export type TransientStateResetConfig = {
+type TransientStateResetConfig = {
   managementButtonName: string;
   modalName: RegExp;
   createFormName: RegExp;

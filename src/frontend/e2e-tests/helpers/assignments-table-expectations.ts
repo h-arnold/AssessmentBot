@@ -15,7 +15,7 @@
 import { assignmentCardTitle, CANONICAL_CLASS } from './assessment-error-preview-fixtures';
 
 /** Rows rendered before the title-bar disclosure is activated. */
-export const INITIAL_VISIBLE_ROWS = 3;
+const INITIAL_VISIBLE_ROWS = 3;
 
 /** Newest-first name-button labels derived from the canonical class snapshot. */
 export const EXPECTED_ASSIGNMENT_TITLES: ReadonlyArray<string> = CANONICAL_CLASS.assignments

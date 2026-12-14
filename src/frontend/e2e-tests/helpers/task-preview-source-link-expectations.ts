@@ -75,7 +75,7 @@ function trimStoredId(value: string | null | undefined): string | null {
  * @param {CanonicalSubmissionItem} item - The displayed submission artefact.
  * @returns {string | null} The expected editor URL, or `null` when unavailable.
  */
-export function deriveEditorSourceUrl(
+function deriveEditorSourceUrl(
   assignment: AssignmentFull,
   submission: CanonicalSubmission,
   item: CanonicalSubmissionItem
@@ -109,7 +109,7 @@ export function deriveEditorSourceUrl(
  * Everything a walkthrough asserts about one ready preview cell, derived from
  * the assignment record the browser is actually served.
  */
-export interface SourceLinkCellSelection {
+interface SourceLinkCellSelection {
   /** Rostered student id owning the cell. */
   readonly studentId: string;
   /** Assignment the served record belongs to. */
@@ -135,7 +135,7 @@ export interface SourceLinkCellSelection {
 }
 
 /** A cell selection whose served record is known to offer an editor source. */
-export type ReadySourceLinkCell = Omit<SourceLinkCellSelection, 'expectedSourceUrl'> &
+type ReadySourceLinkCell = Omit<SourceLinkCellSelection, 'expectedSourceUrl'> &
   Readonly<{ expectedSourceUrl: string }>;
 
 /**
@@ -305,7 +305,7 @@ export const CANONICAL_SHEETS_CELL: ReadySourceLinkCell = requireReadyCell(
 );
 
 /** What a walkthrough needs to assert one preview's rendered body. */
-export interface SourceLinkBodySelection {
+interface SourceLinkBodySelection {
   /** Shared `<td>`/trigger accessible label of the metric cell. */
   readonly cellAccessibleLabel: string;
   /** Which body renderer the served record must produce. */

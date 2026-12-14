@@ -82,10 +82,10 @@ export type CanonicalSubmission = AssignmentFull['submissions'][number];
 export type CanonicalSubmissionItem = CanonicalSubmission['items'][string];
 
 /** Embedded task definition carried by a canonical `AssignmentFull`. */
-export type CanonicalTaskDefinition = AssignmentFull['assignmentDefinition']['tasks'][string];
+type CanonicalTaskDefinition = AssignmentFull['assignmentDefinition']['tasks'][string];
 
 /** One year-group reference record consumed by the Classes page panels. */
-export type CanonicalYearGroup = Readonly<{ key: string; name: string }>;
+type CanonicalYearGroup = Readonly<{ key: string; name: string }>;
 
 const classPartials = classPartialsRaw as unknown as ReadonlyArray<CanonicalClassPartial>;
 const classesById = classesByIdRaw as unknown as Record<string, unknown>;
@@ -124,7 +124,7 @@ const CANONICAL_IMAGE_SOURCE = requireCanonicalImageSource();
 // ---------------------------------------------------------------------------
 
 /** Canonical trustworthy class exercised by both source-link entry points. */
-export const SOURCE_LINK_CLASS_ID = 'class-2';
+const SOURCE_LINK_CLASS_ID = 'class-2';
 
 /**
  * Canonical assignment the Class page warms first (newest `updatedAt`).
@@ -285,7 +285,7 @@ export const SHEETS_ASSIGNMENT_TITLE: string = requireDefinitionTitle(CANONICAL_
 // ---------------------------------------------------------------------------
 
 /** Stored source identifiers overridden on one submission item. */
-export type SourceLocationOverride = Readonly<{
+type SourceLocationOverride = Readonly<{
   /** Replacement artefact document ID. */
   artifactDocumentId?: string | null;
   /** Replacement artefact page ID. */

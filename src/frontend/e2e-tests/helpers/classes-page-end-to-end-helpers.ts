@@ -14,7 +14,7 @@ import {
 // ============================================================================
 
 /** Reusable assignment data for an "Algebra Homework" coursework assignment with topic. */
-export const ALGEBRA_HOMEWORK_DATA = {
+const ALGEBRA_HOMEWORK_DATA = {
   assignmentId: 'cw-1',
   title: 'Algebra Homework',
   topicId: 'topic-algebra',
@@ -54,7 +54,6 @@ export const MIN_CARD_WIDTH_TABLET = 250;
 
 // Geometry assertion constants for lint compliance
 export const NUMBER_OF_YEAR_GROUP_PANELS = 3;
-export const HORIZONTAL_OVERFLOW_TOLERANCE_MULTIPLIER = 1.3;
 export const MOBILE_CARD_WIDTH_TOLERANCE = 25;
 export const TABLET_CARD_WIDTH_MARGIN = 50;
 
@@ -107,7 +106,7 @@ const MOCK_COURSEWORK_ASSIGNMENTS: ReadonlyArray<ResponseItem> = [
 /**
  * Options for creating a Classes page runtime scenario.
  */
-export interface CreateClassesScenarioOptions {
+interface CreateClassesScenarioOptions {
   classPartials?: Array<Record<string, unknown>>;
   yearGroups?: Array<{ key: string; name: string }>;
   getGoogleClassroomAssignments?: ReadonlyArray<ResponseItem>;
@@ -168,7 +167,7 @@ export function createClassesOrderScenario(
  * Extends {@link CreateClassesScenarioOptions} with fields specific to
  * the Assess Task workflow: `startAssessmentRun` and `upsertAssignmentDefinition`.
  */
-export interface CreateAssessTaskScenarioOptions extends CreateClassesScenarioOptions {
+interface CreateAssessTaskScenarioOptions extends CreateClassesScenarioOptions {
   startAssessmentRun?: ReadonlyArray<ResponseItem>;
   upsertAssignmentDefinition?: ReadonlyArray<ResponseItem>;
 }
@@ -366,48 +365,4 @@ export async function assertCardButtonStates(page: Page): Promise<void> {
   // Edit buttons: must be absent
   const allEditButtons = await page.getByRole('button', { name: /edit/i }).all();
   expect(allEditButtons).toHaveLength(0);
-}
-
-// ============================================================================
-// Panel Interaction Helpers
-// ============================================================================
-
-/**
- * Expands all year group panels on the Classes page.
- *
- * @param {Page} page - The Playwright page under test.
- * @returns {Promise<void>}
- */
-export async function expandAllYearGroupPanels(page: Page): Promise<void> {
-  // Year 9 is expanded by default; click the remaining headers.
-  await page.getByRole('heading', { level: 3, name: 'Year 10' }).click();
-  await page.getByRole('heading', { level: 3, name: 'Year 11' }).click();
-}
-
-/**
- * Gets the panel content locator for a specific year group.
- *
- * @param {Page} page - The Playwright page under test.
- * @param {string} yearGroupKey - The year group key (e.g., 'year-group-10').
- * @returns {ReturnType<typeof page.locator>} The panel content locator.
- */
-export function getYearGroupPanelContent(
-  page: Page,
-  yearGroupKey: string
-): ReturnType<typeof page.locator> {
-  return page.locator(`#panel-content-${yearGroupKey}`);
-}
-
-/**
- * Gets the collapse header locator for a specific year group.
- *
- * @param {Page} page - The Playwright page under test.
- * @param {string} yearGroupName - The year group name (e.g., 'Year 10').
- * @returns {ReturnType<typeof page.locator>} The collapse header locator.
- */
-export function getYearGroupCollapseHeader(
-  page: Page,
-  yearGroupName: string
-): ReturnType<typeof page.locator> {
-  return page.locator('.ant-collapse-header').filter({ hasText: yearGroupName });
 }

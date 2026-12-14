@@ -34,7 +34,7 @@ export const GEOMETRY_TOLERANCE = 1;
 const VIEWPORT_TOP_MARGIN = 16;
 
 /** Measured geometry of one sticky table's scroll region, bar and thumb. */
-export interface StickyGeometry {
+interface StickyGeometry {
   /** Viewport bottom minus bar bottom; 0 while the bar is pinned. */
   barBottomOffset: number | null;
   barWidth: number | null;

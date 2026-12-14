@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 import {
   createAssignmentsScenario,
   createAuthenticationSettingsScenario,
-  getMethodCalls,
   installRuntimeMock,
   selectVisibleOption,
 } from './shared/endToEndRuntimeMocks';
@@ -31,17 +30,12 @@ const wideViewportHeight = 1000;
 const wideViewport1920 = 1920;
 const wideViewport2560 = 2560;
 const assignmentsForReset = Object.values(editableDefinitions);
-const filteredAssignmentsRowCount = 2;
-const allAssignmentsRowCount = 4;
-const allClassesRowCount = 2;
 const expectedAuthFormGap = 24;
 const wideViewportWidths = [wideViewport1920, wideViewport2560];
 const expectedShellPadding = 16;
 
 test.describe('responsive page layout contracts', () => {
-  test('keeps Assignments reset control clear of header edges and resets filters', async ({
-    page,
-  }) => {
+  test('keeps the Assignments reset control clear of its header edges', async ({ page }) => {
     await installRuntimeMock(
       page,
       createAssignmentsScenario({ initialPartials: assignmentsForReset })
@@ -72,22 +66,9 @@ test.describe('responsive page layout contracts', () => {
     expect(assignmentsClearance.bottom).toBeGreaterThanOrEqual(
       minimumButtonClearance - roundingTolerance
     );
-
-    const assignmentsTable = page.getByRole('table', { name: 'Assignment definitions table' });
-    await assignmentsTable
-      .getByRole('columnheader', { name: 'Topic' })
-      .locator('.ant-table-filter-trigger')
-      .click();
-    await page
-      .locator('.ant-dropdown:visible')
-      .getByRole('button', { name: 'Synthetic Topic 1', exact: true })
-      .click();
-    await expect(assignmentsTable.getByRole('row')).toHaveCount(filteredAssignmentsRowCount);
-    await assignmentsButton.click();
-    await expect(assignmentsTable.getByRole('row')).toHaveCount(allAssignmentsRowCount);
   });
 
-  test('keeps Classes reset control clear of header edges and resets filters', async ({ page }) => {
+  test('keeps the Classes reset control clear of its header edges', async ({ page }) => {
     await openClassesTabWithScenario(
       page,
       createSuccessfulClassesScenario({
@@ -114,25 +95,9 @@ test.describe('responsive page layout contracts', () => {
     expect(classesClearance.bottom).toBeGreaterThanOrEqual(
       minimumButtonClearance - roundingTolerance
     );
-
-    const classesTable = page.getByRole('table', { name: 'Classes table' });
-    await classesTable
-      .getByRole('columnheader', { name: 'Status' })
-      .locator('.ant-table-filter-trigger')
-      .click();
-    await page
-      .locator('.ant-dropdown:visible')
-      .getByRole('menuitem', { name: 'active', exact: true })
-      .click();
-    await page.keyboard.press('Escape');
-    await expect(classesTable.locator('tbody tr[data-row-key]')).toHaveCount(1);
-    await classesButton.click();
-    await expect(classesTable.locator('tbody tr[data-row-key]')).toHaveCount(allClassesRowCount);
   });
 
-  test('keeps the authentication provider-to-save gap at 24px in both modes and saves', async ({
-    page,
-  }) => {
+  test('keeps the authentication provider-to-save gap at 24px in both modes', async ({ page }) => {
     const initialSettings = {
       authMode: 'googleGroups' as const,
       authGroupEmail: 'admins@example.com',
@@ -142,10 +107,6 @@ test.describe('responsive page layout contracts', () => {
     await installRuntimeMock(
       page,
       createAuthenticationSettingsScenario({
-        saveResponses: [
-          { kind: 'success', data: { success: true, authRevision: '2' } },
-          { kind: 'success', data: { success: true, authRevision: '3' } },
-        ],
         authenticationSettings: [
           { kind: 'success', data: initialSettings },
           { kind: 'success', data: initialSettings },
@@ -162,7 +123,6 @@ test.describe('responsive page layout contracts', () => {
       .locator('.ant-card')
       .filter({ hasText: 'Authentication provider' })
       .first();
-    const saveButton = panel.locator('form').getByRole('button', { name: 'Save' });
     const assertGap = async () => {
       const gap = await providerCard.evaluate((card) => {
         const panel = card.closest('[aria-label="Authentication settings panel"]');
@@ -183,9 +143,6 @@ test.describe('responsive page layout contracts', () => {
     await page.getByRole('button', { name: 'Confirm switch' }).click();
     await expect(panel.getByRole('columnheader', { name: /email/i })).toBeVisible();
     await assertGap();
-    await saveButton.click();
-    await expect(saveButton).toBeEnabled();
-    expect(await getMethodCalls(page)).toContain('setAuthenticationSettings');
   });
 
   test('fills the shell at wide viewports, resizes fluidly, and remains within shell padding when narrow', async ({

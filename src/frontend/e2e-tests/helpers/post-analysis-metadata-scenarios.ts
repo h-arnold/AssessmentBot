@@ -190,8 +190,6 @@ function successResponse(data: unknown): ResponseItem {
   return { kind: 'success', data };
 }
 
-/** Canonical class identity used by post-analysis metadata browser journeys. */
-export const POST_ANALYSIS_CLASS_ID = CLASS_ID;
 /** Canonical class label used by the standalone Heatmaps selector. */
 export const POST_ANALYSIS_CLASS_NAME = (() => {
   const className = ClassFullSchema.parse(
@@ -202,8 +200,6 @@ export const POST_ANALYSIS_CLASS_NAME = (() => {
   }
   return className;
 })();
-/** Canonical assignment id selected in the standalone Heatmaps journey. */
-export const POST_ANALYSIS_ASSIGNMENT_ID = TARGET_ASSIGNMENT_ID;
 /** Display label from the matching canonical live assignment definition. */
 export const POST_ANALYSIS_ASSIGNMENT_TITLE = (() => {
   const assignment = ClassFullSchema.parse(

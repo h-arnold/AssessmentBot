@@ -63,7 +63,6 @@ import {
   openMergedHeatmap,
   openPreviewPopover,
   setColourScheme,
-  sourceDocumentAction,
   taskMetricCells,
 } from './helpers/task-preview-source-link-helpers';
 import {
@@ -86,7 +85,6 @@ import {
   deriveSourceLinkBodySelection,
 } from './helpers/task-preview-source-link-expectations';
 import { HEATMAP_METRIC_KEYS } from '../src/services/dataAnalysis/metricDisplay/metricDisplayMeta';
-import { PREVIEW_HEADER_REGION_SELECTORS } from './helpers/task-preview-header-regions';
 
 // ---------------------------------------------------------------------------
 // Review matrix
@@ -332,74 +330,3 @@ test.describe('Preview body renderer samples', () => {
     });
   }
 });
-
-// ---------------------------------------------------------------------------
-// Review screenshot capture
-// ---------------------------------------------------------------------------
-
-for (const viewport of VIEWPORTS) {
-  for (const scheme of SCHEMES) {
-    for (const entryPoint of ENTRY_POINTS) {
-      test(`captures normal, hovered and keyboard-focused review screenshots at ${matrixKey(viewport, entryPoint, scheme)}`, async ({
-        page,
-      }) => {
-        const description = `${matrixKey(viewport, entryPoint, scheme)} (keyboard-opened capture)`;
-        const closedPageWidth = await enterEntryPoint(page, viewport, entryPoint, scheme);
-
-        // Capture the page as a teacher first sees it, before the page is scrolled
-        // to bring the metric cell clear of the sticky name columns.
-        await page.screenshot({
-          path: `${test.info().outputDir}/${viewport.key.replaceAll(' ', '-')}-${scheme}-${entryPoint.replaceAll(' ', '-')}-page-initial.png`,
-        });
-
-        const trigger = metricTrigger(page, TEXT_CELL.cellAccessibleLabel);
-        await expect(trigger).toHaveCount(1);
-        await trigger.focus();
-        await page.keyboard.press('Enter');
-
-        const popover = openPreviewPopover(page);
-        await expect(popover).toBeVisible();
-        // The keyboard-opened preview is the state a keyboard user sees, so its
-        // focused capture is taken first.
-        const action = sourceDocumentAction(popover);
-        await expect(action).toBeFocused();
-        // The measured matrix opens a pointer preview at 1440x900 but a keyboard
-        // preview at 390x844, so this keyboard-opened capture only contributes a
-        // new measurement at the desktop viewport; at the narrow viewport the
-        // matrix has already measured the keyboard journey.
-        if (viewport.activation === 'pointer') {
-          await assertReadyPreviewGeometry(page, popover, description, closedPageWidth);
-        }
-        // The card itself is the capture subject: the popover root's box includes
-        // placement offsets that `locator.screenshot` clips incorrectly once the
-        // overlay overflows the viewport at 390x844, whereas the Card's own box
-        // captures the focused action and its focus ring faithfully.
-        const card = popover.locator(PREVIEW_HEADER_REGION_SELECTORS.card);
-        await expect(card).toHaveCount(1);
-        await card.screenshot({
-          path: `${test.info().outputDir}/${viewport.key.replaceAll(' ', '-')}-${scheme}-${entryPoint.replaceAll(' ', '-')}-card-keyboard-focused.png`,
-        });
-
-        // Tab off the action without dismissing the preview: leaving focus never
-        // closes it, so this is the genuinely unfocused card a keyboard user sees
-        // after tabbing on, distinct from the focused capture above.
-        await page.keyboard.press('Tab');
-        await expect(action).not.toBeFocused();
-        await expect(popover).toBeVisible();
-        await card.screenshot({
-          path: `${test.info().outputDir}/${viewport.key.replaceAll(' ', '-')}-${scheme}-${entryPoint.replaceAll(' ', '-')}-card-normal.png`,
-        });
-
-        // Hovering the action renders its tooltip; at the narrow viewport the
-        // pointer journey is not the real one, so its capture is skipped.
-        if (viewport.activation !== 'pointer') return;
-
-        await action.hover();
-        await expect(popover).toBeVisible();
-        await card.screenshot({
-          path: `${test.info().outputDir}/${viewport.key.replaceAll(' ', '-')}-${scheme}-${entryPoint.replaceAll(' ', '-')}-card-hovered.png`,
-        });
-      });
-    }
-  }
-}

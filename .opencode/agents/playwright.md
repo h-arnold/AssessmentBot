@@ -151,7 +151,7 @@ npm run test:frontend:e2e
 npm run test:frontend:e2e -- e2e-tests/auth-status.spec.ts
 
 # Run a specific test by name
-npm run test:frontend:e2e -- e2e-tests/auth-status.spec.ts -g "shows Authorised when backend returns true"
+npm run test:frontend:e2e -- e2e-tests/auth-status.spec.ts -g "shows a loading status region while authorisation is still loading"
 
 # Install Chromium (required before first run)
 npm --prefix src/frontend exec -- playwright install chromium

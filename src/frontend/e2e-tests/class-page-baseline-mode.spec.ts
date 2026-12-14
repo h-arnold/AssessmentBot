@@ -152,9 +152,7 @@ function createBaselineModeScenario(
     throw new Error('The heatmap scenario must open with a successful class response.');
   }
   const anchoredMetadata = ClassFullSchema.parse(classEntry.data).metadata;
-  const classDocument = ClassFullSchema.parse(
-    buildClassFullDocument(false, skippedTasksByStudentId)
-  );
+  const classDocument = ClassFullSchema.parse(buildClassFullDocument(skippedTasksByStudentId));
   classDocument.metadata = anchoredMetadata;
   return {
     ...baseScenario,

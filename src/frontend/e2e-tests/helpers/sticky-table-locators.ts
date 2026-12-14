@@ -45,10 +45,10 @@ export type StickyTableScope = Page | Locator;
 export const STICKY_TABLE_WRAPPER_SELECTOR = '.ant-table-wrapper';
 
 /** Split render's header holder, which contains the header table. */
-export const HEADER_HOLDER_SELECTOR = '.ant-table-header.ant-table-sticky-holder';
+const HEADER_HOLDER_SELECTOR = '.ant-table-header.ant-table-sticky-holder';
 
 /** Split render's body scroll region, which contains the body table. */
-export const BODY_SELECTOR = '.ant-table-body';
+const BODY_SELECTOR = '.ant-table-body';
 
 /** Sticky horizontal scrollbar; absent when the table has no horizontal overflow. */
 export const STICKY_SCROLL_SELECTOR = '.ant-table-sticky-scroll';

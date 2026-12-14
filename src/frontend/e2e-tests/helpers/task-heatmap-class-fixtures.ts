@@ -22,7 +22,6 @@ import {
   HEATMAP_SECOND_ASSIGNMENT_ID,
   HEATMAP_SECOND_CLASS_ID,
   HEATMAP_SECOND_CLASS_NAME,
-  HEATMAP_SECOND_DEFINITION_KEY,
   HEATMAP_TASK_IDS,
 } from './task-heatmap-fixtures';
 
@@ -34,7 +33,7 @@ type HeatmapTaskMetric = {
 };
 type HeatmapStudentScores = Record<string, HeatmapTaskMetric>;
 /** Task identifiers owned by the heatmap fixture class snapshot. */
-export type HeatmapTaskId = (typeof HEATMAP_TASK_IDS)[number];
+type HeatmapTaskId = (typeof HEATMAP_TASK_IDS)[number];
 
 /**
  * Per-student task skips: student id → task ids that student did not attempt.
@@ -179,7 +178,7 @@ const SECOND_CLASS_SNAPSHOT: HeatmapClassSnapshot = {
  *
  * @returns {ABClassMetadata} Detached canonical metadata snapshot.
  */
-export function buildClassMetadataSnapshot(): ABClassMetadata {
+function buildClassMetadataSnapshot(): ABClassMetadata {
   return createCanonicalNumericClassMetadata();
 }
 
@@ -226,23 +225,19 @@ function buildItem(
  * Builds one submission's task-item dictionary.
  * @param {HeatmapClassSnapshot} snapshot - Owning class snapshot.
  * @param {HeatmapStudent} student - Student owning the submission.
- * @param {boolean} hasEmptySubmissions - Whether to use not-attempted scores.
  * @param {ReadonlySet<HeatmapTaskId>} skippedTaskIds - Task ids rendered as not attempted.
  * @returns {Record<string, unknown>} Items keyed by task identifier.
  */
 function buildSubmissionItems(
   snapshot: HeatmapClassSnapshot,
   student: HeatmapStudent,
-  hasEmptySubmissions: boolean,
   skippedTaskIds: ReadonlySet<HeatmapTaskId>
 ): Record<string, unknown> {
   const scores = snapshot.submissionScores[student.id] ?? {};
   return Object.fromEntries(
     HEATMAP_TASK_IDS.map((taskId) => {
-      return [
-        taskId,
-        buildItem(student, taskId, hasEmptySubmissions || skippedTaskIds.has(taskId), scores),
-      ];
+      const item = buildItem(student, taskId, skippedTaskIds.has(taskId), scores);
+      return [taskId, item];
     })
   );
 }
@@ -250,7 +245,6 @@ function buildSubmissionItems(
 /**
  * Build one class snapshot for the requested fixture class.
  * @param {HeatmapClassSnapshot} snapshot - Class identity, roster and scores.
- * @param {boolean} hasEmptySubmissions - Whether submissions should be empty.
  * @param {HeatmapSkippedTasksByStudentId} skippedTasksByStudentId - Optional
  *   per-student task skips; each skipped (student, task) item renders as
  *   not attempted while every other task keeps its seeded scores. Unknown
@@ -260,7 +254,6 @@ function buildSubmissionItems(
  */
 function buildClassDocument(
   snapshot: HeatmapClassSnapshot,
-  hasEmptySubmissions: boolean,
   skippedTasksByStudentId?: HeatmapSkippedTasksByStudentId
 ): Record<string, unknown> {
   const studentIds = new Set(snapshot.students.map((student) => student.id));
@@ -314,7 +307,6 @@ function buildClassDocument(
             items: buildSubmissionItems(
               snapshot,
               student,
-              hasEmptySubmissions,
               new Set(skippedTasksByStudentId?.[student.id])
             ),
             createdAt: '2026-07-07T07:49:23.014Z',
@@ -338,15 +330,13 @@ function buildClassDocument(
  * The class snapshot therefore deliberately carries the registry key rather
  * than an embedded definition object.
  *
- * @param {boolean} hasEmptySubmissions - Whether submissions should be empty.
  * @param {HeatmapSkippedTasksByStudentId} skippedTasksByStudentId - Optional per-student task skips.
  * @returns {Record<string, unknown>} Class payload.
  */
 export function buildClassFullDocument(
-  hasEmptySubmissions: boolean,
   skippedTasksByStudentId?: HeatmapSkippedTasksByStudentId
 ): Record<string, unknown> {
-  return buildClassDocument(PRIMARY_CLASS_SNAPSHOT, hasEmptySubmissions, skippedTasksByStudentId);
+  return buildClassDocument(PRIMARY_CLASS_SNAPSHOT, skippedTasksByStudentId);
 }
 
 /**
@@ -357,54 +347,8 @@ export function buildClassFullDocument(
  * definition, so a definition-keyed Assignments control serves both classes
  * from one option.
  *
- * @param {boolean} hasEmptySubmissions - Whether submissions should be empty.
  * @returns {Record<string, unknown>} Class payload.
  */
-export function buildSecondClassFullDocument(hasEmptySubmissions = false): Record<string, unknown> {
-  return buildClassDocument(SECOND_CLASS_SNAPSHOT, hasEmptySubmissions);
-}
-
-/**
- * Add a second assignment sharing the fixture definition.
- * @param {Record<string, unknown>} classDocument - Class payload to mutate.
- */
-export function addSecondAssignment(classDocument: Record<string, unknown>): void {
-  const assignments = classDocument.assignments as Array<Record<string, unknown>>;
-  const firstAssignment = assignments[0];
-  if (!firstAssignment) {
-    throw new Error('Expected the heatmap fixture to contain an assignment.');
-  }
-  const secondAssignmentId = `${HEATMAP_ASSIGNMENT_ID}-2`;
-  assignments.push({
-    ...firstAssignment,
-    assignmentId: secondAssignmentId,
-    submissions: (firstAssignment.submissions as Array<Record<string, unknown>>).map(
-      (submission) => {
-        return {
-          ...submission,
-          assignmentId: secondAssignmentId,
-        };
-      }
-    ),
-  });
-}
-
-/**
- * Point the second assignment at the distinct definition partial.
- *
- * The select-all dropdown-header journey needs two assignment options whose
- * labels a search query can tell apart, so the cloned second assignment is
- * re-keyed to the distinct definition partial instead of sharing the first
- * assignment's definition.
- * @param {Record<string, unknown>} classDocument - Class payload to mutate.
- */
-export function applyDistinctDefinitionToSecondAssignment(
-  classDocument: Record<string, unknown>
-): void {
-  const assignments = classDocument.assignments as Array<Record<string, unknown>>;
-  const secondAssignment = assignments[1];
-  if (!secondAssignment) {
-    throw new Error('Expected the heatmap fixture to contain a second assignment.');
-  }
-  secondAssignment.assignmentDefinitionKey = HEATMAP_SECOND_DEFINITION_KEY;
+export function buildSecondClassFullDocument(): Record<string, unknown> {
+  return buildClassDocument(SECOND_CLASS_SNAPSHOT);
 }
