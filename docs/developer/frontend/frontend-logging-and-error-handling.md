@@ -150,15 +150,17 @@ a response-parse failure can reject after the write has completed.
 
 Both are warnings with `duration: 0`, `closable: true` and `role: 'status'`.
 They do not move focus, block usable analysis, expose technical Errors or offer
-retry actions. No success/skip notice is emitted. Keys include owner/task/class/source; dismissal memory
-survives same-source reattachment, while a new source permits new feedback.
+retry actions. No success/skip notice is emitted. Keys include owner/task/class/source, so each
+class owns its notice; dismissal memory survives same-source reattachment, while a new source
+permits new feedback.
 
-Feedback ownership tracks the committed selected class, not analysis readiness. A
+Feedback ownership tracks the committed selected class set, not analysis readiness. A
 confirmed-save warning still appears after both required query refreshes settle when
 the surface became blocking and passed a `null` context in the meantime; that readiness
-change neither destroys the notice nor detaches the pending attempt. Leaving the class
-or unmounting still removes only that owner's notices and suppresses late feedback,
-without claiming to abort active writes.
+change neither destroys the notice nor detaches the pending attempt. Removing a class
+from the committed set or unmounting still removes only that owner's notices for the
+departed classes and suppresses their late feedback, without claiming to abort active
+writes.
 
 `services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts` routes task failures
 through `toError`/`logFrontendError`, using context `runPostAnalysisTasks` and bounded
@@ -171,6 +173,14 @@ callback or feedback host) are logged through `logFrontendError` with context
 reported as outcomes. Task-owned diagnostic metadata never includes raw class metadata,
 submissions, rosters or analysis payloads. Both refresh failures are observed and
 distinct Error instances logged without an extra summary diagnostic.
+
+Within `attachAll`, each committed context is validated with
+`PostAnalysisContextSchema.safeParse` before any task runs. A rejected context is logged
+with its structured `zodIssues`, under context `usePostAnalysisTasks.attachAll`, and
+includes a `classId` only when one is recoverable from the input. When a class ID is
+recoverable, the class is published as one failed outcome per task, so the remaining
+classes still run; without one, the structured log is that class's only diagnostic.
+Validation never throws out of the attach effect.
 
 ## 5. Mapping rules (developer detail vs user-safe copy)
 

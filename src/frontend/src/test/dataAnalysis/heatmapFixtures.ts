@@ -1,9 +1,17 @@
 import { QueryClient } from '@tanstack/react-query';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import type {
+  ClassHeatmapProjection,
+  MergedHeatmapResult,
+} from '@/services/dataAnalysis/heatmapAdapter.merged';
 import { buildTaskKey } from '@/services/dataAnalysis/taskKey';
 import type { AssignmentDefinitionPartial } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
-import { createAssignmentPartial, createDefinitionPartial, createTaskPartial } from './fixtures';
+import {
+  createAssignmentPartial,
+  createDefinitionPartial,
+  createNotAttemptedMetricResult,
+  createTaskPartial,
+} from './fixtures';
 import { createCanonicalMetadataFixture } from '@/test/abClass/abClassMetadataFixtures';
 
 /**
@@ -87,8 +95,16 @@ export function createHeatmapDefinitionPartial(options: {
   } as AssignmentDefinitionPartial;
 }
 
+/** The class identity the merged-result fixture family represents. */
+const FIXTURE_CLASS_ID = 'class-abc-123';
+
 /**
  * Build a minimal merged heatmap result for page-data and surface tests.
+ *
+ * @remarks
+ * Models the multi-class merged shape with a single selected class:
+ * `classIds` holds that one class, `selectedClassCount` is 1, and every
+ * source assignment carries the class identity.
  *
  * @param {Partial<MergedHeatmapResult>} [overrides] - Optional result-field overrides.
  * @returns {MergedHeatmapResult} A schema-shaped merged heatmap fixture.
@@ -97,10 +113,14 @@ export function createHeatmapMergedResult(
   overrides: Partial<MergedHeatmapResult> = {}
 ): MergedHeatmapResult {
   return {
-    classId: 'class-abc-123',
-    className: 'Test Class 7A',
+    classIds: [FIXTURE_CLASS_ID],
     sourceAssignments: [
-      { assignmentId: 'a1', definitionKey: 'def1', assignmentName: 'Title def1' },
+      {
+        classId: FIXTURE_CLASS_ID,
+        assignmentId: 'a1',
+        definitionKey: 'def1',
+        assignmentName: 'Title def1',
+      },
     ],
     taskColumns: [
       {
@@ -114,7 +134,106 @@ export function createHeatmapMergedResult(
         assignmentName: 'Title def1',
       },
     ],
+    selectedClassCount: 1,
     rows: [],
     ...overrides,
+  };
+}
+
+/**
+ * Build one merged-result row for the fixture class.
+ *
+ * @remarks
+ * Composes with {@link createHeatmapMergedResult}: the row defaults to the
+ * fixture class's identity and a single not-attempted cell; callers override
+ * per scenario.
+ *
+ * @param {Partial<MergedHeatmapResult['rows'][number]>} [overrides] - Optional row-field overrides.
+ * @returns {MergedHeatmapResult['rows'][number]} A merged-result row fixture.
+ */
+export function createHeatmapMergedRow(
+  overrides: Partial<MergedHeatmapResult['rows'][number]> = {}
+): MergedHeatmapResult['rows'][number] {
+  return {
+    rowKey: `${FIXTURE_CLASS_ID}::s-1`,
+    classId: FIXTURE_CLASS_ID,
+    className: 'Test Class 7A',
+    studentId: 's-1',
+    studentName: 'Student One',
+    cells: [
+      {
+        completeness: createNotAttemptedMetricResult(),
+        accuracy: createNotAttemptedMetricResult(),
+        spag: createNotAttemptedMetricResult(),
+      },
+    ],
+    ...overrides,
+  };
+}
+
+/** The student identity the shared per-class projection fixture carries. */
+export const PROJECTION_STUDENT_ID = 's-1';
+
+/** The definition key the shared per-class projection fixture selects. */
+const PROJECTION_DEFINITION_KEY = 'def1';
+
+/** The assignment instance ID the shared per-class projection fixture carries. */
+const PROJECTION_ASSIGNMENT_ID = 'a1';
+
+/** The task identifier the shared per-class projection fixture carries. */
+const PROJECTION_TASK_ID = 'tA';
+
+/**
+ * Build one class's mocked merged-adapter projection for hook tests.
+ *
+ * @remarks
+ * The delivered merged adapter returns a `ClassHeatmapProjection` and the
+ * corpus commits no analysis outputs, so the mocked adapter output stays
+ * hand-built: one source assignment, one task column and one student row, all
+ * keyed to the class so merged-result assertions can tell the classes'
+ * results apart, including which class's contributions survive an exclusion.
+ * The `null` class name is a deliberate boundary choice: the classes' display
+ * names then resolve to `(unnamed class)`, so the merged row order is the
+ * projections' selected-class order under the sort's stability.
+ *
+ * @param {string} classId - The analysed class's ID.
+ * @returns {ClassHeatmapProjection} The mocked adapter output for that class.
+ */
+export function createClassProjectionFor(classId: string): ClassHeatmapProjection {
+  return {
+    classId,
+    className: null,
+    sourceAssignments: [
+      {
+        assignmentId: PROJECTION_ASSIGNMENT_ID,
+        definitionKey: PROJECTION_DEFINITION_KEY,
+        assignmentName: 'Title def1',
+      },
+    ],
+    taskColumns: [
+      {
+        taskKey: buildTaskKey(PROJECTION_DEFINITION_KEY, PROJECTION_TASK_ID),
+        taskId: PROJECTION_TASK_ID,
+        taskTitle: 'Task A',
+        averageContribution: { effectiveWeight: 1, includedInAverage: true },
+        includedInAttemptBaseline: true,
+        assignmentId: PROJECTION_ASSIGNMENT_ID,
+        definitionKey: PROJECTION_DEFINITION_KEY,
+        assignmentName: 'Title def1',
+      },
+    ],
+    rows: [
+      {
+        studentId: PROJECTION_STUDENT_ID,
+        studentName: 'Student One',
+        cells: [
+          {
+            completeness: createNotAttemptedMetricResult(),
+            accuracy: createNotAttemptedMetricResult(),
+            spag: createNotAttemptedMetricResult(),
+          },
+        ],
+      },
+    ],
   };
 }

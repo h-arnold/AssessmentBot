@@ -16,13 +16,14 @@ import { describe, it, expect } from 'vitest';
 import { buildCellPreviewLookup } from './buildCellPreviewLookup';
 import { adaptMetricsToHeatmap } from '@/services/dataAnalysis/heatmapAdapter';
 import { adaptMetricsToMergedHeatmap } from '@/services/dataAnalysis/heatmapAdapter.merged';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import type { ClassHeatmapProjection } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import { createCanonicalMetadataFixture } from '@/test/abClass/abClassMetadataFixtures';
 import type { AssignmentFull } from '@/services/assignmentAssessment/assignmentAssessment.zod';
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { AveragingResult } from '@/services/dataAnalysis/dataAnalysis.zod';
 import { createComputedMetricResult } from '@/test/dataAnalysis/fixtures';
+import { selectSubmissionStudentId } from '@/test/taskHeatmap/previewFixtures';
 
 const DEFINITION_KEY = 'def-xyz';
 const ASSIGNMENT_ID = 'a-1';
@@ -206,7 +207,7 @@ const analyserResultFixture: AveragingResult = {
 
 describe('buildCellPreviewLookup cross-fetch parity', () => {
   it('produces lookup inner keys identical to the embedded heatmap column taskKeys for the same assignment', () => {
-    const lookup = buildCellPreviewLookup(assignmentFullFixture);
+    const lookup = buildCellPreviewLookup(assignmentFullFixture, selectSubmissionStudentId);
     const heatmap = adaptMetricsToHeatmap(
       analyserResultFixture,
       classFullFixture,
@@ -227,10 +228,10 @@ describe('buildCellPreviewLookup cross-fetch parity', () => {
 });
 
 // ===========================================================================
-// Merged-path taskKey parity (T-9)
+// Merged-path taskKey parity
 // ===========================================================================
 
-describe('buildCellPreviewLookup merged-path taskKey parity (T-9)', () => {
+describe('buildCellPreviewLookup merged-path taskKey parity', () => {
   const MERGED_DEF = 'def-merged-parity';
   const MERGED_ASSIGNMENT_ID = 'a-merged';
   const MERGED_CLASS_ID = 'class-merged';
@@ -390,14 +391,14 @@ describe('buildCellPreviewLookup merged-path taskKey parity (T-9)', () => {
   } as unknown as AssignmentFull;
 
   it('produces merged-adapter taskKeys identical to the lookup inner keys built by buildCellPreviewLookup', () => {
-    const merged: MergedHeatmapResult = adaptMetricsToMergedHeatmap(
+    const merged: ClassHeatmapProjection = adaptMetricsToMergedHeatmap(
       mergedAnalyserResult,
       mergedClassFull,
       [MERGED_ASSIGNMENT_ID],
       mergedPartials
     );
 
-    const lookup = buildCellPreviewLookup(mergedAssignmentFull);
+    const lookup = buildCellPreviewLookup(mergedAssignmentFull, selectSubmissionStudentId);
 
     const expectedTaskKeys = new Set(merged.taskColumns.map((column) => column.taskKey));
     const actualTaskKeys = new Set(lookup.get(MERGED_STUDENT_ID)?.keys());

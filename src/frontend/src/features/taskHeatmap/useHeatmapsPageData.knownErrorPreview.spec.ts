@@ -21,12 +21,11 @@ import {
   createClassFull,
   createMockQueryResult,
 } from '@/test/heatmapsPageDataFixtures';
-import { createHeatmapMergedResult as createMergedResult } from '@/test/dataAnalysis/heatmapFixtures';
+import { createClassProjectionFor } from '@/test/dataAnalysis/heatmapFixtures';
 import { createSubmission, createSubmissionItem } from '@/test/dataAnalysis/fixtures';
 
 const {
   mockUseQuery,
-  mockUseQueries,
   mockGetABClassQueryOptions,
   mockGetAssignmentQueryOptions,
   mockAnalyse,
@@ -81,6 +80,11 @@ function createClassWithPartialError(): ClassFull {
 /**
  * Install the class query, one selected assignment, and the merged adapter output.
  *
+ * @remarks
+ * Both query families run through `useQueries`, so the `useQuery` double routes
+ * by query key: the class read settles with the class document while the
+ * assignment read carries the scenario's preview state.
+ *
  * @param {ClassFull | null} classFull - Class payload the class query returns.
  * @param {Object} preview - Projected state of the selected assignment's full read.
  * @param {boolean} preview.isPending - Whether the full read is still pending.
@@ -96,18 +100,24 @@ function installKnownErrorScenario(
   mockWarmupDatasetsReady();
   mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
   mockGetAssignmentQueryOptions.mockReturnValue({ queryKey: ['assignment', 'a1'] });
-  mockUseQuery.mockReturnValue(
-    createMockQueryResult<ClassFull | null>({
-      data: classFull,
-      isPending: isPending,
-    })
-  );
-  mockAnalyse.mockReturnValue([createAveragingResult()]);
-  mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
-  mockUseQueries.mockReturnValue({
-    previewResults: [{ assignmentId: 'a1', ...preview }],
-    rawResults: [],
+  mockUseQuery.mockImplementation((options: { queryKey: ReadonlyArray<unknown> }) => {
+    if (options.queryKey[0] === 'abClass') {
+      return createMockQueryResult<ClassFull | null>({
+        data: classFull,
+        isPending: isPending,
+      });
+    }
+    return createMockQueryResult<ClassFull | null>({
+      data: preview.data,
+      isPending: preview.isPending,
+      isError: preview.isError,
+    });
   });
+  mockAnalyse.mockReturnValue([createAveragingResult()]);
+  // Post-Section-6 the merged adapter returns a per-class `ClassHeatmapProjection`
+  // whose `classId` the merge stamps onto `sourceAssignments`, so the fixture must
+  // carry the projection identity for the `(classId, assignmentId)` preview pairing.
+  mockAdaptMergedHeatmap.mockReturnValue(createClassProjectionFor(DEFAULT_CLASS_ID));
 }
 
 const PENDING_FULL_READ = { isPending: true, isError: false, data: null };
@@ -122,8 +132,8 @@ describe('useHeatmapsPageData — known class-partial error behind the full read
     installKnownErrorScenario(createClassWithPartialError(), preview);
 
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     // A usable preview survives: the surface stays ready and the class-derived
     // lookup is assembled, reflecting a pending or terminal read as loading/error.
     expect(result.current.surfaceState.status).toBe('ready');
@@ -138,8 +148,8 @@ describe('useHeatmapsPageData — known class-partial error behind the full read
   it('does not discard usable content when only a background refetch is eligible', () => {
     installKnownErrorScenario(createClassWithPartialError(), NULL_FULL_READ);
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     const mergedBefore = result.current.mergedResult;
     expect(mergedBefore).not.toBeNull();
     // Refetch eligibility alone must not replace the usable preview.
@@ -151,8 +161,8 @@ describe('useHeatmapsPageData — known class-partial error behind the full read
   it('preserves the whole-preview loading treatment when no result is known', () => {
     installKnownErrorScenario(null, PENDING_FULL_READ, true);
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     expect(result.current.surfaceState.status).toBe('loading');
     expect(result.current.mergedResult).toBeNull();
     expect(result.current.mergedPreview).toBeNull();

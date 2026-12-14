@@ -184,6 +184,43 @@ export async function rebaselineClosedPageOverflow(
   return await readClosedPageOverflowWidth(page, description);
 }
 
+/**
+ * Read the closed-page overflow baseline once the page width has settled.
+ *
+ * @remarks
+ * Journeys that resize the viewport mid-flight can race a closing Select
+ * dropdown's leave motion: the leaving body-level portal keeps its desktop
+ * geometry (measured right edge 1250px) and briefly inflates
+ * `document.documentElement.scrollWidth` at a narrow viewport before its
+ * unmount returns the page to rest. A single immediate read can therefore
+ * catch a moving number. Polling the guarded read until it has repeated
+ * identically {@link REQUIRED_STABLE_READS} times keeps the baseline honest
+ * without sleeping, and an endlessly moving page still fails the poll loudly.
+ *
+ * @param {Page} page - The Playwright page under test.
+ * @param {string} description - Matrix coordinate used in the failure message.
+ * @returns {Promise<number>} The settled `document.documentElement.scrollWidth`.
+ */
+export async function readSettledClosedOverflowWidth(
+  page: Page,
+  description: string
+): Promise<number> {
+  let previous = NaN;
+  let identicalReads = 0;
+  await expect
+    .poll(
+      async () => {
+        const width = await readClosedPageOverflowWidth(page, description);
+        identicalReads = width === previous ? identicalReads + 1 : 1;
+        previous = width;
+        return identicalReads;
+      },
+      { message: `${description}: the closed-page overflow width settles` }
+    )
+    .toBe(REQUIRED_STABLE_READS);
+  return previous;
+}
+
 // ---------------------------------------------------------------------------
 // Asserting
 // ---------------------------------------------------------------------------

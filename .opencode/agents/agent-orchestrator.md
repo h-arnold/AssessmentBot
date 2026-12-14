@@ -1,7 +1,7 @@
 ---
 description: Coordinates subagents to implement changes following a structured implement/review loop
 mode: all
-model: mistral/mistral-large-4
+model: vibe-agent/mistral-large-4-0
 steps: 100
 permissions:
   - action: compact_context

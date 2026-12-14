@@ -21,9 +21,12 @@ import {
   computeDatasetBlockingError,
   computeQueryBlockingError,
   computeServiceError,
-  computeHeatmapsSurfaceState,
+  computeMultiClassSurfaceState,
 } from './heatmapsSurfaceState';
+import type { HeatmapsAnalysisExclusion } from './useHeatmapsAnalysis';
+import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { PageDatasetState } from '@/hooks/usePageDataset/usePageDataset';
+import { createClassFull, createMockQueryResult } from '@/test/heatmapsPageDataFixtures';
 
 /**
  * Build a `PageDatasetState` from overrides, defaulting to a ready +
@@ -130,23 +133,54 @@ describe('heatmapsSurfaceState — computeServiceError (T-3)', () => {
   });
 });
 
-describe('heatmapsSurfaceState — computeHeatmapsSurfaceState (T-N3)', () => {
-  it('derives a classNotFound blocking state when classFull is null and isSuccess is true', () => {
-    const state = datasetState();
-    const surface = computeHeatmapsSurfaceState(
-      'class-1',
-      null,
-      true,
-      false,
-      null,
-      false,
-      state,
-      null,
-      null
-    );
+describe('heatmapsSurfaceState — computeMultiClassSurfaceState (single selected class)', () => {
+  /** A loaded query result for one selected class, as the hook supplies it. */
+  const loadedQuery = createMockQueryResult<ClassFull | null>({ data: createClassFull() });
+
+  it('maps a global assembly throw to heatmapAssemblyError even when the class also failed projection', () => {
+    const classId = 'class-1';
+    const assemblyError = new Error('preview assembly failed');
+    const projectionError = new Error('projection failed');
+    const exclusions: HeatmapsAnalysisExclusion[] = [
+      { classId, kind: 'projection', error: projectionError },
+    ];
+
+    const surface = computeMultiClassSurfaceState({
+      classIds: [classId],
+      firstSelectedClassQuery: loadedQuery,
+      isAnySelectedClassPending: false,
+      exclusions,
+      adpDatasetState: datasetState(),
+      assemblyError,
+    });
+
+    // The global stage takes precedence over the per-class projection error,
+    // so the retryable warning variant wins and adapterError is not derived.
     expect(surface).toEqual({
       status: 'blocking',
-      error: { type: 'classNotFound' },
+      error: { type: 'heatmapAssemblyError', cause: assemblyError },
+    });
+  });
+
+  it('maps a per-class projection failure to adapterError when no assembly throw occurred', () => {
+    const classId = 'class-1';
+    const projectionError = new Error('projection failed');
+    const exclusions: HeatmapsAnalysisExclusion[] = [
+      { classId, kind: 'projection', error: projectionError },
+    ];
+
+    const surface = computeMultiClassSurfaceState({
+      classIds: [classId],
+      firstSelectedClassQuery: loadedQuery,
+      isAnySelectedClassPending: false,
+      exclusions,
+      adpDatasetState: datasetState(),
+      assemblyError: null,
+    });
+
+    expect(surface).toEqual({
+      status: 'blocking',
+      error: { type: 'adapterError', cause: projectionError },
     });
   });
 });

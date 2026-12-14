@@ -8,7 +8,6 @@ import {
   buildCellsForStudent,
   buildTaskColumns,
   groupMetricsByStudent,
-  DEFAULT_CLASS_NAME_LABEL,
   resolveAssignmentPartial,
   warnForMissingTaskMetrics,
   type HeatmapTaskColumn,
@@ -38,33 +37,84 @@ export interface MergedHeatmapTaskColumn extends HeatmapTaskColumn {
 }
 
 /**
- * The complete merged heatmap view model, produced by
+ * The row fields shared by the per-class projection rows and the multi-class
+ * merged result rows: one row per student with one cell per task column.
+ */
+export interface MergedHeatmapBaseRow {
+  studentId: string;
+  studentName: string;
+  cells: ReadonlyArray<{
+    completeness: TaskDisplayMetric;
+    accuracy: TaskDisplayMetric;
+    spag: TaskDisplayMetric;
+  }>;
+}
+
+/**
+ * One class's projected merged-heatmap view model, produced by
  * {@link adaptMetricsToMergedHeatmap}.
  *
  * @remarks
- * This is a distinct type from {@link HeatmapResult} (which stays byte-identical).
- * It spans multiple selected assignments: `sourceAssignments` records the
- * selection in `selectedAssignmentIds` order, while `taskColumns` carries the
- * deduplicated, classFull-ordered union of task columns.
+ * The per-class stage of the multi-class heatmap contract: one projection per
+ * analysed class, consumed by {@link mergeClassHeatmaps} in selected-class
+ * order. `className` carries the class's raw stored name — `null` when the
+ * class has no name — so display-name resolution stays with the multi-class
+ * merge. `sourceAssignments` records the class's selected assignment instances
+ * in `selectedAssignmentIds` order (without `classId`; the merge stamps it),
+ * and `taskColumns` carries the class's deduplicated, classFull-ordered union
+ * of task columns.
  */
-export interface MergedHeatmapResult {
+export interface ClassHeatmapProjection {
   classId: string;
-  className: string;
+  className: string | null;
   sourceAssignments: ReadonlyArray<{
     assignmentId: string;
     definitionKey: string;
     assignmentName: string;
   }>;
   taskColumns: ReadonlyArray<MergedHeatmapTaskColumn>;
-  rows: ReadonlyArray<{
-    studentId: string;
-    studentName: string;
-    cells: ReadonlyArray<{
-      completeness: TaskDisplayMetric;
-      accuracy: TaskDisplayMetric;
-      spag: TaskDisplayMetric;
-    }>;
+  rows: ReadonlyArray<MergedHeatmapBaseRow>;
+}
+
+/**
+ * The multi-class merged heatmap view model, produced by
+ * {@link mergeClassHeatmaps}.
+ *
+ * @remarks
+ * This is a distinct type from {@link HeatmapResult} (which stays byte-identical).
+ * It merges every analysed class's projection: `classIds` lists the classes that
+ * contributed rows in selected-class order; `sourceAssignments` stays
+ * instance-level — one entry per contributing class assignment instance, each
+ * carrying its `classId`, deliberately not deduplicated by definition because
+ * `buildAdaptiveTierGroups` counts instances per `definitionKey` to decide the
+ * `(shared definition)` suffix and preserves first-appearance group order;
+ * `taskColumns` is the union of the per-class columns, deduplicated by `taskKey`
+ * and ordered by first appearance in selected-class order; and `selectedClassCount`
+ * records the number of classes selected when the result was built (including
+ * excluded and zero-instance classes), which is distinct from `classIds.length`.
+ */
+export interface MergedHeatmapResult {
+  classIds: readonly string[];
+  sourceAssignments: ReadonlyArray<{
+    classId: string;
+    assignmentId: string;
+    definitionKey: string;
+    assignmentName: string;
   }>;
+  taskColumns: ReadonlyArray<MergedHeatmapTaskColumn>;
+  selectedClassCount: number;
+  rows: ReadonlyArray<MergedHeatmapResultRow>;
+}
+
+/**
+ * One merged result row: the shared {@link MergedHeatmapBaseRow} fields plus
+ * the merged identity the merge stamps on — the opaque `rowKey` and the
+ * contributing class's `classId` and resolved `className`.
+ */
+export interface MergedHeatmapResultRow extends MergedHeatmapBaseRow {
+  rowKey: string;
+  classId: string;
+  className: string;
 }
 
 /**
@@ -103,8 +153,8 @@ function buildMergedTaskColumns(
 }
 
 /**
- * Project an `AveragingResult` into a `MergedHeatmapResult` view model spanning
- * the selected assignment instances of one class.
+ * Project an `AveragingResult` into one class's `ClassHeatmapProjection` spanning
+ * the class's selected assignment instances.
  *
  * @param {AveragingResult} analyserResult - The analysis result containing
  *   per-student-task metrics.
@@ -115,8 +165,9 @@ function buildMergedTaskColumns(
  * @param {AssignmentDefinitionPartialsResponse} assignmentDefinitionPartials -
  *   The warm-up assignment-definition partials dataset. Task columns and titles
  *   are sourced from the entry matching each assignment's `definitionKey`.
- * @returns {MergedHeatmapResult} A merged heatmap with task columns, per-student
- *   rows, and metadata.
+ * @returns {ClassHeatmapProjection} The class's projection: task columns,
+ *   per-student rows, and the class identity the merge stamps onto merged
+ *   rows and source assignments.
  * @throws {TaskTitlesUnavailableError} When a selected assignment's
  *   `definitionKey` has no matching warm-up partial.
  * @throws {Error} If a `selectedAssignmentId` is not present in
@@ -126,7 +177,7 @@ function buildMergedTaskColumns(
  * **Input shaping, not analyser filter keys.** The analyser consumes the single
  * `ClassFull` passed by the caller; it ignores `filter.classIds` and its
  * definition-key filter would wrongly include *sibling* instances of the same
- * definition. We therefore scope the merged view to exactly the selected
+ * definition. We therefore scope the projection to exactly the selected
  * assignment instances here (the same `classFull.assignments` array the caller
  * shaped before analysis), deriving the `taskKey → assignment identity` mapping
  * from `classFull.assignments` restricted to `selectedAssignmentIds`.
@@ -134,25 +185,26 @@ function buildMergedTaskColumns(
  * **Dedupe-by-taskKey is correct.** Per-student metrics are keyed by
  * `taskKey = ${definitionKey}::${taskId}` (no assignment-ID component), so two
  * selected instances sharing a definition key feed identical accumulators. The
- * merged `taskColumns` therefore collapses duplicate `taskKey`s to a single
+ * projected `taskColumns` therefore collapse duplicate `taskKey`s to a single
  * column set; the collapsed column's identity (`assignmentId`, `assignmentName`)
  * is taken from the FIRST occurrence in `classFull.assignments` order, and its
  * cells are identical whether one or both instances are selected (merge parity).
  *
  * Column order follows `classFull.assignments` (restricted to selected IDs);
  * within an assignment, tasks follow the partial's task order. `sourceAssignments`
- * preserves the caller's `selectedAssignmentIds` order. Rows cover every class
+ * preserve the caller's `selectedAssignmentIds` order. Rows cover every class
  * student; missing `(studentId, taskKey)` pairs fall back to the frozen
  * not-attempted metric.
+ *
+ * The multi-class `MergedHeatmapResult` is assembled from these projections by
+ * `mergeClassHeatmaps` in `./heatmapAdapter.merged.multiClass`.
  */
 export function adaptMetricsToMergedHeatmap(
   analyserResult: AveragingResult,
   classFull: ClassFull,
   selectedAssignmentIds: ReadonlyArray<string>,
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse
-): MergedHeatmapResult {
-  const className: string = classFull.className ?? DEFAULT_CLASS_NAME_LABEL;
-
+): ClassHeatmapProjection {
   // Resolve every selected assignment in selection order, validating presence
   // and warm-up partial availability up front (fail fast, no catch-and-ignore).
   const selectedMeta = resolveSelectedAssignmentMeta(
@@ -195,7 +247,7 @@ export function adaptMetricsToMergedHeatmap(
 
   return {
     classId: classFull.classId,
-    className,
+    className: classFull.className ?? null,
     sourceAssignments,
     taskColumns,
     rows,

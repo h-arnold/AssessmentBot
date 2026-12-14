@@ -302,10 +302,11 @@ export function TaskHeatmapPage({
   // Assignment full-data query for cell preview popover data.
   const assignmentQuery = useQuery(getAssignmentQueryOptions(classFull.classId, assignmentId));
 
-  const cellPreviewLookup = useMemo<CellPreviewLookup | null>(
-    () => (assignmentQuery.data ? buildCellPreviewLookup(assignmentQuery.data) : null),
-    [assignmentQuery.data]
-  );
+  const cellPreviewLookup = useMemo<CellPreviewLookup | null>(() => {
+    return assignmentQuery.data
+      ? buildCellPreviewLookup(assignmentQuery.data, (submission) => submission.studentId)
+      : null;
+  }, [assignmentQuery.data]);
 
   // The class snapshot is the only source of a known result while the full read
   // is pending or has failed, so its explicit `E` cells keep the preview usable.

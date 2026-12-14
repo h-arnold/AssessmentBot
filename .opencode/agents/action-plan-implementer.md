@@ -1,7 +1,7 @@
 ---
 description: Orchestrates delivery against ACTION_PLAN.md in a strict TDD-first workflow
 mode: all
-model: mistral/mistral-large-4
+model: vibe-agent/mistral-large-4-0
 steps: 100
 permissions:
   - action: compact_context

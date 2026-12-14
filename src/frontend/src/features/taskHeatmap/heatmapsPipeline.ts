@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { DataAnalysisService } from '@/services/dataAnalysis/dataAnalysisService';
 import {
   adaptMetricsToMergedHeatmap,
-  type MergedHeatmapResult,
+  type ClassHeatmapProjection,
 } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import type {
   AveragingAnalyserInput,
@@ -27,7 +27,6 @@ import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDet
 import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import { logFrontendError } from '@/logging/frontendLogger';
 import { toError } from '@/errors/normaliseUnknownError';
-import type { PageDatasetState } from '@/hooks/usePageDataset/usePageDataset';
 
 /**
  * Create the module-level `DataAnalysisService` instance.
@@ -139,6 +138,9 @@ function runAnalyserStep(
     };
 
     const response = _analysisService.analyse(analyserInput);
+    // An empty response is a per-class analyser failure ("no analyser result");
+    // the service contract returns a validated array or throws, so it is the
+    // only no-result case here.
     if (response.length === 0) {
       const error = new Error('Analyser returned empty result');
       logPipelineError('heatmapsPipeline.runAnalyserStep', error, { classId });
@@ -158,20 +160,21 @@ function runAnalyserStep(
 }
 
 /**
- * Run the merged-adapter step of the pipeline.
+ * Run the merged-adapter step of the pipeline: project one class's analysis
+ * into its `ClassHeatmapProjection`.
  *
  * @param {AveragingResult} analyserResult - The analyser result (non-null, guaranteed by caller).
  * @param {ClassFull} classFull - The class data (non-null, guaranteed by caller).
  * @param {AssignmentDefinitionPartialsResponse} assignmentDefinitionPartials - The definition registry.
  * @param {readonly string[]} selectedAssignmentIds - The selected assignment IDs.
- * @returns {readonly [MergedHeatmapResult | null, Error | null]} The adapter result and optional error.
+ * @returns {readonly [ClassHeatmapProjection | null, Error | null]} The per-class projection and optional error.
  */
 function runAdapterStep(
   analyserResult: AveragingResult,
   classFull: ClassFull,
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse,
   selectedAssignmentIds: readonly string[]
-): readonly [MergedHeatmapResult | null, Error | null] {
+): readonly [ClassHeatmapProjection | null, Error | null] {
   try {
     const result = adaptMetricsToMergedHeatmap(
       analyserResult,
@@ -187,60 +190,25 @@ function runAdapterStep(
 }
 
 /**
- * Decide whether the analyser/merged-adapter pipeline should run for the current
- * selection. The pipeline is gated on a selected class, at least one selected
- * assignment, a trustworthy (or not-yet-failed) ADP dataset, and a loaded class
- * that belongs to the deferred selection.
- *
- * @param {ClassFull | null} classFull - The class query data.
- * @param {readonly string[]} selectedAssignmentIds - The deferred selected assignment IDs.
- * @param {PageDatasetState} adpDatasetState - The ADP dataset state.
- * @param {string | null} deferredClassId - The deferred selection's class ID.
- * @returns {boolean} `true` if the pipeline should run.
- */
-export function shouldRunHeatmapsPipeline(
-  classFull: ClassFull | null,
-  selectedAssignmentIds: readonly string[],
-  adpDatasetState: PageDatasetState,
-  deferredClassId: string | null
-): boolean {
-  if (classFull === null || selectedAssignmentIds.length === 0) {
-    return false;
-  }
-  // Cached-class-switch guard: while the deferred selection lags, the loaded class
-  // can belong to a newer selection. Pairing that class with the previous class's
-  // deferred assignment IDs would analyse mismatched inputs and surface a blocking
-  // "Analysis failed" frame.
-  if (classFull.classId !== deferredClassId) {
-    return false;
-  }
-  // Don't run on untrustworthy or failed data (parity with useClassPageData).
-  if (adpDatasetState.isDatasetFailed) return false;
-  if (adpDatasetState.isDatasetReady && !adpDatasetState.isDatasetTrustworthy) return false;
-  return true;
-}
-
-/**
  * Run the analyser + merged-adapter pipeline, returning the four-tuple
- * `[analyserResult, analyserError, mergedResult, adapterError]`.
+ * `[analyserResult, analyserError, classProjection, adapterError]`.
  *
  * @param {ClassFull | null} classFull - The class data.
  * @param {AssignmentDefinitionPartialsResponse | null} assignmentDefinitionPartials - The definition registry.
  * @param {string | null} classId - The selected class ID.
  * @param {readonly string[]} selectedAssignmentIds - The selected assignment IDs.
- * @returns {readonly [AveragingResult | null, Error | null, MergedHeatmapResult | null, Error | null]}
- *   The analyser result, analyser error, merged result, and adapter error.
+ * @returns {readonly [AveragingResult | null, Error | null, ClassHeatmapProjection | null, Error | null]}
+ *   The analyser result, analyser error, per-class projection, and adapter error.
  */
 export function runHeatmapsPipeline(
   classFull: ClassFull | null,
   assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse | null,
   classId: string | null,
   selectedAssignmentIds: readonly string[]
-): readonly [AveragingResult | null, Error | null, MergedHeatmapResult | null, Error | null] {
-  // Do not run the analyser with null partials or a missing class/ID; `shouldRunHeatmapsPipeline`
-  // gates on class/selection/ADP state, not on partials, so the null-partials guard lives in
-  // `runHeatmapsPipeline` itself (this function), returning the all-null tuple when partials are
-  // unavailable — behaviour equivalent to the `shouldRunHeatmapsPipeline` gate.
+): readonly [AveragingResult | null, Error | null, ClassHeatmapProjection | null, Error | null] {
+  // Do not run the analyser with a null class, a missing class ID or null partials:
+  // the null-input guard lives in `runHeatmapsPipeline` itself (this function),
+  // returning the all-null tuple when any of those inputs is unavailable.
   if (classFull === null || classId === null || assignmentDefinitionPartials === null) {
     return [null, null, null, null];
   }
@@ -259,7 +227,6 @@ export function runHeatmapsPipeline(
     logPipelineError('heatmapsPipeline.runHeatmapsPipeline', error, { classId });
     return [null, error, null, null];
   }
-
   const [adResult, adError] = runAdapterStep(
     aResult,
     classFull,
@@ -271,4 +238,88 @@ export function runHeatmapsPipeline(
   }
 
   return [aResult, null, adResult, null];
+}
+
+/**
+ * The outcome of one class's pass through the analysis pipeline.
+ *
+ * - `analysed` — the analyser and merged adapter both produced a result; the
+ *   analysed class carries its averaging result and its per-class projection.
+ *   `classProjection` keeps the pipeline tuple's nullable slot; the merge stage
+ *   drops a class whose projection is null.
+ * - `skipped` — the class has no selected-definition instance; `analyse()` is
+ *   never called for it. This is not a failure: the class contributes no rows,
+ *   no error and no exclusion.
+ * - `excluded` — the analyser step (`kind: 'analysis'`) or the adapter step
+ *   (`kind: 'projection'`) threw or produced no result; `error` carries the
+ *   thrown error.
+ */
+export type HeatmapsClassAnalysisOutcome =
+  | Readonly<{
+      status: 'analysed';
+      averagingResult: AveragingResult;
+      classProjection: ClassHeatmapProjection | null;
+    }>
+  | Readonly<{ status: 'skipped' }>
+  | Readonly<{ status: 'excluded'; kind: 'analysis' | 'projection'; error: Error }>;
+
+/**
+ * Run the analyser + merged-adapter pipeline for ONE class, reporting the
+ * outcome in the per-class failure taxonomy instead of a positional tuple.
+ *
+ * @remarks
+ * The per-class stage of the multi-class analysis contract: each call is shaped
+ * to its own class only — the analyser receives a one-class `classes` array
+ * holding just this class's selected assignment instances, under a one-class
+ * `classIds` filter in `'absolute'` analysis mode. An empty instance selection
+ * is reported as `skipped` without an `analyse()` call. Diagnostics reuse the
+ * single-class steps' contexts and `logPipelineError` dedupe semantics.
+ *
+ * @param {ClassFull} classFull - The class document to analyse (loaded; non-null).
+ * @param {AssignmentDefinitionPartialsResponse} assignmentDefinitionPartials - The definition registry (non-null; callers gate on availability).
+ * @param {readonly string[]} selectedAssignmentIds - The class's selected assignment instance IDs.
+ * @returns {HeatmapsClassAnalysisOutcome} The per-class outcome.
+ */
+export function runHeatmapsClassPipeline(
+  classFull: ClassFull,
+  assignmentDefinitionPartials: AssignmentDefinitionPartialsResponse,
+  selectedAssignmentIds: readonly string[]
+): HeatmapsClassAnalysisOutcome {
+  // A class with no instance for any selected definition is not analysed and
+  // not a failure; the caller derives the instance IDs, so the empty check
+  // lives here where the skip decision is reported.
+  if (selectedAssignmentIds.length === 0) {
+    return { status: 'skipped' };
+  }
+
+  const [analyserResult, analyserError, classProjection, adapterError] = runHeatmapsPipeline(
+    classFull,
+    assignmentDefinitionPartials,
+    classFull.classId,
+    selectedAssignmentIds
+  );
+  // Classification reads the two step errors first: the pipeline's
+  // adapter-throw branch discards the analyser result (a null analyser result
+  // rides alongside the adapter error), so a null-result guard ahead of the
+  // error checks would misclassify every projection failure as `analysis`.
+  if (analyserError !== null) {
+    return { status: 'excluded', kind: 'analysis', error: analyserError };
+  }
+  if (adapterError !== null) {
+    return { status: 'excluded', kind: 'projection', error: adapterError };
+  }
+  if (analyserResult === null) {
+    const error = new Error(
+      'heatmapsPipeline.runHeatmapsClassPipeline: analyser returned no result'
+    );
+    logPipelineError('heatmapsPipeline.runHeatmapsClassPipeline', error, {
+      classId: classFull.classId,
+    });
+    return { status: 'excluded', kind: 'analysis', error };
+  }
+  return {
+    status: 'analysed',
+    averagingResult: analyserResult,
+    classProjection,
+  };
 }

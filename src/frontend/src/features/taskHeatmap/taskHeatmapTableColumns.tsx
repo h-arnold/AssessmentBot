@@ -76,10 +76,18 @@ export interface TaskHeatmapColumn {
  * Structural row contract read by the table. `ReadonlyArray` is used so both
  * the mutable `HeatmapRow` (embedded) and the frozen `MergedHeatmapResult`
  * row arrays assign to this type without casts.
+ *
+ * The optional `rowKey` / `classId` / `className` identity fields are present
+ * only on merged rows — `rowKey` composes `${classId}::${studentId}` — so the
+ * embedded path, whose rows carry none of them, keeps today's typing and
+ * rendering unchanged.
  */
 export interface TaskHeatmapRow {
   studentId: string;
   studentName: string;
+  rowKey?: string;
+  classId?: string;
+  className?: string;
   cells: ReadonlyArray<{
     completeness: TaskDisplayMetric;
     accuracy: TaskDisplayMetric;
@@ -90,14 +98,19 @@ export interface TaskHeatmapRow {
 /**
  * Structural result contract read by the table.
  *
- * The table reads only `rows`, `taskColumns`, and the optional
- * `sourceAssignments` (absent on the embedded `HeatmapResult`, present on the
- * merged result). Because `sourceAssignments` is optional, both adapter
- * outputs satisfy this contract unchanged.
+ * The table reads only `rows`, `taskColumns`, the optional `sourceAssignments`
+ * (absent on the embedded `HeatmapResult`, present on the merged result) and
+ * the optional `selectedClassCount`. Because `sourceAssignments` and
+ * `selectedClassCount` are both optional, both adapter outputs satisfy this
+ * contract unchanged.
+ * `selectedClassCount` counts the classes selected when the result was built —
+ * including excluded and zero-instance classes — and is therefore distinct
+ * from the contributing `classIds`; the Class column renders when it exceeds 1.
  */
 export interface TaskHeatmapData {
   rows: ReadonlyArray<TaskHeatmapRow>;
   taskColumns: ReadonlyArray<TaskHeatmapColumn>;
+  selectedClassCount?: number;
   sourceAssignments?: ReadonlyArray<{
     assignmentId: string;
     definitionKey: string;
@@ -240,16 +253,16 @@ export function resolveColumnPreviewStatus(
  * Read one cell from a lookup.
  *
  * @param {CellPreviewLookup | null | undefined} lookup - The lookup to read.
- * @param {string} studentId - The row's student.
+ * @param {string} rowKey - The row's lookup key (`rowKey ?? studentId`).
  * @param {string} taskKey - The column's composite task key.
  * @returns {CellPreviewData | undefined} The cell, or `undefined` when the lookup has no entry.
  */
 function readLookupCell(
   lookup: CellPreviewLookup | null | undefined,
-  studentId: string,
+  rowKey: string,
   taskKey: string
 ): CellPreviewData | undefined {
-  return lookup?.get(studentId)?.get(taskKey);
+  return lookup?.get(rowKey)?.get(taskKey);
 }
 
 /**
@@ -259,13 +272,15 @@ function readLookupCell(
  * The full read's lookup is authoritative whenever it holds the cell. The class
  * snapshot is consulted only when that read cannot supply the cell at all — it
  * is pending, failed, returned `null`, or has no entry for this
- * (student, taskKey) pair — so a settled full read always wins, including a
- * current numeric result over a stale class-partial `E`.
+ * (rowKey, taskKey) pair — so a settled full read always wins, including a
+ * current numeric result over a stale class-partial `E`. Both lookups are
+ * resolved through the row's lookup key, `rowKey ?? studentId`, so merged rows
+ * resolve per class row and the embedded path keeps its `studentId` keys.
  *
  * @param {CellPreviewLookup | null} cellPreviewLookup - The full read's lookup.
  * @param {CellPreviewLookup | undefined} classPartialPreviewLookup - The class snapshot's lookup.
  * @param {boolean} isFullReadUnusable - Whether the full read is pending or failed.
- * @param {string} studentId - The row's student.
+ * @param {string} rowKey - The row's lookup key (`rowKey ?? studentId`).
  * @param {string} taskKey - The column's composite task key.
  * @returns {CellPreviewData | null} The cell preview data, or `null` when neither lookup has it.
  */
@@ -273,14 +288,14 @@ function resolvePreviewCellData(
   cellPreviewLookup: CellPreviewLookup | null,
   classPartialPreviewLookup: CellPreviewLookup | undefined,
   isFullReadUnusable: boolean,
-  studentId: string,
+  rowKey: string,
   taskKey: string
 ): CellPreviewData | null {
-  const fullCell = readLookupCell(cellPreviewLookup, studentId, taskKey);
+  const fullCell = readLookupCell(cellPreviewLookup, rowKey, taskKey);
   if (fullCell !== undefined && !isFullReadUnusable) {
     return fullCell;
   }
-  return readLookupCell(classPartialPreviewLookup, studentId, taskKey) ?? fullCell ?? null;
+  return readLookupCell(classPartialPreviewLookup, rowKey, taskKey) ?? fullCell ?? null;
 }
 
 /**
@@ -298,7 +313,7 @@ function resolvePreviewCellData(
  * @param {TaskHeatmapColumn} taskColumn - The task column descriptor.
  * @param {number} taskIndex - The index of the task within the heatmap.
  * @param {Record<string, FilterValue | null>} tableFilters - Current filter state.
- * @param {CellPreviewLookup | null} cellPreviewLookup - Assignment lookup keyed by studentId × taskKey.
+ * @param {CellPreviewLookup | null} cellPreviewLookup - Assignment lookup keyed by the row's lookup key (rowKey ?? studentId) × taskKey.
  * @param {boolean} isColumnLoading - Per-column resolved loading status.
  * @param {boolean} hasColumnError - Per-column resolved error status.
  * @param {CellPreviewLookup} [classPartialPreviewLookup] - Class-snapshot lookup consulted while the full read is pending or failed.
@@ -366,7 +381,7 @@ export function buildTaskMetricSubColumns(
           cellPreviewLookup,
           classPartialPreviewLookup,
           isColumnLoading || hasColumnError,
-          record.studentId,
+          record.rowKey ?? record.studentId,
           taskColumn.taskKey
         );
         const score = formatMetricDisplayText(m, INDIVIDUAL_SCORE_PRECISION);

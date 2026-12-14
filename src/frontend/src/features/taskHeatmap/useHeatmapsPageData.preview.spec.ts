@@ -2,12 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import type { QueryClient } from '@tanstack/react-query';
+import { replaceEqualDeep, type QueryClient } from '@tanstack/react-query';
 import type { StartupWarmupDatasetKey } from '@/query/sharedQueries';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import '@/test/abClass/postAnalysisHookMockSetup';
 import { useHeatmapsPageData } from './useHeatmapsPageData';
-import type { MergedHeatmapResult } from '@/services/dataAnalysis/heatmapAdapter.merged';
+import type { ClassHeatmapProjection } from '@/services/dataAnalysis/heatmapAdapter.merged';
 import {
   DEFAULT_CLASS_ID,
   createAssignmentDefinitionPartials,
@@ -84,15 +84,39 @@ vi.mock('./assembleMergedPreviewData', () => {
   };
 });
 
-/** Installs the dynamic query mock, including React Query's combine callback. */
+/**
+ * Installs the dynamic query mock, including React Query's combine callback.
+ *
+ * @remarks
+ * Mirrors production `useQueries`: one `useQuery` result per supplied query
+ * option, then the hook's `combine` output — stabilised with `replaceEqualDeep`
+ * against the previous output for the same query-key list, as React Query's
+ * `QueriesObserver` does. Without that stabilisation the combined payload would
+ * be a fresh object every render and the assembly memo (keyed on the deferred
+ * preview results) would re-run on every deferred render. Because both the
+ * class and the preview families run through `useQueries`, the per-key routing
+ * lives in the `useQuery` double each test installs.
+ */
 function installUseQueriesMock(): void {
+  const previousCombinedByQueryKeys = new Map<string, unknown>();
   mockUseQueries.mockImplementation(
     (options: {
-      queries: ReadonlyArray<unknown>;
+      queries: ReadonlyArray<{ queryKey: unknown }>;
       combine?: (results: ReadonlyArray<unknown>) => unknown;
     }) => {
       const results = options.queries.map((query) => mockUseQuery(query));
-      return typeof options.combine === 'function' ? options.combine(results) : results;
+      if (typeof options.combine !== 'function') {
+        return results;
+      }
+      const combined = options.combine(results);
+      const queryKeys = options.queries
+        // An unconfigured options double returns undefined; pass it through
+        // (as the previous wiring did) rather than crashing on the site key.
+        .map((query) => JSON.stringify(query?.queryKey ?? null))
+        .join('|');
+      const stableCombined = replaceEqualDeep(previousCombinedByQueryKeys.get(queryKeys), combined);
+      previousCombinedByQueryKeys.set(queryKeys, stableCombined);
+      return stableCombined;
     }
   );
 }
@@ -118,36 +142,39 @@ function mockWarmupDatasetsReady(): void {
 }
 
 describe('useHeatmapsPageData — preview queries and status map', () => {
-  it('reuses merged preview assembly while its ready inputs remain unchanged', () => {
+  it('reuses merged preview assembly while its ready inputs remain unchanged', async () => {
     mockWarmupDatasetsReady();
     mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
     mockGetAssignmentQueryOptions.mockReturnValue({ queryKey: ['assignment', 'a1'] });
-    mockUseQuery.mockReturnValue(
-      createMockQueryResult<ClassFull | null>({ data: createClassFull() })
+    // Per-key query doubles: each key resolves to one stable result object, so
+    // the combined preview payload stays deep-equal (and via the harness's
+    // replaceEqualDeep cache referentially stable) while the reads are unchanged.
+    const classResult = createMockQueryResult<ClassFull | null>({ data: createClassFull() });
+    let previewResult = createMockQueryResult<ClassFull | null>({ data: null });
+    mockUseQuery.mockImplementation((options: { queryKey: ReadonlyArray<unknown> }) =>
+      options.queryKey[0] === 'abClass' ? classResult : previewResult
     );
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
-    const stablePreviewResults = [
-      { assignmentId: 'a1', isPending: false, isError: false, data: null },
-    ];
-    const stableCombined = { previewResults: stablePreviewResults, rawResults: [] };
-    mockUseQueries.mockReturnValue(stableCombined);
 
     const { result, rerender } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     expect(mockAssembleMergedPreviewData).toHaveBeenCalledTimes(1);
 
     rerender();
 
     expect(mockAssembleMergedPreviewData).toHaveBeenCalledTimes(1);
 
-    mockUseQueries.mockReturnValue({
-      previewResults: [...stablePreviewResults],
-      rawResults: [],
-    });
+    // Replacing the selected assignment's read with a fresh payload changes the
+    // deferred preview results' identity, so the assembly re-runs exactly once.
+    // The deferred render only flushes inside an async act boundary (a bare
+    // rerender settles the urgent render alone).
+    previewResult = createMockQueryResult<ClassFull | null>({ data: createClassFull() });
     mockAssembleMergedPreviewData.mockClear();
-    rerender();
+    await act(async () => {
+      rerender();
+    });
     expect(mockAssembleMergedPreviewData).toHaveBeenCalledTimes(1);
   });
 
@@ -160,8 +187,8 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1', 'a2']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1', 'def2']));
     const queriedIds = mockGetAssignmentQueryOptions.mock.calls.map((call) => call[1]);
     expect(queriedIds).toContain('a1');
     expect(queriedIds).toContain('a2');
@@ -184,25 +211,30 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
         },
       ] as unknown as ClassFull['assignments'],
     });
-    const duplicateMergedResult: MergedHeatmapResult = {
+    // The delivered per-class adapter deduplicates a repeated definition's
+    // columns by taskKey (identity from the first instance in class order),
+    // so the mocked adapter output models that shape: two source-assignment
+    // entries, one column set. The corpus commits no analysis outputs, so the
+    // projection stays hand-built.
+    const duplicateProjection: ClassHeatmapProjection = {
       classId: DEFAULT_CLASS_ID,
       className: 'Test Class 7A',
       sourceAssignments: [
         { assignmentId: 'a1', definitionKey: 'def1', assignmentName: 'Title def1' },
         { assignmentId: 'a3', definitionKey: 'def1', assignmentName: 'Title def1' },
       ],
-      taskColumns: ['a1', 'a3'].map((assignmentId) => {
-        return {
+      taskColumns: [
+        {
           taskKey: 'def1::tA',
           taskId: 'tA',
           taskTitle: 'Task A',
           averageContribution: { effectiveWeight: 1, includedInAverage: true },
           includedInAttemptBaseline: true,
-          assignmentId,
+          assignmentId: 'a1',
           definitionKey: 'def1',
           assignmentName: 'Title def1',
-        };
-      }),
+        },
+      ],
       rows: [],
     };
     mockWarmupDatasetsReady();
@@ -216,20 +248,25 @@ describe('useHeatmapsPageData — preview queries and status map', () => {
       createMockQueryResult<ClassFull | null>({ data: duplicateClassFull })
     );
     mockAnalyse.mockReturnValue([createAveragingResult()]);
-    mockAdaptMergedHeatmap.mockReturnValue(duplicateMergedResult);
+    mockAdaptMergedHeatmap.mockReturnValue(duplicateProjection);
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1', 'a3']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    // One selected definition expands to every matching instance in the loaded
+    // class: selecting `def1` once drives both duplicate-definition instances.
+    act(() => result.current.changeDefinitions(['def1']));
     expect(result.current.mergedPreview).not.toBeNull();
     expect(mockAssembleMergedPreviewData).toHaveBeenCalledTimes(1);
     const [inputs, columnOrder] = mockAssembleMergedPreviewData.mock.calls[0] as [
       ReadonlyArray<{ assignmentId: string }>,
       ReadonlyArray<{ taskKey: string; assignmentId: string }>,
     ];
+    // The assembly receives a preview input for every selected instance even
+    // though the repeated definition's columns are deduplicated by taskKey —
+    // its column status aggregates across the contributing instances.
     expect(inputs.map((input) => input.assignmentId)).toEqual(['a1', 'a3']);
-    expect(columnOrder.map((column) => column.assignmentId)).toEqual(['a1', 'a3']);
+    expect(columnOrder.map((column) => column.assignmentId)).toEqual(['a1']);
     expect(columnOrder.filter((column) => column.taskKey === 'def1::tA')).toHaveLength(
-      duplicateMergedResult.taskColumns.length
+      duplicateProjection.taskColumns.length
     );
   });
 });
@@ -275,8 +312,8 @@ describe('useHeatmapsPageData — refresh', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1', 'a2']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1', 'def2']));
     classRefetch.mockClear();
     adpRefetch.mockClear();
     assignmentRefetches.forEach((refetch) => refetch.mockClear());
@@ -293,7 +330,7 @@ describe('useHeatmapsPageData — refresh', () => {
 });
 
 describe('useHeatmapsPageData — class change clears cascade', () => {
-  it('selectClass(null) atomically clears topics and assignments via the reducer', () => {
+  it('clearing all classes atomically clears topics and definitions via the reducer', () => {
     mockWarmupDatasetsReady();
     mockGetABClassQueryOptions.mockReturnValue({ queryKey: ['abClass', DEFAULT_CLASS_ID] });
     mockUseQuery.mockReturnValue(
@@ -302,14 +339,14 @@ describe('useHeatmapsPageData — class change clears cascade', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeTopics(['t1'], new Map([['a1', 't1']])));
-    act(() => result.current.changeAssignments(['a1']));
-    expect(result.current.selection.assignmentIds).toEqual(['a1']);
-    act(() => result.current.selectClass(null));
-    expect(result.current.selection.classId).toBeNull();
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeTopics(['algebra']));
+    act(() => result.current.changeDefinitions(['def1']));
+    expect(result.current.selection.definitionKeys).toEqual(['def1']);
+    act(() => result.current.selectClasses([]));
+    expect(result.current.selection.classIds).toEqual([]);
     expect(result.current.selection.topicKeys).toEqual([]);
-    expect(result.current.selection.assignmentIds).toEqual([]);
+    expect(result.current.selection.definitionKeys).toEqual([]);
   });
 });
 
@@ -325,7 +362,7 @@ describe('useHeatmapsPageData — isRefreshing real derivation', () => {
       );
     });
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
     expect(result.current.isRefreshing).toBe(true);
   });
 
@@ -349,7 +386,7 @@ describe('useHeatmapsPageData — isRefreshing real derivation', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
     expect(result.current.isRefreshing).toBe(true);
   });
 
@@ -371,8 +408,8 @@ describe('useHeatmapsPageData — isRefreshing real derivation', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
-    act(() => result.current.changeAssignments(['a1']));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
+    act(() => result.current.changeDefinitions(['def1']));
     expect(result.current.isRefreshing).toBe(true);
   });
 
@@ -387,7 +424,7 @@ describe('useHeatmapsPageData — isRefreshing real derivation', () => {
     mockAnalyse.mockReturnValue([createAveragingResult()]);
     mockAdaptMergedHeatmap.mockReturnValue(createMergedResult());
     const { result } = renderHook(() => useHeatmapsPageData(), { wrapper });
-    act(() => result.current.selectClass(DEFAULT_CLASS_ID));
+    act(() => result.current.selectClasses([DEFAULT_CLASS_ID]));
     expect(result.current.isRefreshing).toBe(false);
   });
 });

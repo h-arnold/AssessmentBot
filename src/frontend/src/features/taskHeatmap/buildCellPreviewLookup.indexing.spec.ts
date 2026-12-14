@@ -30,6 +30,7 @@ import {
 import {
   CANONICAL_READY_CELL,
   cloneCanonicalSlidesAssignment,
+  selectSubmissionStudentId,
 } from '@/test/taskHeatmap/previewFixtures';
 
 describe('buildCellPreviewLookup indexing', () => {
@@ -43,7 +44,7 @@ describe('buildCellPreviewLookup indexing', () => {
     const firstTaskId = Object.keys(firstSubmission.items)[0];
     const secondTaskId = Object.keys(secondSubmission.items)[0];
 
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
 
     const firstInner = lookup.get(firstSubmission.studentId);
     const secondInner = lookup.get(secondSubmission.studentId);
@@ -84,7 +85,7 @@ describe('buildCellPreviewLookup indexing', () => {
     const items = Object.values(submission.items);
     expect(items.length).toBeGreaterThan(1);
 
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
     const inner = lookup.get(CANONICAL_READY_CELL.studentId);
 
     expect(inner).toBeDefined();
@@ -153,7 +154,7 @@ describe('buildCellPreviewLookup indexing', () => {
     secondItem.artifact.documentId = 'second-document';
     secondItem.artifact.pageId = 'second-page';
 
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
     const cellData = lookup.get('student-1')?.get('test-def::task-dup');
 
     expect(cellData).toBeDefined();
@@ -201,7 +202,7 @@ describe('buildCellPreviewLookup indexing', () => {
       },
     ]);
 
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
 
     // The studentId resolves but the heatmap column taskIds are different
     const inner = lookup.get('student-1');
@@ -221,7 +222,10 @@ describe('buildCellPreviewLookup indexing', () => {
   // -----------------------------------------------------------------------
 
   it('returns undefined for a studentId that has no submission', () => {
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(cloneCanonicalSlidesAssignment());
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(
+      cloneCanonicalSlidesAssignment(),
+      selectSubmissionStudentId
+    );
 
     expect(lookup.get('unknown-student')).toBeUndefined();
   });
@@ -282,7 +286,7 @@ describe('buildCellPreviewLookup indexing', () => {
       },
     ]);
 
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
     const cellData = lookup.get('student-1')?.get('test-def::task-1');
 
     expect(cellData).toBeDefined();
@@ -294,7 +298,10 @@ describe('buildCellPreviewLookup indexing', () => {
   // -----------------------------------------------------------------------
 
   it('returns undefined for a taskId not present in the submission', () => {
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(cloneCanonicalSlidesAssignment());
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(
+      cloneCanonicalSlidesAssignment(),
+      selectSubmissionStudentId
+    );
     const inner = lookup.get(CANONICAL_READY_CELL.studentId);
 
     expect(inner).toBeDefined();

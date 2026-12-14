@@ -1154,10 +1154,12 @@ returning only the metadata descriptor, with an injected clock, the canonical
 `REFRESH_AB_CLASS_METADATA_TASK_ID` and task-owned class/source-version identity through the
 shared `sourceVersionSignature()` helper. `hooks/usePostAnalysisTasks.ts` owns post-commit,
 mount-local attempt promises, StrictMode reattachment and stale-publication cleanup, not
-network cancellation. Its page-level companion `hooks/usePagePostAnalysisTasks.ts` owns the
-ready-only eligibility gate and the once-per-mount descriptor list used by both averaging
-surfaces. `usePostAnalysisTasks`'s required third argument, `selectedClassId`, tracks class
-ownership separately from analysis readiness. Unkeyed tasks use input-context identity
+network cancellation; `hooks/usePostAnalysisTasksForClasses.ts` exposes the same mount-owned
+session for one context per analysed class. Their page-level companions in
+`hooks/usePagePostAnalysisTasks.ts` own the ready-only eligibility gates and the once-per-mount
+descriptor lists used by the two averaging surfaces. `usePostAnalysisTasks`'s required third
+argument, `selectedClassId`, tracks class ownership separately from analysis readiness; the
+multi-class form takes the committed class-ID set. Unkeyed tasks use input-context identity
 independently of metadata.
 
 ABClass metadata refresh feeds a shared post-analysis lifecycle. Strict succeeded/skipped task
@@ -1172,8 +1174,9 @@ metadata save, the cached hook attempt includes both class-detail/list invalidat
 `throwOnError: true` and observes both settlements. A refresh failure keeps save confirmation
 with a local normalised Error and saved-but-refresh-failed warning copy, and logs the bounded
 scalar `confirmedPersistence: true` with the task/class/target identifiers. Persistent warnings
-are mount/selected-class/task/source-owned, dismissible, duration zero and cleaned up without
-aborting queued writes; a same-class readiness-null context preserves a visible warning and the
+are mount/committed-class/task/source-owned with one key per class, dismissible, duration zero and
+cleaned up without aborting queued writes; a class leaving the committed selection removes only
+its own notices, and a same-class readiness-null context preserves a visible warning and the
 pending attempt until navigation or unmount. The notification host is the
 `App.useApp().notification` context. Settlement, copy, dismissal and bounded diagnostic contracts
 are owned by the linked lifecycle section.
@@ -1449,14 +1452,17 @@ Frontend:
   │     → REFRESH_AB_CLASS_METADATA_TASK_ID, createPostAnalysisTaskDescriptors(now),
   │       sourceVersionSignature(); metadata-only descriptor factory with task-owned source key
   ├── src/frontend/src/hooks/usePostAnalysisTasks.ts
-  │     → mount-owned post-commit attempts/state, required selected-class ownership and post-save refresh settlement
+  │     → mount-owned post-commit attempts/state, required committed-class ownership and post-save
+  │       refresh settlement; owns the session shared with the multi-context hook
+  ├── src/frontend/src/hooks/usePostAnalysisTasksForClasses.ts
+  │     → multi-context entry point over one session; sequential per-class attach, returns outcomesByClassId
   ├── src/frontend/src/hooks/usePagePostAnalysisTasks.ts
-  │     → shared ready-only page eligibility/context wrapper; memoised context and once-per-mount
-  │       descriptor list, called directly by both averaging surfaces
+  │     → ready-only page eligibility/context wrappers for the single-class and multi-class forms;
+  │       memoised contexts and once-per-mount descriptor lists
   ├── src/frontend/src/hooks/postAnalysisInvalidation.ts
   │     → both required query invalidations; refresh failures log bounded confirmedPersistence: true and return a confirmed-persistence failed outcome
   ├── src/frontend/src/hooks/postAnalysisFeedback.ts
-  │     → mount/selected-class/task/source-owned persistent warnings with required App host, dismissal memory and cleanup
+  │     → mount/committed-class-set/task/source-owned persistent warnings with required App host, dismissal memory and cleanup
   ├── src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts
   │     → bounded task/class/assignment identifiers, available request correlation and optional confirmedPersistence
   ├── src/frontend/src/services/apiService.ts                 (actual transport owner)

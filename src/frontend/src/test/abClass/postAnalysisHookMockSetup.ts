@@ -20,3 +20,9 @@ vi.mock('@/hooks/usePostAnalysisTasks', () => {
     usePostAnalysisTasks: vi.fn(() => ({ outcomes: [] })),
   };
 });
+
+vi.mock('@/hooks/usePostAnalysisTasksForClasses', () => {
+  return {
+    usePostAnalysisTasksForClasses: vi.fn(() => ({ outcomesByClassId: new Map() })),
+  };
+});

@@ -1,203 +1,274 @@
 /**
- * Tests for the selection-cascade reducer (`selectionCascade`).
+ * Tests for the multi-class selection-cascade reducer (`selectionCascade`).
  *
- * @see docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md §3.7
- *   — cascade rules (a class change atomically clears topic and assignment selections; a topic
- *   change clears assignments whose topic no longer matches; widening the topic set never
- *   restores cleared assignments) and the selection state shape.
- *
- * RED-PHASE: the reducer module is a throwing stub, so every test below fails at
- * runtime for the intended reason (implementation absent).  The assertions pin
- * the exact cascade contract the green-phase implementer must satisfy.
+ * The suite pins the selection contract behind the Heatmaps page's Classes,
+ * Topics and Assignments controls: class selection changes prune the topic and
+ * definition selections against the currently loaded classes only, topic
+ * changes narrow the definitions, availability pruning drops vanished entries,
+ * and no cascade ever restores a pruned selection — only the teacher can
+ * re-select it.
  */
 
 import { describe, expect, it } from 'vitest';
-import * as selectionCascadeModule from './selectionCascade';
-import type { SelectionCascadeAction, SelectionState } from './selectionCascade';
-
-const selectionCascadeReducer = selectionCascadeModule.selectionCascadeReducer;
-
-if (typeof selectionCascadeReducer !== 'function') {
-  throw new TypeError(
-    'selectionCascade.ts has not been implemented (selectionCascadeReducer export missing)'
-  );
-}
-
-const INITIAL_SELECTION_STATE = selectionCascadeModule.INITIAL_SELECTION_STATE;
+import { INITIAL_SELECTION_STATE, selectionCascadeReducer } from './selectionCascade';
+import type {
+  AvailableDefinitions,
+  SelectionCascadeAction,
+  SelectionState,
+} from './selectionCascade';
 
 /**
- * Builds a topic → assignmentId map fixture for cascade validation.
+ * Builds the availability map the selection wiring derives from the currently
+ * loaded selected classes: definitionKey → resolved primaryTopicKey.
  *
- * @param {ReadonlyArray<readonly [string, string]>} entries - Topic/assignment pairs.
- * @returns {ReadonlyMap<string, string>} The assignment-topic-key map.
+ * @param {ReadonlyArray<readonly [definitionKey: string, primaryTopicKey: string]>}
+ *     entries - Definition and topic key pairs present in the loaded classes.
+ * @returns {AvailableDefinitions} The availability map handed to the reducer
+ *   actions.
  */
-function topicMap(entries: ReadonlyArray<readonly [string, string]>): ReadonlyMap<string, string> {
+function availableDefinitions(
+  entries: ReadonlyArray<readonly [definitionKey: string, primaryTopicKey: string]>
+): AvailableDefinitions {
   return new Map(entries);
 }
 
-describe('selectionCascadeReducer — class change atomicity', () => {
-  it('selecting a class atomically clears topics AND assignments in one state update', () => {
+describe('selectionCascadeReducer — class selection changes', () => {
+  it('keeps valid topic and definition selections when a second class widens the options', () => {
     const start: SelectionState = {
-      classId: null,
-      topicKeys: ['t1', 't2'],
-      assignmentIds: ['a1', 'a2'],
-    };
-
-    const next = selectionCascadeReducer(start, { type: 'selectClass', classId: 'c-1' });
-
-    expect(next).toEqual({ classId: 'c-1', topicKeys: [], assignmentIds: [] });
-  });
-
-  it('clearing the class (selectClass null) returns the initial no-class state', () => {
-    const start: SelectionState = {
-      classId: 'c-1',
-      topicKeys: ['t1'],
-      assignmentIds: ['a1'],
-    };
-
-    const next = selectionCascadeReducer(start, { type: 'selectClass', classId: null });
-
-    expect(next).toEqual(INITIAL_SELECTION_STATE);
-  });
-
-  it('re-dispatching an identical selectClass action leaves state equal (idempotent)', () => {
-    const start: SelectionState = {
-      classId: 'c-1',
-      topicKeys: ['t1'],
-      assignmentIds: ['a1'],
-    };
-
-    const once = selectionCascadeReducer(start, { type: 'selectClass', classId: 'c-1' });
-    const twice = selectionCascadeReducer(once, { type: 'selectClass', classId: 'c-1' });
-
-    expect(twice).toEqual(once);
-  });
-});
-
-describe('selectionCascadeReducer — topic narrowing / widening', () => {
-  it('narrowing topics clears assignment selections no longer valid under the active topic set', () => {
-    const start: SelectionState = {
-      classId: 'c-1',
-      topicKeys: [],
-      assignmentIds: ['a1', 'a2'],
+      classIds: ['class-a'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-alpha'],
     };
 
     const next = selectionCascadeReducer(start, {
-      type: 'changeTopics',
-      topicKeys: ['t1'],
-      assignmentTopicKeys: topicMap([
-        ['a1', 't1'],
-        ['a2', 't2'],
+      type: 'changeClassIds',
+      classIds: ['class-a', 'class-b'],
+      // The widened availability now also carries class-b's definition, but
+      // widening options must not auto-select it.
+      availableDefinitions: availableDefinitions([
+        ['def-alpha', 'topic-alpha'],
+        ['def-beta', 'topic-beta'],
       ]),
-    });
-
-    expect(next.topicKeys).toEqual(['t1']);
-    expect(next.assignmentIds).toEqual(['a1']);
-  });
-
-  it('zero topics selected = no constraint (all assignments remain valid)', () => {
-    const start: SelectionState = {
-      classId: 'c-1',
-      topicKeys: ['t1'],
-      assignmentIds: ['a1'],
-    };
-
-    const next = selectionCascadeReducer(start, {
-      type: 'changeTopics',
-      topicKeys: [],
-      assignmentTopicKeys: topicMap([['a1', 't1']]),
-    });
-
-    expect(next.topicKeys).toEqual([]);
-    expect(next.assignmentIds).toEqual(['a1']);
-  });
-
-  it('widening topics restores NOTHING (previously cleared assignments stay cleared)', () => {
-    let state: SelectionState = {
-      classId: 'c-1',
-      topicKeys: [],
-      assignmentIds: ['a1', 'a2'],
-    };
-
-    // Narrow to t1 → a2 (topic t2) is cleared.
-    state = selectionCascadeReducer(state, {
-      type: 'changeTopics',
-      topicKeys: ['t1'],
-      assignmentTopicKeys: topicMap([
-        ['a1', 't1'],
-        ['a2', 't2'],
-      ]),
-    });
-    expect(state.assignmentIds).toEqual(['a1']);
-
-    // Widen back to t1 + t2 → a2 must NOT reappear.
-    state = selectionCascadeReducer(state, {
-      type: 'changeTopics',
-      topicKeys: ['t1', 't2'],
-      assignmentTopicKeys: topicMap([
-        ['a1', 't1'],
-        ['a2', 't2'],
-      ]),
-    });
-    expect(state.assignmentIds).toEqual(['a1']);
-  });
-
-  it('re-dispatching an identical changeTopics action leaves state equal (idempotent)', () => {
-    const start: SelectionState = {
-      classId: 'c-1',
-      topicKeys: [],
-      assignmentIds: ['a1', 'a2'],
-    };
-    const action: SelectionCascadeAction = {
-      type: 'changeTopics',
-      topicKeys: ['t1'],
-      assignmentTopicKeys: topicMap([
-        ['a1', 't1'],
-        ['a2', 't2'],
-      ]),
-    };
-
-    const once = selectionCascadeReducer(start, action);
-    const twice = selectionCascadeReducer(once, action);
-
-    expect(twice).toEqual(once);
-  });
-});
-
-describe('selectionCascadeReducer — assignment selection', () => {
-  it('changeAssignments sets the assignment selection directly without altering class or topics', () => {
-    const start: SelectionState = {
-      classId: 'c-1',
-      topicKeys: ['t1'],
-      assignmentIds: [],
-    };
-
-    const next = selectionCascadeReducer(start, {
-      type: 'changeAssignments',
-      assignmentIds: ['a1', 'a2'],
     });
 
     expect(next).toEqual({
-      classId: 'c-1',
-      topicKeys: ['t1'],
-      assignmentIds: ['a1', 'a2'],
+      classIds: ['class-a', 'class-b'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-alpha'],
+    });
+    // The reducer is pure: the previous state is left untouched.
+    expect(start).toEqual({
+      classIds: ['class-a'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-alpha'],
     });
   });
 
-  it('re-dispatching an identical changeAssignments action leaves state equal (idempotent)', () => {
+  it('prunes selections that the remaining loaded classes no longer offer when a class is de-selected', () => {
     const start: SelectionState = {
-      classId: 'c-1',
-      topicKeys: ['t1'],
-      assignmentIds: ['a1'],
-    };
-    const action: SelectionCascadeAction = {
-      type: 'changeAssignments',
-      assignmentIds: ['a1'],
+      classIds: ['class-a', 'class-b'],
+      topicKeys: ['topic-alpha', 'topic-beta'],
+      definitionKeys: ['def-alpha', 'def-beta'],
     };
 
-    const once = selectionCascadeReducer(start, action);
-    const twice = selectionCascadeReducer(once, action);
+    // class-b is the only remaining selected class and it is still loaded, so
+    // the caller supplies only its definition: class-a's selections disappear
+    // with the class while class-b's survive.
+    const next = selectionCascadeReducer(start, {
+      type: 'changeClassIds',
+      classIds: ['class-b'],
+      availableDefinitions: availableDefinitions([['def-beta', 'topic-beta']]),
+    });
 
-    expect(twice).toEqual(once);
+    expect(next).toEqual({
+      classIds: ['class-b'],
+      topicKeys: ['topic-beta'],
+      definitionKeys: ['def-beta'],
+    });
+  });
+
+  it('prunes against loaded classes only while another class is unloaded and never restores later', () => {
+    const start: SelectionState = {
+      classIds: ['class-a', 'class-b'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-alpha'],
+    };
+
+    // class-b is selected but still loading, so the loaded remaining set is
+    // empty: the de-selection of class-a prunes every selection even though
+    // class-b will later prove to hold them.
+    const pruned = selectionCascadeReducer(start, {
+      type: 'changeClassIds',
+      classIds: ['class-b'],
+      availableDefinitions: availableDefinitions([]),
+    });
+    expect(pruned).toEqual({
+      classIds: ['class-b'],
+      topicKeys: [],
+      definitionKeys: [],
+    });
+
+    // Once class-b finishes loading, a later class-selection change prunes
+    // against its definitions — and the pruned selections stay removed.
+    const afterLoad = selectionCascadeReducer(pruned, {
+      type: 'changeClassIds',
+      classIds: ['class-b'],
+      availableDefinitions: availableDefinitions([['def-alpha', 'topic-alpha']]),
+    });
+    expect(afterLoad).toEqual({
+      classIds: ['class-b'],
+      topicKeys: [],
+      definitionKeys: [],
+    });
+  });
+
+  it('returns the frozen initial state when every class is cleared', () => {
+    const start: SelectionState = {
+      classIds: ['class-a', 'class-b'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-alpha'],
+    };
+
+    const next = selectionCascadeReducer(start, {
+      type: 'changeClassIds',
+      classIds: [],
+      // Availability of the removed classes must not leak into the reset state.
+      availableDefinitions: availableDefinitions([['def-alpha', 'topic-alpha']]),
+    });
+
+    expect(next).toBe(INITIAL_SELECTION_STATE);
+    expect(next).toEqual({ classIds: [], topicKeys: [], definitionKeys: [] });
+    expect(Object.isFrozen(next)).toBe(true);
+  });
+});
+
+describe('selectionCascadeReducer — availability prune', () => {
+  it('pruneToAvailable removes vanished definitions and topics without touching classIds', () => {
+    const start: SelectionState = {
+      classIds: ['class-a', 'class-b'],
+      topicKeys: ['topic-alpha', 'topic-gamma'],
+      definitionKeys: ['def-alpha', 'def-gamma'],
+    };
+
+    // A selected class's document vanished from the loaded set, so the caller
+    // re-supplies the surviving availability only.
+    const next = selectionCascadeReducer(start, {
+      type: 'pruneToAvailable',
+      availableDefinitions: availableDefinitions([['def-alpha', 'topic-alpha']]),
+    });
+
+    expect(next).toEqual({
+      classIds: ['class-a', 'class-b'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-alpha'],
+    });
+    // The class selection is passed through untouched.
+    expect(next.classIds).toBe(start.classIds);
+  });
+});
+
+describe('selectionCascadeReducer — topic narrowing', () => {
+  it('narrows definitions to the active topics, prunes nothing on zero topics and never restores', () => {
+    const availability = availableDefinitions([
+      ['def-alpha', 'topic-alpha'],
+      ['def-beta', 'topic-beta'],
+    ]);
+    const start: SelectionState = {
+      classIds: ['class-a'],
+      topicKeys: ['topic-alpha', 'topic-beta'],
+      definitionKeys: ['def-alpha', 'def-beta'],
+    };
+
+    const narrowed = selectionCascadeReducer(start, {
+      type: 'changeTopics',
+      topicKeys: ['topic-alpha'],
+      availableDefinitions: availability,
+    });
+    expect(narrowed).toEqual({
+      classIds: ['class-a'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-alpha'],
+    });
+
+    // Zero topics means no constraint: the current definitions survive
+    // untouched rather than being re-expanded to every available definition...
+    const unconstrained = selectionCascadeReducer(narrowed, {
+      type: 'changeTopics',
+      topicKeys: [],
+      availableDefinitions: availability,
+    });
+    expect(unconstrained).toEqual({
+      classIds: ['class-a'],
+      topicKeys: [],
+      definitionKeys: ['def-alpha'],
+    });
+
+    // ...and widening the topic set never brings def-beta back.
+    const widened = selectionCascadeReducer(narrowed, {
+      type: 'changeTopics',
+      topicKeys: ['topic-alpha', 'topic-beta'],
+      availableDefinitions: availability,
+    });
+    expect(widened).toEqual({
+      classIds: ['class-a'],
+      topicKeys: ['topic-alpha', 'topic-beta'],
+      definitionKeys: ['def-alpha'],
+    });
+  });
+});
+
+describe('selectionCascadeReducer — definition changes', () => {
+  it('changeDefinitions replaces the definitions and leaves classIds and topicKeys untouched', () => {
+    const start: SelectionState = {
+      classIds: ['class-a', 'class-b'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-alpha'],
+    };
+
+    const next = selectionCascadeReducer(start, {
+      type: 'changeDefinitions',
+      definitionKeys: ['def-beta', 'def-alpha'],
+    });
+
+    expect(next).toEqual({
+      classIds: ['class-a', 'class-b'],
+      topicKeys: ['topic-alpha'],
+      definitionKeys: ['def-beta', 'def-alpha'],
+    });
+  });
+});
+
+describe('selectionCascadeReducer — duplicate values and idempotence', () => {
+  it('deduplicates values in input order and stays idempotent on re-dispatch', () => {
+    const classAction: SelectionCascadeAction = {
+      type: 'changeClassIds',
+      classIds: ['class-b', 'class-a', 'class-b'],
+      availableDefinitions: availableDefinitions([
+        ['def-alpha', 'topic-alpha'],
+        ['def-beta', 'topic-beta'],
+      ]),
+    };
+    const withClasses = selectionCascadeReducer(INITIAL_SELECTION_STATE, classAction);
+    expect(withClasses.classIds).toEqual(['class-b', 'class-a']);
+
+    const topicAction: SelectionCascadeAction = {
+      type: 'changeTopics',
+      topicKeys: ['topic-alpha', 'topic-alpha'],
+      availableDefinitions: availableDefinitions([['def-alpha', 'topic-alpha']]),
+    };
+    const withTopics = selectionCascadeReducer(withClasses, topicAction);
+    expect(withTopics.topicKeys).toEqual(['topic-alpha']);
+
+    const definitionAction: SelectionCascadeAction = {
+      type: 'changeDefinitions',
+      definitionKeys: ['def-beta', 'def-alpha', 'def-beta'],
+    };
+    const withDefinitions = selectionCascadeReducer(withTopics, definitionAction);
+    expect(withDefinitions.definitionKeys).toEqual(['def-beta', 'def-alpha']);
+
+    // Repeating each action on its own result leaves the state unchanged.
+    expect(selectionCascadeReducer(withClasses, classAction)).toEqual(withClasses);
+    expect(selectionCascadeReducer(withTopics, topicAction)).toEqual(withTopics);
+    expect(selectionCascadeReducer(withDefinitions, definitionAction)).toEqual(withDefinitions);
   });
 });

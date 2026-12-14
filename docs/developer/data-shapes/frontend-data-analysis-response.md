@@ -329,6 +329,36 @@ the confirmed save, not query-refresh success.
 Helper discovery/status is owned by
 [Frontend shared helpers](../frontend/frontend-shared-helpers-and-abstraction-standards.md#928-frontend-abclass-metadata-and-post-analysis).
 
+#### Multi-class page lifecycle
+
+The page-level lifecycle runs one context per analysed class. The Heatmaps surface uses the
+multi-class form; the class page keeps the single-class form described above.
+
+- `usePostAnalysisTasks` keeps its single-context signature and flat `{ outcomes }` return.
+- `usePostAnalysisTasksForClasses(contexts, committedClassIds, tasks)` (owner
+  `hooks/usePostAnalysisTasksForClasses.ts`) returns
+  `{ outcomesByClassId: ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]> }` and acquires
+  `queryClient`/`notification` internally. Both hooks share one mount-owned session
+  (`usePostAnalysisSession`); the single form delegates with a one-element array, or an empty one
+  for a `null` context.
+- `PostAnalysisOwner.attachAll(entries, tasks, queryClient, notification)` starts every entry and
+  every descriptor together, so one class never waits for another and class writes may overlap
+  inside one attach effect; the `classesBulkMutation` lane still serialises the writes themselves.
+  A task's unexpected rejection is isolated and logged with that class's ID, so sibling tasks and
+  later classes still run. The single `attach` delegates to it with one entry.
+- `PostAnalysisFeedback.navigate(committedClassIds)` destroys notices for classes absent from the
+  set and leaves the rest untouched; a notice key includes the owning `classId`. The matching
+  generation teardown belongs to `PostAnalysisOwner.navigate`, which calls the feedback owner
+  after dropping the absent classes' generations. Dismissal memory lasts the mount, so a class
+  that returns does not reopen a dismissed notice.
+- `usePagePostAnalysisTasks` keeps its single-class signature. The multi-class
+  `usePagePostAnalysisTasksForClasses(status, analysedClasses, assignmentDefinitionPartials, selectedClassIds)`
+  takes `ReadonlyArray<{ classFull; averagingResult }>` in selected-class order, builds one context
+  per entry when `status === 'ready'` and the definitions are non-null, and delegates to the multi
+  hook. `useClassPageData` is unchanged.
+- A loaded class with no selected-definition instance forms no context and therefore triggers no
+  refresh.
+
 ### Shared post-analysis lifecycle
 
 #### Validated context
@@ -450,18 +480,21 @@ tasks are therefore independent of metadata source versions.
 - Key-function failure is routed through the runner as a task failure and cached using
   input-object identity. Every settled outcome, including failure, stays cached for this
   mount; new source keys, new unkeyed context objects or a remount permit another attempt.
-- Class ownership is committed by a separate `navigate(selectedClassId)` effect, not by
-  `attach`; only a changed selected class (including a transition to `null`) starts a new
-  feedback generation for that owner. Both production consumers pass their committed
-  `classId`, so a blocking detail refetch cannot be mistaken for navigation.
+- Class ownership is committed by a separate `navigate(committedClassIds)` effect, not by
+  `attach`; the committed set owns feedback generations, so a class leaving the set invalidates
+  its late feedback while the remaining classes keep theirs. The class page passes
+  `[selectedClassId]` (or `[]`), and the Heatmaps surface passes its selected `classIds`, so a
+  blocking detail refetch cannot be mistaken for navigation.
 - Outcomes are published incrementally as each task settles, and remain in descriptor order.
   Post-commit mount lifecycle, StrictMode reattachment and cleanup rules are owned by
   [Data Analysis Architecture § Shared post-analysis lifecycle and extension](../frontend/data-analysis-architecture.md#shared-post-analysis-lifecycle-and-extension).
 - Same-version work from distinct mounts relies on the writer's fresh in-lane recheck.
-- Both averaging surfaces call the shared page hook `hooks/usePagePostAnalysisTasks.ts`, which
-  memoises the non-null context per input set and creates the descriptor list once per mount.
-  The feature hooks keep no per-feature context, descriptor list or status alias. Eligibility,
-  memoisation and loop-guard semantics are owned by the same architecture section.
+- Both averaging surfaces enter through `hooks/usePagePostAnalysisTasks.ts`: the class page calls
+  the single-class `usePagePostAnalysisTasks`, and the Heatmaps surface calls the multi-class
+  `usePagePostAnalysisTasksForClasses`. Both memoise their context inputs and create the
+  descriptor list once per mount. The feature hooks keep no per-feature context, descriptor list
+  or status alias. Eligibility, memoisation and loop-guard semantics are owned by the same
+  architecture section.
 
 #### Confirmed persistence and refresh settlement
 
@@ -484,18 +517,19 @@ shape.
 #### Feedback ownership and safe copy
 
 Owner: `hooks/postAnalysisFeedback.ts` → `PostAnalysisFeedback`, using the required existing
-`App.useApp().notification` host. Only a mounted metadata failed outcome for the committed
-selected class offers a warning; the two warning variants, their exact copy, host usage,
+`App.useApp().notification` host. Only a mounted metadata failed outcome for a class in the
+committed selection offers a warning; the two warning variants, their exact copy, host usage,
 persistence, dismissal and diagnostic behaviour are owned by the
 [logging contract](../frontend/frontend-logging-and-error-handling.md#post-analysis-metadata-failures).
 
-Warning identity is JSON of mount-owned React `useId`, the committed selected classId, taskId
-and source identity. Keyed tasks use their attempt key; the unkeyed fallback uses the raw
-assignment ID/time list in supplied order. Shown-key memory lasts the mount, including after
-dismissal or navigation, so same-version effect replay does not reopen a notice. Closing removes
-only visible-key ownership; a committed class change/deselection and actual unmount destroy only
-this owner's visible keys. Notification hosts, callback/clock handles, React mount IDs, Maps/Sets
-and technical Errors stay local and have no serialised persistence/transport representation.
+Warning identity is JSON of mount-owned React `useId`, the owning classId, taskId and source
+identity. Keyed tasks use their attempt key; the unkeyed fallback uses the raw assignment ID/time
+list in supplied order. Shown-key memory lasts the mount, including after dismissal or
+navigation, so same-version effect replay does not reopen a notice. Closing removes only
+visible-key ownership; a class departing the committed selection and actual unmount destroy only
+this owner's visible keys for the departed classes. Notification hosts, callback/clock handles,
+React mount IDs, Maps/Sets and technical Errors stay local and have no serialised
+persistence/transport representation.
 
 #### Frontend test-only acceptance boundary
 
@@ -802,8 +836,96 @@ set from its own result's mode echo under the Baseline narrowing rule's
 fail-fast, while the merged chain passes `null` (absolute mode), so every merged
 column is included. In merged heatmaps, a definition-scoped duplicate
 `taskKey` has one unambiguous contribution value: duplicate columns are collapsed
-by `taskKey`, and every collapsed instance shares the same definition-scoped
-effective weighting.
+by `taskKey`, every collapsed instance shares the same definition-scoped
+effective weighting, and the surviving column keeps the first occurrence's
+assignment identity.
+
+#### Multi-class merged view model
+
+`MergedHeatmapResult` (owner `services/dataAnalysis/heatmapAdapter.merged.ts`) is the
+multi-class merged heatmap. The per-class stage projects each analysed class through
+`adaptMetricsToMergedHeatmap` into a `ClassHeatmapProjection` (same owner), and
+`mergeClassHeatmaps` in `services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` merges
+those projections, in selected-class order, into:
+
+```ts
+interface MergedHeatmapResult {
+  classIds: readonly string[];
+  sourceAssignments: ReadonlyArray<{
+    classId: string;
+    assignmentId: string;
+    definitionKey: string;
+    assignmentName: string;
+  }>;
+  taskColumns: ReadonlyArray<MergedHeatmapTaskColumn>;
+  selectedClassCount: number;
+  rows: ReadonlyArray<{
+    rowKey: string; // `${classId}::${studentId}`
+    classId: string;
+    className: string;
+    studentId: string;
+    studentName: string;
+    cells: ReadonlyArray<{
+      completeness: TaskDisplayMetric;
+      accuracy: TaskDisplayMetric;
+      spag: TaskDisplayMetric;
+    }>;
+  }>;
+}
+```
+
+`ClassHeatmapProjection` (same owner) is the per-class stage's output. The merge stamps its
+identity onto the merged rows and source assignments:
+
+| Field               | Type                        | Notes                                                                                     |
+| ------------------- | --------------------------- | ----------------------------------------------------------------------------------------- |
+| `classId`           | `string`                    | Stamped onto the merged rows and source assignments.                                      |
+| `className`         | `string\|null`              | Raw stored name; display resolution belongs to the merge.                                 |
+| `sourceAssignments` | instance entries            | The class's selected assignment instances in selection order, without `classId`.          |
+| `taskColumns`       | `MergedHeatmapTaskColumn[]` | The class's union, deduplicated by `taskKey` in `ClassFull.assignments` order.            |
+| `rows`              | per-student rows            | One row per class student, without row identity; the merge adds it and expands the cells. |
+
+Rules:
+
+- There are no top-level `classId` / `className` fields; class identity is carried per row and
+  per source-assignment entry.
+- `sourceAssignments` is instance level, one entry per contributing class assignment instance,
+  and is not deduplicated by definition. Ordering is selected-class order, then the definition's
+  position in the Assignments selection, then `ClassFull.assignments` order. This keeps
+  `buildAdaptiveTierGroups`' instance counts and first-appearance group order intact.
+- `rowKey` is the row identity; `studentId` remains present for accessible labels and
+  embedded-path compatibility.
+- `className` is the resolved display name: the stored name when non-null, otherwise
+  `(unnamed class)` through the shared `features/shared/class/classDisplay.ts` helper; it deliberately
+  does not reuse `heatmapAdapter.ts`'s `DEFAULT_CLASS_NAME_LABEL`.
+- `taskColumns` is deduplicated by `taskKey` across classes and ordered by first appearance in
+  selected-class order; the surviving column keeps the first occurrence's identity. Each row's
+  `cells` array is index-aligned with that list, with the shared not-attempted metric for columns
+  the row's class does not contribute.
+- Rows are ordered by resolved class display name ascending, then the shared
+  `compareStudentNames` ordering.
+- `classIds` lists the classes that contributed rows, in selection order.
+- `selectedClassCount` is counted separately from `classIds`: it is the number of classes selected
+  when the result was built, including excluded and zero-instance classes, so it can exceed
+  `classIds.length`.
+
+The per-class stage also reports a settled `exclusions` array that the surface-state derivation and
+the partial-class notice consume. An empty array means no class was excluded. Every entry names
+exactly one failed class with its `classId`, the `Error`, and a `kind` of `load` (the read rejected
+or settled with no document), `analysis` (the analyser threw or returned no result) or `projection`
+(the merged-adapter step threw). The array is settled per analysis wave: a pending class is neither
+analysed nor excluded.
+
+The merged table consumes this shape structurally. `TaskHeatmapRow` (owner
+`features/taskHeatmap/taskHeatmapTableColumns.tsx`) carries optional `rowKey`, `classId` and
+`className`, and `TaskHeatmapData` carries optional `selectedClassCount` — the Class-column
+visibility signal, read instead of `classIds.length` because it counts excluded and
+zero-instance classes too. The Class column, built by the shared
+`features/shared/class/classHeatmapColumns.tsx` → `buildClassColumn`, renders first and fixed at the
+start when `selectedClassCount` exceeds 1; an absent count (the embedded path) renders no Class
+column. Rows key on `record.rowKey ?? record.studentId`, and the table pre-sorts by student name
+only when rows carry no `classId`, so merged rows keep the merge's class → student-name →
+`studentId` order while the embedded path is unchanged.
 
 ### Task preview derived shapes
 
@@ -825,8 +947,10 @@ Owner: `src/frontend/src/features/taskHeatmap/buildCellPreviewLookup.ts` →
 `CellPreviewData`.
 
 Derived from an `AssignmentFull` submission item's artifact and assessments:
-`buildCellPreviewLookup()` transforms the payload into a
-`studentId → taskKey → CellPreviewData` lookup. A discriminated union keyed on
+`buildCellPreviewLookup(assignment, selectOuterKey)` transforms the payload into a
+`rowKey → taskKey → CellPreviewData` lookup whose outer key is the required selector's
+value — the embedded path passes the submission's `studentId`, the merged path the merged
+row identity. A discriminated union keyed on
 `artifactType`, so `artifactContent` narrows with the discriminator.
 
 ```ts
@@ -857,6 +981,34 @@ Each criterion's cause is derived from that criterion's own validated assessment
 from the artefact type. An assessment-only error therefore keeps its surviving source
 content beside the error.
 
+#### Row-keyed preview lookup
+
+- `CellPreviewLookup` keeps its two-level map shape; the outer key is the caller's row identity.
+  `buildCellPreviewLookup(assignment, selectOuterKey)` takes a required key selector with no
+  default, so the caller owns the row identity: the embedded path passes the submission's
+  `studentId`, the merged path the merged row identity `` `${classId}::${studentId}` ``.
+- The row-key composition is owned once by
+  `heatmapAdapter.merged.multiClass.ts` → `buildMergedRowKey`, which the preview query builder
+  (`heatmapsPreviewQueries.ts` → `buildPreviewInput`) consumes; no other preview-pipeline module
+  constructs or parses a row key inline.
+- `AssignmentPreviewInput` (owner `features/taskHeatmap/assembleMergedPreviewData.ts`) carries
+  `classId` and `definitionKey` beside `assignmentId`, so a preview result pairs with the correct
+  class row and visible definition.
+- `buildPreviewInputsForInstances` (`heatmapsPreviewQueries.ts`) pairs the merged result's
+  instance-level `sourceAssignments` with the deferred preview results by
+  `(classId, assignmentId)`; an instance with no matching result yet is synthesised as a pending
+  input, mirroring a not-yet-returned fetch, so the assembly's missing-input throw stays the
+  fail-loud wiring-regression invariant.
+- Column preview status aggregates over every instance input of the column's definition (the merged
+  column list is deduplicated by `taskKey`, so every sibling instance of a shared definition folds
+  in) with precedence `error` > `loading` > ready. An error clears `isLoading` because the
+  consumer checks loading first, so a settled failure must not keep rendering the loading state.
+  This changes the repeated-definition single-class case: a ready-first, loading-second column now
+  reports loading.
+- The table resolves a row's preview through its lookup key `record.rowKey ?? record.studentId`:
+  `buildTaskMetricSubColumns` passes that key to both the full and class-snapshot lookups, so the
+  embedded path is unchanged and a student in two classes resolves their own class's evidence.
+
 ### `TaskPreviewData`
 
 Owner: `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` →
@@ -864,9 +1016,9 @@ Owner: `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` →
 
 Assembled by `assembleTaskPreviewData.ts` from a `CellPreviewData` (or `null`) plus
 the analyser's [`TaskDisplayMetric`](#metricresult) and metric key, then consumed by
-`TaskPreviewCard`. In merged heatmaps, `assembleMergedPreviewData.ts` merges
-per-assignment lookups first-wins; `sourceUrl`, `reasoning` and `errors` travel with
-their cell and are never re-derived during merge.
+`TaskPreviewCard`. In merged heatmaps, `assembleMergedPreviewData.ts` merges the row-keyed
+per-instance lookups first-wins in merged column order; `sourceUrl`, `reasoning` and
+`errors` travel with their cell and are never re-derived during merge.
 
 ```ts
 interface TaskPreviewData {
@@ -1349,7 +1501,9 @@ Analyser: `src/frontend/src/services/dataAnalysis/analysers/`
 
 Class summary analyser: `src/frontend/src/services/dataAnalysis/classSummaryAnalyser.ts` (single-owner `ClassSummaryAnalyser`), `src/frontend/src/services/dataAnalysis/classSummary.zod.ts` (strict in-memory `ClassSummarySchema`)
 
-Heatmap adapters: `src/frontend/src/services/dataAnalysis/heatmapAdapter.ts`, `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts`
+Heatmap adapters: `src/frontend/src/services/dataAnalysis/heatmapAdapter.ts`, `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts` (per-class `ClassHeatmapProjection`), `src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.multiClass.ts` (`mergeClassHeatmaps`, `buildMergedRowKey`)
+Heatmap table contract: `src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx` → `TaskHeatmapRow`, `TaskHeatmapData`; Class column builder `src/frontend/src/features/shared/class/classHeatmapColumns.tsx` → `buildClassColumn`
+Class display-name helper: `src/frontend/src/features/shared/class/classDisplay.ts` → `UNNAMED_CLASS_LABEL`, `resolveClassDisplayName`
 Metric display: `src/frontend/src/services/dataAnalysis/metricDisplay/`
 Class-page adapter schema: `src/frontend/src/features/classPage/classPageAdapter.zod.ts`
 Class-page adapter: `src/frontend/src/features/classPage/classPageAdapter.ts` → `adaptClassPageToViewModel()` (full-history `recentAssignments`); `classPageModel.ts` → `compareAssignmentUpdatedAtDesc` (shared recency comparator, also used by the three-assignment prefetch)
@@ -1366,10 +1520,11 @@ Shared lifecycle companions:
 ├── `src/frontend/src/services/dataAnalysis/postAnalysis/runPostAnalysisTasks.ts` → ordered runner, ID validation, local descriptor/result/outcome types
 ├── `src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisTasks.ts` → canonical metadata task ID, clock-injected metadata-only descriptor factory, shared source-version signature and attempt key
 ├── `src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts` → `logPostAnalysisFailure`; bounded task/refresh failure identifiers, shared comparator, available correlation and optional `confirmedPersistence: true`
-├── `src/frontend/src/hooks/usePostAnalysisTasks.ts` → post-commit mount-owned attempt/state lifecycle with required selected-class ownership, including post-save settlement
-├── `src/frontend/src/hooks/usePagePostAnalysisTasks.ts` → shared ready-only page eligibility/context wrapper; memoised context and once-per-mount descriptor list for both averaging surfaces
+├── `src/frontend/src/hooks/usePostAnalysisTasks.ts` → post-commit mount-owned attempt/state lifecycle with required committed-class ownership, including post-save settlement; owns the session shared with the multi-context hook
+├── `src/frontend/src/hooks/usePostAnalysisTasksForClasses.ts` → multi-context entry point: one attach effect over per-class contexts, returning `outcomesByClassId`
+├── `src/frontend/src/hooks/usePagePostAnalysisTasks.ts` → ready-only page eligibility/context wrappers: the single-class form for the class page and the multi-class form for Heatmaps; memoised contexts and once-per-mount descriptor lists
 ├── `src/frontend/src/hooks/postAnalysisInvalidation.ts` → both required query invalidations; refresh failures log bounded `confirmedPersistence: true` and return a confirmed-persistence failed outcome
-└── `src/frontend/src/hooks/postAnalysisFeedback.ts` → mount/selected-class/task/source-owned persistent warnings with required App host, dismissal memory and cleanup
+└── `src/frontend/src/hooks/postAnalysisFeedback.ts` → mount/committed-class-set/task/source-owned persistent warnings with required App host, dismissal memory and cleanup
 
 Frontend test-only acceptance:
 ├── `src/frontend/e2e-tests/helpers/post-analysis-metadata-scenarios.ts` → canonical small class-2 historical-boundary and later-version browser queues
@@ -1379,6 +1534,7 @@ Frontend test-only acceptance:
 Task preview derived shapes:
 ├── `src/frontend/src/features/taskHeatmap/buildCellPreviewLookup.ts` → `CellPreviewData`, `AssessmentError` (owners)
 ├── `src/frontend/src/features/taskHeatmap/assembleTaskPreviewData.ts` → `TaskPreviewData` assembly and `sourceState` derivation
+├── `src/frontend/src/features/taskHeatmap/heatmapsPreviewQueries.ts` → `AssignmentPreviewInstance`, `AssignmentPreviewResult`, `AssignmentPreviewCombined`, instance pairing
 ├── `src/frontend/src/features/taskHeatmap/assembleMergedPreviewData.ts` → merged lookup/status
 ├── `src/frontend/src/features/taskHeatmap/TaskMetricPreviewContent.tsx` → pending/failed/ready popover body; supplies `loading`
 └── `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx` → `TaskPreviewData` and `TaskPreviewSourceState` (owners)

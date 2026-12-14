@@ -61,22 +61,60 @@ const A2_ID = 'a-2';
 /** Second source assignment name (used as the adaptive-tier parent title). */
 const A2_NAME = 'Assignment Two';
 
+/** The single class the merged-shaped fixtures represent. */
+const MERGED_CLASS_ID = 'class-1';
+/** The class name the merged-shaped fixtures represent. */
+const MERGED_CLASS_NAME = 'Class A';
+
 /** Completeness score for the first task column in merged fixtures. */
 const MERGED_PRIMARY_TASK_SCORE = 5;
 /** Completeness score for subsequent task columns in merged fixtures. */
 const MERGED_SECONDARY_TASK_SCORE = 3;
 
 /**
+ * Build one merged task column with the fixtures' shared contribution shape.
+ *
+ * @param {string} definitionKey - The column's definition key; also builds `taskKey`.
+ * @param {string} assignmentId - The contributing assignment instance.
+ * @param {string} assignmentName - The contributing assignment's name.
+ * @param {string} taskId - The task identifier.
+ * @param {string} taskTitle - The rendered task title.
+ * @returns {MergedHeatmapTaskColumn} One merged task-column literal.
+ */
+function buildMergedTaskColumn(
+  definitionKey: string,
+  assignmentId: string,
+  assignmentName: string,
+  taskId: string,
+  taskTitle: string
+): MergedHeatmapTaskColumn {
+  return {
+    taskKey: `${definitionKey}::${taskId}`,
+    taskId,
+    taskTitle,
+    averageContribution: { effectiveWeight: 1, includedInAverage: true },
+    includedInAttemptBaseline: true,
+    assignmentId,
+    definitionKey,
+    assignmentName,
+  };
+}
+
+/**
  * Build merged-shaped student rows with the given number of task cells.
  *
  * @param {number} taskCount - Number of task columns (cells per row).
- * @returns {MergedHeatmapResult['rows']} Three student rows.
+ * @returns {MergedHeatmapResult['rows']} Three student rows carrying the
+ *   fixtures' class identity.
  */
 function buildMergedRows(taskCount: number): MergedHeatmapResult['rows'] {
   const studentNames = ['Student One', 'Student Two', 'Student Three'];
   const studentIds = ['s-1', 's-2', 's-3'];
   return studentIds.map((studentId, index) => {
     return {
+      rowKey: `${MERGED_CLASS_ID}::${studentId}`,
+      classId: MERGED_CLASS_ID,
+      className: MERGED_CLASS_NAME,
       studentId,
       studentName: studentNames[index]!,
       cells: Array.from({ length: taskCount }, (_, taskIndex) => {
@@ -96,44 +134,22 @@ function buildMergedRows(taskCount: number): MergedHeatmapResult['rows'] {
  */
 function buildSingleSourceMergedResult(): MergedHeatmapResult {
   const taskColumns: MergedHeatmapTaskColumn[] = [
-    {
-      taskKey: `${MERGED_DEF_1}::t1`,
-      taskId: 't1',
-      taskTitle: 'A1 Task 1',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A1_ID,
-      definitionKey: MERGED_DEF_1,
-      assignmentName: A1_NAME,
-    },
-    {
-      taskKey: `${MERGED_DEF_1}::t2`,
-      taskId: 't2',
-      taskTitle: 'A1 Task 2',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A1_ID,
-      definitionKey: MERGED_DEF_1,
-      assignmentName: A1_NAME,
-    },
-    {
-      taskKey: `${MERGED_DEF_1}::t3`,
-      taskId: 't3',
-      taskTitle: 'A1 Task 3',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A1_ID,
-      definitionKey: MERGED_DEF_1,
-      assignmentName: A1_NAME,
-    },
+    buildMergedTaskColumn(MERGED_DEF_1, A1_ID, A1_NAME, 't1', 'A1 Task 1'),
+    buildMergedTaskColumn(MERGED_DEF_1, A1_ID, A1_NAME, 't2', 'A1 Task 2'),
+    buildMergedTaskColumn(MERGED_DEF_1, A1_ID, A1_NAME, 't3', 'A1 Task 3'),
   ];
   return {
-    classId: 'class-1',
-    className: 'Class A',
+    classIds: [MERGED_CLASS_ID],
     sourceAssignments: [
-      { assignmentId: A1_ID, definitionKey: MERGED_DEF_1, assignmentName: A1_NAME },
+      {
+        classId: MERGED_CLASS_ID,
+        assignmentId: A1_ID,
+        definitionKey: MERGED_DEF_1,
+        assignmentName: A1_NAME,
+      },
     ],
     taskColumns,
+    selectedClassCount: 1,
     rows: buildMergedRows(taskColumns.length),
   };
 }
@@ -145,55 +161,29 @@ function buildSingleSourceMergedResult(): MergedHeatmapResult {
  */
 function buildTwoSourceMergedResult(): MergedHeatmapResult {
   const taskColumns: MergedHeatmapTaskColumn[] = [
-    {
-      taskKey: `${MERGED_DEF_1}::t1`,
-      taskId: 't1',
-      taskTitle: 'A1 Task 1',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A1_ID,
-      definitionKey: MERGED_DEF_1,
-      assignmentName: A1_NAME,
-    },
-    {
-      taskKey: `${MERGED_DEF_1}::t2`,
-      taskId: 't2',
-      taskTitle: 'A1 Task 2',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A1_ID,
-      definitionKey: MERGED_DEF_1,
-      assignmentName: A1_NAME,
-    },
-    {
-      taskKey: `${MERGED_DEF_2}::t3`,
-      taskId: 't3',
-      taskTitle: 'A2 Task 1',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A2_ID,
-      definitionKey: MERGED_DEF_2,
-      assignmentName: A2_NAME,
-    },
-    {
-      taskKey: `${MERGED_DEF_2}::t4`,
-      taskId: 't4',
-      taskTitle: 'A2 Task 2',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A2_ID,
-      definitionKey: MERGED_DEF_2,
-      assignmentName: A2_NAME,
-    },
+    buildMergedTaskColumn(MERGED_DEF_1, A1_ID, A1_NAME, 't1', 'A1 Task 1'),
+    buildMergedTaskColumn(MERGED_DEF_1, A1_ID, A1_NAME, 't2', 'A1 Task 2'),
+    buildMergedTaskColumn(MERGED_DEF_2, A2_ID, A2_NAME, 't3', 'A2 Task 1'),
+    buildMergedTaskColumn(MERGED_DEF_2, A2_ID, A2_NAME, 't4', 'A2 Task 2'),
   ];
   return {
-    classId: 'class-1',
-    className: 'Class A',
+    classIds: [MERGED_CLASS_ID],
     sourceAssignments: [
-      { assignmentId: A1_ID, definitionKey: MERGED_DEF_1, assignmentName: A1_NAME },
-      { assignmentId: A2_ID, definitionKey: MERGED_DEF_2, assignmentName: A2_NAME },
+      {
+        classId: MERGED_CLASS_ID,
+        assignmentId: A1_ID,
+        definitionKey: MERGED_DEF_1,
+        assignmentName: A1_NAME,
+      },
+      {
+        classId: MERGED_CLASS_ID,
+        assignmentId: A2_ID,
+        definitionKey: MERGED_DEF_2,
+        assignmentName: A2_NAME,
+      },
     ],
     taskColumns,
+    selectedClassCount: 1,
     rows: buildMergedRows(taskColumns.length),
   };
 }
@@ -206,36 +196,28 @@ function buildTwoSourceMergedResult(): MergedHeatmapResult {
  */
 function buildCollapsedMergedResult(): MergedHeatmapResult {
   const taskColumns: MergedHeatmapTaskColumn[] = [
-    {
-      taskKey: `${MERGED_DEF_SHARED}::t1`,
-      taskId: 't1',
-      taskTitle: 'Shared Task 1',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A1_ID,
-      definitionKey: MERGED_DEF_SHARED,
-      assignmentName: A1_NAME,
-    },
-    {
-      taskKey: `${MERGED_DEF_SHARED}::t2`,
-      taskId: 't2',
-      taskTitle: 'Shared Task 2',
-      averageContribution: { effectiveWeight: 1, includedInAverage: true },
-      includedInAttemptBaseline: true,
-      assignmentId: A1_ID,
-      definitionKey: MERGED_DEF_SHARED,
-      assignmentName: A1_NAME,
-    },
+    buildMergedTaskColumn(MERGED_DEF_SHARED, A1_ID, A1_NAME, 't1', 'Shared Task 1'),
+    buildMergedTaskColumn(MERGED_DEF_SHARED, A1_ID, A1_NAME, 't2', 'Shared Task 2'),
   ];
   return {
-    classId: 'class-1',
-    className: 'Class A',
+    classIds: [MERGED_CLASS_ID],
     // Both instances share the definition key — the signal set for a collapsed group.
     sourceAssignments: [
-      { assignmentId: A1_ID, definitionKey: MERGED_DEF_SHARED, assignmentName: A1_NAME },
-      { assignmentId: A2_ID, definitionKey: MERGED_DEF_SHARED, assignmentName: A2_NAME },
+      {
+        classId: MERGED_CLASS_ID,
+        assignmentId: A1_ID,
+        definitionKey: MERGED_DEF_SHARED,
+        assignmentName: A1_NAME,
+      },
+      {
+        classId: MERGED_CLASS_ID,
+        assignmentId: A2_ID,
+        definitionKey: MERGED_DEF_SHARED,
+        assignmentName: A2_NAME,
+      },
     ],
     taskColumns,
+    selectedClassCount: 1,
     rows: buildMergedRows(taskColumns.length),
   };
 }

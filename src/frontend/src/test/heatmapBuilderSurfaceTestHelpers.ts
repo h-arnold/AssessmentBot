@@ -6,16 +6,16 @@ import { HeatmapBuilderSurface } from '../features/taskHeatmap/HeatmapBuilderSur
 import { useHeatmapsPageData } from '../features/taskHeatmap/useHeatmapsPageData';
 import type { HeatmapsPageData } from '../features/taskHeatmap/useHeatmapsPageData';
 import type { HeatmapsSurfaceState } from '../features/taskHeatmap/heatmapsSurfaceState';
-import type { SelectionState } from '../features/taskHeatmap/selectionCascade';
+import { INITIAL_SELECTION_STATE } from '../features/taskHeatmap/selectionCascade';
+import { deriveHeatmapsSelectionOptions } from '../features/taskHeatmap/useHeatmapsSelectionModel';
 import type { MergedHeatmapResult } from '../services/dataAnalysis/heatmapAdapter.merged';
 import type { AssignmentDefinitionPartialsResponse } from '../services/assignmentDefinition/assignmentDefinitionPartials.zod';
 import type { ClassFull } from '../services/googleClassrooms/classDetail/classDetailService.zod';
-import type { UseQueryResult } from '@tanstack/react-query';
-import { createNotAttemptedMetricResult } from './dataAnalysis/fixtures';
 import {
   createHeatmapClassFull,
   createHeatmapDefinitionPartial,
   createHeatmapMergedResult,
+  createHeatmapMergedRow,
 } from './dataAnalysis/heatmapFixtures';
 
 export const PAGE_TITLE = pageContent.heatmaps.heading;
@@ -23,15 +23,9 @@ export const NO_CLASS_EMPTY_COPY = pageContent.heatmaps.noClassEmpty;
 export const NO_ASSIGNMENTS_EMPTY_COPY = pageContent.heatmaps.noAssignmentsEmpty;
 export const DISABLED_REASON = pageContent.heatmaps.selectionDisabledReason;
 export const SELECTOR_CONTROL_COUNT = 3;
-export const CLASS_PLACEHOLDER = 'Select a class';
+export const CLASS_PLACEHOLDER = 'Select classes';
 export const TOPICS_PLACEHOLDER = 'Select topics';
 export const ASSIGNMENTS_PLACEHOLDER = 'Select assignments';
-
-export const NOT_ATTEMPTED_CELL = {
-  completeness: createNotAttemptedMetricResult(),
-  accuracy: createNotAttemptedMetricResult(),
-  spag: createNotAttemptedMetricResult(),
-} as const;
 
 /**
  * Build a minimal merged heatmap fixture for surface rendering.
@@ -39,28 +33,16 @@ export const NOT_ATTEMPTED_CELL = {
  * @returns {MergedHeatmapResult} A small merged heatmap view-model fixture.
  */
 export function buildMergedResult(): MergedHeatmapResult {
-  return createHeatmapMergedResult({
-    classId: 'class-1',
-    className: 'Test Class 7A',
-    rows: [{ studentId: 's-1', studentName: 'Student One', cells: [NOT_ATTEMPTED_CELL] }],
+  const result = createHeatmapMergedResult({
+    classIds: ['class-1'],
+    selectedClassCount: 1,
+    rows: [createHeatmapMergedRow({ rowKey: 'class-1::s-1', classId: 'class-1' })],
   });
+  return {
+    ...result,
+    sourceAssignments: result.sourceAssignments.map((entry) => ({ ...entry, classId: 'class-1' })),
+  };
 }
-
-const MOCK_CLASS_QUERY = {
-  data: null,
-  isPending: false,
-  isError: false,
-  error: null,
-  isFetching: false,
-  isSuccess: false,
-  refetch: vi.fn(),
-} as unknown as UseQueryResult<ClassFull | null, Error>;
-
-/** Query result indicating that the class-full data is ready. */
-export const READY_CLASS_QUERY = {
-  ...MOCK_CLASS_QUERY,
-  isSuccess: true,
-} as unknown as UseQueryResult<ClassFull | null, Error>;
 
 /** Definition partials used to provide realistic assignment labels in selectors. */
 export const ASSIGNMENT_DEFINITION_PARTIALS: AssignmentDefinitionPartialsResponse = [
@@ -84,34 +66,105 @@ export const CLASS_FULL: ClassFull = createHeatmapClassFull({
 });
 
 /**
+ * Per-class query fixture fields mirrored from the real hook's page data,
+ * where `classFull` is a derivation of the first loaded document and the
+ * loaded set is the classes named in `classDocuments`.
+ */
+type HeatmapsClassQueryFields = Readonly<{
+  classFull: ClassFull | null;
+  classDocuments: ReadonlyArray<{ classId: string; classFull: ClassFull }>;
+  failedClassIds: readonly string[];
+}>;
+
+/**
+ * Derive the fixture's `classFull` from the first loaded document, mirroring
+ * the real hook: the caller's explicit document wins, then the first loaded
+ * entry, else null.
+ *
+ * @param {Partial<HeatmapsPageData>} overrides - The caller's fixture overrides.
+ * @param {HeatmapsClassQueryFields['classDocuments']} classDocuments - The loaded documents.
+ * @returns {ClassFull | null} The derived class document.
+ */
+function deriveFixtureClassFull(
+  overrides: Partial<HeatmapsPageData>,
+  classDocuments: HeatmapsClassQueryFields['classDocuments']
+): ClassFull | null {
+  return overrides.classFull ?? classDocuments[0]?.classFull ?? null;
+}
+
+/**
+ * Derive the per-class query fixture fields the way the real hook would, from
+ * the caller's overrides. `classFull` stays a derivation of the first loaded
+ * document, never a second source of truth.
+ *
+ * @param {Partial<HeatmapsPageData>} overrides - The caller's fixture overrides.
+ * @param {ClassFull | null} classFull - The caller's seed for `classDocuments`, null when none.
+ * @returns {HeatmapsClassQueryFields} The per-class query fields.
+ */
+function makeClassQueryFields(
+  overrides: Partial<HeatmapsPageData>,
+  classFull: ClassFull | null
+): HeatmapsClassQueryFields {
+  const classDocuments =
+    overrides.classDocuments ??
+    (classFull === null ? [] : [{ classId: classFull.classId, classFull }]);
+  return {
+    classFull: deriveFixtureClassFull(overrides, classDocuments),
+    classDocuments,
+    failedClassIds: overrides.failedClassIds ?? [],
+  };
+}
+
+/**
  * Create a complete page-data fixture with the supplied field overrides.
+ *
+ * @remarks
+ * The per-class query fields mirror the real hook: `classDocuments` holds one
+ * entry per loaded class and `classFull` derives from its first document (the
+ * caller's `classFull` seeds `classDocuments` unless overridden);
+ * `failedClassIds` starts empty, and failure and partial-load states pass the
+ * failed list explicitly.
  *
  * @param {Partial<HeatmapsPageData>} [overrides] Fields to override in the fixture.
  * @returns {HeatmapsPageData} A complete page-data fixture for the surface.
  */
 function makePageData(overrides: Partial<HeatmapsPageData> = {}): HeatmapsPageData {
-  const base: HeatmapsPageData = {
-    selection: {
-      classId: null,
-      topicKeys: [],
-      assignmentIds: [],
-    } as SelectionState,
-    classPartials: null,
+  const base: Omit<HeatmapsPageData, 'classDocuments' | 'failedClassIds'> = {
+    selection: INITIAL_SELECTION_STATE,
+    classOptions: [],
+    topicOptions: [],
+    definitionOptions: [],
     assignmentDefinitionPartials: null,
     classFull: null,
-    classFullQuery: MOCK_CLASS_QUERY,
-    analyserResult: null,
     mergedResult: null,
     mergedPreview: null,
     error: null,
     surfaceState: { status: 'ready' } as HeatmapsSurfaceState,
-    selectClass: vi.fn(),
+    selectClasses: vi.fn(),
     changeTopics: vi.fn(),
-    changeAssignments: vi.fn(),
+    changeDefinitions: vi.fn(),
     isRefreshing: false,
+    isClassPartialsLoading: false,
     refetch: vi.fn(),
   };
-  return { ...base, ...overrides };
+  const merged = { ...base, ...overrides };
+  const classQueryFields = makeClassQueryFields(overrides, merged.classFull);
+  // Mirror the real hook: the option lists derive from the fixture's datasets
+  // and selection, through the production derivation, unless the caller
+  // supplied a list explicitly.
+  const derived = deriveHeatmapsSelectionOptions(
+    null,
+    merged.assignmentDefinitionPartials,
+    classQueryFields.classDocuments.map((entry) => entry.classFull),
+    merged.selection.topicKeys
+  );
+  return {
+    ...merged,
+    ...classQueryFields,
+    classOptions: overrides.classOptions ?? derived.classOptions,
+    topicOptions: overrides.topicOptions ?? derived.topicOptions,
+    definitionOptions: overrides.definitionOptions ?? derived.definitionOptions,
+  };
 }
 
 const mockUseHeatmapsPageData = useHeatmapsPageData as unknown as ReturnType<typeof vi.fn>;

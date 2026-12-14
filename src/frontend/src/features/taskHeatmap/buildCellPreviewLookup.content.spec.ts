@@ -27,6 +27,7 @@ import type { CellPreviewLookup, CellPreviewData } from './buildCellPreviewLooku
 import {
   CANONICAL_READY_CELL,
   cloneCanonicalSlidesAssignment,
+  selectSubmissionStudentId,
 } from '@/test/taskHeatmap/previewFixtures';
 import { buildExpectedSourceUrl } from '@/test/taskHeatmap/buildCellPreviewLookupTestFixtures';
 
@@ -94,7 +95,7 @@ function expectCanonicalArtifactBody(
     uid: `${canonicalArtifact.uid.slice(0, -canonicalUidTaskSuffix.length)}-${item.taskId}`,
   };
 
-  const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+  const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
   const cellData = lookup.get(CANONICAL_READY_CELL.studentId)?.get(CANONICAL_READY_CELL.taskKey);
 
   expect(cellData).toBeDefined();
@@ -116,7 +117,7 @@ describe('buildCellPreviewLookup cell content', () => {
   it('builds CellPreviewData for the canonical TEXT submission artifact', () => {
     const assignment = cloneCanonicalSlidesAssignment();
     const submissionItem = canonicalSubmissionItem(assignment);
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
     const cellData: CellPreviewData | undefined = lookup
       .get(CANONICAL_READY_CELL.studentId)
       ?.get(CANONICAL_READY_CELL.taskKey);
@@ -145,7 +146,7 @@ describe('buildCellPreviewLookup cell content', () => {
     const item = canonicalSubmissionItem(assignment);
     item.artifact = { ...item.artifact, type: 'TABLE', content: LOCAL_TABLE_BODY };
 
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
     const cellData = lookup.get(CANONICAL_READY_CELL.studentId)?.get(CANONICAL_READY_CELL.taskKey);
 
     expect(cellData).toBeDefined();
@@ -172,7 +173,7 @@ describe('buildCellPreviewLookup cell content', () => {
     const item = canonicalSubmissionItem(assignment);
     item.assessments.accuracy = { score: 4, reasoning: LOCAL_ACCURACY_REASONING };
 
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
     const cellData = lookup.get(CANONICAL_READY_CELL.studentId)?.get(CANONICAL_READY_CELL.taskKey);
 
     expect(cellData).toBeDefined();
@@ -191,7 +192,7 @@ describe('buildCellPreviewLookup cell content', () => {
     delete item.assessments.accuracy;
     delete item.assessments.spag;
 
-    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment);
+    const lookup: CellPreviewLookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
     const cellData = lookup.get(CANONICAL_READY_CELL.studentId)?.get(CANONICAL_READY_CELL.taskKey);
 
     expect(cellData).toBeDefined();

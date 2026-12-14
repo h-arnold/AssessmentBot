@@ -1,26 +1,60 @@
 /**
  * Component tests for the Heatmaps selection bar (`HeatmapSelectionBar`).
  *
- * GREEN: the component is fully implemented. These tests pin the review (L-1)
- * contract that an assignment whose `definitionKey` has no resolvable
- * `assignmentDefinitionPartial` is omitted from the topic/assignment selectors
- * AND a `warn` is emitted via `logFrontendEvent` (the SPEC-mandated diagnostic).
+ * The suites pin the multi-class selection contract:
  *
- * They also pin the select-all header guards (a header only applies to a control with
- * more than one option) and the search-query outcomes that the controlled `searchValue`
- * contract in `docs/plans/SPEC.md` decision 5 owns.
+ * - the Classes control renders the selection model's class options as checkbox
+ *   options sorted by display label and delegates every change to the selection
+ *   model's class action, including query-scoped select-all and select-none;
+ * - the Assignments control binds `definitionKeys` and renders one option per
+ *   definition, so a definition with several instances in the loaded class
+ *   appears once;
+ * - the controlled search-query outcomes for the dependent controls (the
+ *   dependent reason nodes' state matrix lives in the co-located sibling
+ *   `HeatmapSelectionBar.dependentsReason.spec.tsx`);
+ * - an assignment whose `definitionKey` has no resolvable partial is omitted
+ *   from the selectors and warned about via `logFrontendEvent` exactly once
+ *   by this component (the option-list owner); the selection model omits
+ *   silently.
+ *
+ * Fixtures come from the canonical synthetic `medium` profile (class partials,
+ * definition partials and the loaded class document); expectations are derived
+ * from the committed corpus records, so the suites stay current when the corpus
+ * regenerates. Deliberate boundary inputs (an unresolvable definition key) are
+ * local clones of the corpus records. The render harness, corpus expectations
+ * and the `ResizeObserver` double are shared through
+ * `@/test/taskHeatmap/heatmapSelectionBarHarness`.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderWithFrontendProviders } from '@/test/renderWithFrontendProviders';
+import {
+  ASSIGNMENTS_PLACEHOLDER,
+  CLASS_PLACEHOLDER,
+  TOPICS_PLACEHOLDER,
+} from '@/test/heatmapBuilderSurfaceTestHelpers';
+import {
+  BOUNDARY_ASSIGNMENT_ID,
+  CLASS_LABELS_SORTED,
+  combobox,
+  EXPECTED_DEFINITION_OPTIONS,
+  EXPECTED_TOPIC_OPTIONS,
+  LayoutResizeObserver,
+  LOADED_CLASS_FULL,
+  LOADED_CLASS_ID,
+  makeClassWithUnresolvableDefinition,
+  readHeatmapsSelectionProbe,
+  renderSelectionBar,
+  REPEATED_DEFINITION,
+  resolveClassOptionId,
+  SECOND_BOUNDARY_ASSIGNMENT_ID,
+  SECOND_LOADED_CLASS_FULL,
+  SECOND_LOADED_CLASS_ID,
+  selectWrapper,
+} from '@/test/taskHeatmap/heatmapSelectionBarHarness';
 import { requireElement } from '@/test/shared/domGuards';
-import { HeatmapSelectionBar } from './HeatmapSelectionBar';
 import type { SelectionState } from './selectionCascade';
-import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
-import type { ClassPartial } from '@/services/googleClassrooms/classPartialsService';
-import type { AssignmentDefinitionPartialsResponse } from '@/services/assignmentDefinition/assignmentDefinitionPartials.zod';
 
 const { mockLogFrontendEvent } = vi.hoisted(() => ({ mockLogFrontendEvent: vi.fn() }));
 
@@ -31,163 +65,21 @@ vi.mock('@/logging/frontendLogger', () => {
   };
 });
 
-/** The single class ID used across the fixtures below. */
-const CLASS_ID = 'class-1';
+/** Class option labels, destructured for readable assertions. */
+const [unnamedClassLabel, secondClassLabel, thirdClassLabel] = CLASS_LABELS_SORTED;
 
-/**
- * Build a `ClassFull` with two assignments: one whose `definitionKey` resolves
- * to a partial, and one whose `definitionKey` has no resolvable partial.
- *
- * @returns {ClassFull} A class-full fixture.
- */
-function makeClassFull(): ClassFull {
-  return {
-    classId: CLASS_ID,
-    className: 'Class 1',
-    cohortKey: null,
-    courseLength: 1,
-    yearGroupKey: 'yg',
-    classOwner: null,
-    teachers: [],
-    active: true,
-    students: [{ id: 's1', name: 'S1', email: 's1@test.com' }],
-    assignments: [
-      {
-        assignmentId: 'a-resolvable',
-        assignmentDefinitionKey: 'def1',
-        updatedAt: '2025-01-01T00:00:00.000Z',
-      },
-      {
-        assignmentId: 'a-missing',
-        assignmentDefinitionKey: 'def-missing',
-        updatedAt: '2025-01-01T00:00:00.000Z',
-      },
-    ],
-  } as unknown as ClassFull;
-}
+/** The class IDs behind the two class options the selection suites exercise. */
+const SECOND_CLASS_ID = resolveClassOptionId(secondClassLabel);
+const THIRD_CLASS_ID = resolveClassOptionId(thirdClassLabel);
 
-/**
- * Build the warm-up class-partials fixture.
- *
- * @returns {ClassPartial[]} A class-partials fixture.
- */
-function makeClassPartials(): ClassPartial[] {
-  return [
-    {
-      classId: CLASS_ID,
-      className: 'Class 1',
-      cohortKey: null,
-      courseLength: 1,
-      yearGroupKey: 'yg',
-      classOwner: null,
-      teachers: [],
-      active: true,
-    } as unknown as ClassPartial,
-  ];
-}
+/** Definition options, destructured for readable assertions. */
+const [firstDefinitionOption, secondDefinitionOption] = EXPECTED_DEFINITION_OPTIONS;
 
-/**
- * Build an `AssignmentDefinitionPartialsResponse` that resolves only `def1`,
- * deliberately omitting `def-missing`.
- *
- * @returns {AssignmentDefinitionPartialsResponse} A partials registry fixture.
- */
-function makePartials(): AssignmentDefinitionPartialsResponse {
-  return [
-    {
-      definitionKey: 'def1',
-      primaryTitle: 'Resolvable',
-      primaryTopic: 'Topic One',
-      primaryTopicKey: 'topic-1',
-      yearGroupKey: 'yg',
-      yearGroupLabel: 'Year 7',
-      alternateTitles: [],
-      alternateTopics: [],
-      documentType: 'doc',
-      referenceDocumentId: null,
-      templateDocumentId: null,
-      assignmentWeighting: 1,
-      tasks: [],
-      createdAt: null,
-      updatedAt: null,
-    },
-  ] as unknown as AssignmentDefinitionPartialsResponse;
-}
+/** Topic options, destructured for readable assertions. */
+const [firstTopicOption] = EXPECTED_TOPIC_OPTIONS;
 
-/** A controlled, class-selected selection state. */
-const selection: SelectionState = {
-  classId: CLASS_ID,
-  topicKeys: [],
-  assignmentIds: [],
-} as SelectionState;
-
-/** Width the layout double reports for the tags container, in pixels. */
-const LAYOUT_CONTAINER_WIDTH_PX = 500;
-
-/** Width the layout double reports for each rendered tag, in pixels. */
-const LAYOUT_ITEM_WIDTH_PX = 50;
-
-/**
- * Layout-aware `ResizeObserver` double for the responsive tag overflow.
- *
- * @remarks
- * happy-dom reports every element width as `0`, so `maxTagCount="responsive"` collapses
- * the selected values into a `+ N …` rest tag and the real tag remove controls never
- * render. This double reports a 500px container and 50px tags so the tags stay visible.
- * `@rc-component/resize-observer` caches one observer instance per module, so the stub
- * must be installed before the first render in this file.
- */
-class LayoutResizeObserver {
-  private readonly callback: ResizeObserverCallback;
-
-  /**
-   * Create the double for one cached observer instance.
-   *
-   * @param {ResizeObserverCallback} callback - The observer callback.
-   */
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-  }
-
-  /**
-   * Report the measured width for an observed element on the next microtask.
-   *
-   * @param {Element} element - The observed element.
-   * @returns {void}
-   */
-  observe(element: Element): void {
-    const isContainer = element.classList.contains('ant-select-selection-overflow');
-    const width = isContainer ? LAYOUT_CONTAINER_WIDTH_PX : LAYOUT_ITEM_WIDTH_PX;
-    Object.defineProperties(element, {
-      clientWidth: { configurable: true, value: width },
-      offsetWidth: { configurable: true, value: width },
-    });
-    queueMicrotask(() => {
-      this.callback(
-        [{ target: element } as unknown as ResizeObserverEntry],
-        this as unknown as ResizeObserver
-      );
-    });
-  }
-
-  /**
-   * Stop observing an element (no measurement state is retained).
-   *
-   * @returns {void}
-   */
-  unobserve(): void {
-    return;
-  }
-
-  /**
-   * Drop every observation (no measurement state is retained).
-   *
-   * @returns {void}
-   */
-  disconnect(): void {
-    return;
-  }
-}
+/** The empty selection the selection-outcome suites start from. */
+const EMPTY_SELECTION: SelectionState = { classIds: [], topicKeys: [], definitionKeys: [] };
 
 let user: ReturnType<typeof userEvent.setup>;
 
@@ -198,221 +90,229 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.resetAllMocks();
 });
 
-/**
- * Render the selection bar with the supplied selection behind no-op callbacks.
- *
- * @param {SelectionState} barSelection - The selection rendered by the bar.
- * @returns {void}
- */
-function renderBarWithSelection(barSelection: SelectionState): void {
-  renderWithFrontendProviders(
-    <HeatmapSelectionBar
-      selection={barSelection}
-      classPartials={makeClassPartials()}
-      assignmentDefinitionPartials={makePartials()}
-      classFull={makeClassFull()}
-      onSelectClass={vi.fn()}
-      onChangeTopics={vi.fn()}
-      onChangeAssignments={vi.fn()}
-    />
-  );
-}
+describe('HeatmapSelectionBar — classes control', () => {
+  it('lists the class partials as checkbox options sorted by display label', async () => {
+    renderSelectionBar({ initialSelection: EMPTY_SELECTION, classFull: null });
 
-/**
- * Resolve the Ant Design Select wrapper that owns a combobox.
- *
- * @param {HTMLElement} comboboxElement - The labelled combobox input.
- * @returns {HTMLElement} The owning `.ant-select` element.
- */
-function selectWrapper(comboboxElement: HTMLElement): HTMLElement {
-  return requireElement(comboboxElement.closest('.ant-select'), 'Expected the Select wrapper.');
-}
+    await user.click(combobox('Classes'));
 
-describe('HeatmapSelectionBar — omitted-assignment warn (L-1)', () => {
-  beforeEach(() => {
-    mockLogFrontendEvent.mockClear();
+    const options = screen.getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([...CLASS_LABELS_SORTED]);
+    for (const label of CLASS_LABELS_SORTED) {
+      const option = screen.getByRole('option', { name: label });
+      expect(within(option).getByRole('checkbox')).toBeInTheDocument();
+    }
   });
 
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
+  it('renders the selected classes as tags in selection order', async () => {
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [SECOND_CLASS_ID, THIRD_CLASS_ID],
+        topicKeys: [],
+        definitionKeys: [],
+      },
+      classFull: null,
+    });
 
-  it('emits a warn and omits the assignment whose definitionKey has no resolvable partial', async () => {
-    renderWithFrontendProviders(
-      <HeatmapSelectionBar
-        selection={selection}
-        classPartials={makeClassPartials()}
-        assignmentDefinitionPartials={makePartials()}
-        classFull={makeClassFull()}
-        onSelectClass={vi.fn()}
-        onChangeTopics={vi.fn()}
-        onChangeAssignments={vi.fn()}
-      />
-    );
-
-    // The warn must fire (ID is deduped per ref guard, so it fires once on first render).
+    const classes = combobox('Classes');
+    // The responsive tag overflow measures through the ResizeObserver double's microtask.
     await waitFor(() => {
-      expect(mockLogFrontendEvent).toHaveBeenCalledWith(
-        'warn',
-        expect.objectContaining({
-          context: 'HeatmapSelectionBar',
-          metadata: expect.objectContaining({ assignmentId: 'a-missing' }),
-        })
-      );
+      expect(within(selectWrapper(classes)).getByTitle(secondClassLabel)).toBeInTheDocument();
     });
-
-    // The warn is the SPEC-mandated diagnostic for an omitted assignment whose
-    // definitionKey has no resolvable partial; antd Select options are virtualized
-    // (only rendered when the dropdown is open), so the omission is asserted via
-    // this warn rather than by scanning DOM option text.
+    expect(within(selectWrapper(classes)).getByTitle(thirdClassLabel)).toBeInTheDocument();
   });
 
-  it('does not warn when every assignment has a resolvable partial', async () => {
-    const allResolvableClassFull = makeClassFull();
-    // Replace the assignments so both resolve.
-    (allResolvableClassFull.assignments as ClassFull['assignments']).forEach((assignment) => {
-      assignment.assignmentDefinitionKey = 'def1';
+  it('selects every clicked class in click order', async () => {
+    renderSelectionBar({ initialSelection: EMPTY_SELECTION, classFull: null });
+
+    await user.click(combobox('Classes'));
+    await user.click(screen.getByRole('option', { name: secondClassLabel }));
+    await user.click(screen.getByRole('option', { name: thirdClassLabel }));
+
+    // The selection must hold both classes in click order.
+    expect(readHeatmapsSelectionProbe().classIds).toEqual([SECOND_CLASS_ID, THIRD_CLASS_ID]);
+  });
+
+  it('unions only the class options matching the current query when select-all is activated', async () => {
+    renderSelectionBar({ initialSelection: EMPTY_SELECTION, classFull: null });
+
+    const classes = combobox('Classes');
+    await user.click(classes);
+    await user.type(classes, secondClassLabel);
+
+    expect(screen.getByRole('option', { name: secondClassLabel })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: unnamedClassLabel })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select all classes' }));
+
+    // Only the query-matching class joins the selection.
+    expect(readHeatmapsSelectionProbe().classIds).toEqual([SECOND_CLASS_ID]);
+    expect(classes).toHaveValue(secondClassLabel);
+    expect(screen.getByRole('option', { name: secondClassLabel })).toBeInTheDocument();
+  });
+
+  it('clears classes, topics and definitions when select-none is activated', async () => {
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [SECOND_CLASS_ID, THIRD_CLASS_ID],
+        topicKeys: [],
+        definitionKeys: [firstDefinitionOption.value],
+      },
     });
 
-    renderWithFrontendProviders(
-      <HeatmapSelectionBar
-        selection={selection}
-        classPartials={makeClassPartials()}
-        assignmentDefinitionPartials={makePartials()}
-        classFull={allResolvableClassFull}
-        onSelectClass={vi.fn()}
-        onChangeTopics={vi.fn()}
-        onChangeAssignments={vi.fn()}
-      />
-    );
+    await user.click(combobox('Classes'));
+    await user.click(screen.getByRole('button', { name: 'Select none classes' }));
 
-    // No omitted ids → no warn fired.
-    await waitFor(() => {
-      expect(mockLogFrontendEvent).not.toHaveBeenCalled();
-    });
+    // Clearing all classes resets the whole selection.
+    const selection = readHeatmapsSelectionProbe();
+    expect(selection.classIds).toEqual([]);
+    expect(selection.topicKeys).toEqual([]);
+    expect(selection.definitionKeys).toEqual([]);
   });
 });
 
-describe('HeatmapSelectionBar — select-all header guards', () => {
-  it('does not render the header on a multi-select listing a single option', async () => {
-    // This fixture resolves one topic and one assignment, so neither multi-select
-    // reaches the >1-option threshold that makes the header applicable.
-    renderWithFrontendProviders(
-      <HeatmapSelectionBar
-        selection={selection}
-        classPartials={makeClassPartials()}
-        assignmentDefinitionPartials={makePartials()}
-        classFull={makeClassFull()}
-        onSelectClass={vi.fn()}
-        onChangeTopics={vi.fn()}
-        onChangeAssignments={vi.fn()}
-      />
+describe('HeatmapSelectionBar — assignments bind definitions', () => {
+  it('renders one option per definition, deduplicated across the loaded class instances', async () => {
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID],
+        topicKeys: [],
+        definitionKeys: [firstDefinitionOption.value],
+      },
+    });
+
+    await user.click(combobox('Assignments'));
+
+    const options = screen.getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual(
+      EXPECTED_DEFINITION_OPTIONS.map((option) => option.label)
     );
-
-    await user.click(screen.getByRole('combobox', { name: /topics/i }));
-
-    expect(screen.getByRole('option', { name: 'Topic One' })).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: /select all/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /select none/i })).not.toBeInTheDocument();
-
-    await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('combobox', { name: /assignments/i }));
-
-    expect(screen.getByRole('option', { name: 'Resolvable' })).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: /select all/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /select none/i })).not.toBeInTheDocument();
+    // A definition with several instances in the loaded class still appears once.
+    expect(screen.getAllByRole('option', { name: REPEATED_DEFINITION.label })).toHaveLength(1);
   });
 
-  it('does not render the header on the single-select class control', async () => {
-    const classPartials = [
-      ...makeClassPartials(),
-      {
-        ...makeClassPartials()[0],
-        classId: 'class-2',
-        className: 'Class 2',
-      } as unknown as ClassPartial,
-    ];
+  it('reflects definitionKeys in the option checkboxes and delegates changes to the model action', async () => {
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID],
+        topicKeys: [],
+        definitionKeys: [firstDefinitionOption.value],
+      },
+    });
 
-    renderWithFrontendProviders(
-      <HeatmapSelectionBar
-        selection={selection}
-        classPartials={classPartials}
-        assignmentDefinitionPartials={makePartials()}
-        classFull={makeClassFull()}
-        onSelectClass={vi.fn()}
-        onChangeTopics={vi.fn()}
-        onChangeAssignments={vi.fn()}
-      />
-    );
+    await user.click(combobox('Assignments'));
 
-    await user.click(screen.getByRole('combobox', { name: /^class$/i }));
+    const selectedOption = screen.getByRole('option', { name: firstDefinitionOption.label });
+    expect(within(selectedOption).getByRole('checkbox')).toBeChecked();
+    const unselectedOption = screen.getByRole('option', { name: secondDefinitionOption.label });
+    expect(within(unselectedOption).getByRole('checkbox')).not.toBeChecked();
 
-    // Two class options are listed, so a generic header implementation would show here.
-    expect(screen.getByRole('option', { name: 'Class 2' })).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: /select all/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /select none/i })).not.toBeInTheDocument();
+    await user.click(unselectedOption);
+
+    // The click order extends definitionKeys.
+    expect(readHeatmapsSelectionProbe().definitionKeys).toEqual([
+      firstDefinitionOption.value,
+      secondDefinitionOption.value,
+    ]);
+  });
+});
+
+describe('HeatmapSelectionBar — control copy', () => {
+  it('shows the plural class label with the shared placeholder copy', () => {
+    renderSelectionBar({ initialSelection: EMPTY_SELECTION, classFull: null });
+
+    expect(screen.getByText('Classes')).toBeInTheDocument();
+    expect(combobox('Classes')).toBeInTheDocument();
+    expect(screen.getByText('Topics')).toBeInTheDocument();
+    expect(screen.getByText('Assignments')).toBeInTheDocument();
+    expect(screen.getByText(CLASS_PLACEHOLDER)).toBeInTheDocument();
+    expect(screen.getByText(TOPICS_PLACEHOLDER)).toBeInTheDocument();
+    expect(screen.getByText(ASSIGNMENTS_PLACEHOLDER)).toBeInTheDocument();
   });
 });
 
 describe('HeatmapSelectionBar — search query outcomes', () => {
   it('clears the query when an option is selected', async () => {
-    renderBarWithSelection(selection);
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+    });
 
-    const topics = screen.getByRole('combobox', { name: /topics/i });
+    const topics = combobox('Topics');
     await user.click(topics);
-    await user.type(topics, 'Topic');
-    await user.click(screen.getByRole('option', { name: 'Topic One' }));
+    await user.type(topics, firstTopicOption.label);
+    await user.click(screen.getByRole('option', { name: firstTopicOption.label }));
 
     expect(topics).toHaveValue('');
   });
 
   it('keeps the query when a selected option is deselected from the open dropdown', async () => {
-    renderBarWithSelection({ classId: CLASS_ID, topicKeys: ['topic-1'], assignmentIds: [] });
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID],
+        topicKeys: [firstTopicOption.value],
+        definitionKeys: [],
+      },
+    });
 
-    const topics = screen.getByRole('combobox', { name: /topics/i });
+    const topics = combobox('Topics');
     await user.click(topics);
-    await user.type(topics, 'Topic');
-    await user.click(screen.getByRole('option', { name: 'Topic One' }));
+    await user.type(topics, firstTopicOption.label);
+    await user.click(screen.getByRole('option', { name: firstTopicOption.label }));
 
-    expect(topics).toHaveValue('Topic');
+    expect(topics).toHaveValue(firstTopicOption.label);
   });
 
   it('keeps the query when the dropdown is reopened after focus loss', async () => {
-    renderBarWithSelection(selection);
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+    });
 
-    const topics = screen.getByRole('combobox', { name: /topics/i });
+    const topics = combobox('Topics');
     await user.click(topics);
-    await user.type(topics, 'Topic');
+    await user.type(topics, firstTopicOption.label);
     await user.tab();
     await user.click(topics);
 
-    expect(topics).toHaveValue('Topic');
+    expect(topics).toHaveValue(firstTopicOption.label);
   });
 
   it('keeps the query when the selection is cleared with the allow-clear control', async () => {
-    renderBarWithSelection({ classId: CLASS_ID, topicKeys: ['topic-1'], assignmentIds: [] });
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID],
+        topicKeys: [firstTopicOption.value],
+        definitionKeys: [],
+      },
+    });
 
-    const topics = screen.getByRole('combobox', { name: /topics/i });
+    const topics = combobox('Topics');
     await user.click(topics);
-    await user.type(topics, 'Topic');
+    await user.type(topics, firstTopicOption.label);
     const clearControl = requireElement(
       selectWrapper(topics).querySelector('.ant-select-clear'),
       'Expected the allow-clear control.'
     );
     await user.click(clearControl);
 
-    expect(topics).toHaveValue('Topic');
+    expect(topics).toHaveValue(firstTopicOption.label);
   });
 
   it('keeps the query when a selected tag is removed', async () => {
-    renderBarWithSelection({ classId: CLASS_ID, topicKeys: ['topic-1'], assignmentIds: [] });
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID],
+        topicKeys: [firstTopicOption.value],
+        definitionKeys: [],
+      },
+    });
 
-    const topics = screen.getByRole('combobox', { name: /topics/i });
+    const topics = combobox('Topics');
     await user.click(topics);
-    await user.type(topics, 'Topic');
-    const tag = within(selectWrapper(topics)).getByTitle('Topic One');
+    await user.type(topics, firstTopicOption.label);
+    const tag = within(selectWrapper(topics)).getByTitle(firstTopicOption.label);
     await user.click(
       requireElement(
         tag.querySelector('.ant-select-selection-item-remove'),
@@ -420,6 +320,153 @@ describe('HeatmapSelectionBar — search query outcomes', () => {
       )
     );
 
-    expect(topics).toHaveValue('Topic');
+    expect(topics).toHaveValue(firstTopicOption.label);
+  });
+});
+
+describe('HeatmapSelectionBar — classes control busy states', () => {
+  it('disables the Classes control with a loading indicator while the warm-up class-partials dataset is loading', () => {
+    renderSelectionBar({
+      initialSelection: EMPTY_SELECTION,
+      classFull: null,
+      isClassPartialsLoading: true,
+    });
+
+    const classes = combobox('Classes');
+    expect(classes).toBeDisabled();
+    expect(selectWrapper(classes)).toHaveClass('ant-select-loading');
+  });
+
+  it('keeps the Classes control enabled with a loading indicator while a selected class query is pending and no document has loaded', () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+      classFull: null,
+      isAnySelectedClassPending: true,
+    });
+
+    const classes = combobox('Classes');
+    expect(classes).toBeEnabled();
+    expect(selectWrapper(classes)).toHaveClass('ant-select-loading');
+  });
+
+  it('keeps the Classes control enabled with a loading indicator while another selected class query is pending', () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+      isAnySelectedClassPending: true,
+    });
+
+    const classes = combobox('Classes');
+    expect(classes).toBeEnabled();
+    expect(selectWrapper(classes)).toHaveClass('ant-select-loading');
+  });
+
+  it('renders the Classes control enabled and not loading once every selected class has settled as failed', () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+      classFull: null,
+      allSelectedClassesFailed: true,
+    });
+
+    const classes = combobox('Classes');
+    expect(classes).toBeEnabled();
+    expect(selectWrapper(classes)).not.toHaveClass('ant-select-loading');
+  });
+});
+
+describe('HeatmapSelectionBar — omitted-definition warn', () => {
+  beforeEach(() => {
+    mockLogFrontendEvent.mockClear();
+  });
+
+  it('emits a warn and omits the assignment whose definitionKey has no resolvable partial', async () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+      classFull: makeClassWithUnresolvableDefinition(LOADED_CLASS_FULL),
+    });
+
+    // The warn is the SPEC-mandated diagnostic for an omitted assignment; antd Select
+    // options are virtualized (only rendered when the dropdown is open), so the
+    // omission is asserted via this warn rather than by scanning DOM option text.
+    // The ref guard fires it once per assignment id, and the bar is the single
+    // owner of this diagnostic (the selection model omits silently).
+    await waitFor(() => {
+      expect(mockLogFrontendEvent).toHaveBeenCalledWith(
+        'warn',
+        expect.objectContaining({
+          context: 'HeatmapSelectionBar',
+          metadata: expect.objectContaining({ assignmentId: BOUNDARY_ASSIGNMENT_ID }),
+        })
+      );
+    });
+    expect(mockLogFrontendEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns once for an assignment omitted from a second loaded class document', async () => {
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID, SECOND_LOADED_CLASS_ID],
+        topicKeys: [],
+        definitionKeys: [],
+      },
+      classDocuments: [
+        { classId: LOADED_CLASS_ID, classFull: LOADED_CLASS_FULL },
+        {
+          classId: SECOND_LOADED_CLASS_ID,
+          classFull: makeClassWithUnresolvableDefinition(SECOND_LOADED_CLASS_FULL),
+        },
+      ],
+    });
+
+    // The scan covers every loaded class document, not just the first, so the
+    // second document's omission is warned even though the first resolves cleanly.
+    await waitFor(() => {
+      expect(mockLogFrontendEvent).toHaveBeenCalledWith(
+        'warn',
+        expect.objectContaining({
+          context: 'HeatmapSelectionBar',
+          metadata: expect.objectContaining({ assignmentId: SECOND_BOUNDARY_ASSIGNMENT_ID }),
+        })
+      );
+    });
+    expect(mockLogFrontendEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('never re-warns for the same assignment across renders', async () => {
+    renderSelectionBar({
+      initialSelection: {
+        classIds: [LOADED_CLASS_ID, SECOND_LOADED_CLASS_ID],
+        topicKeys: [],
+        definitionKeys: [],
+      },
+      classDocuments: [
+        { classId: LOADED_CLASS_ID, classFull: LOADED_CLASS_FULL },
+        {
+          classId: SECOND_LOADED_CLASS_ID,
+          classFull: makeClassWithUnresolvableDefinition(SECOND_LOADED_CLASS_FULL),
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(mockLogFrontendEvent).toHaveBeenCalledTimes(1);
+    });
+
+    // A selection change re-renders the bar; the idempotency guard must not
+    // re-warn for the already-reported assignment.
+    await user.click(combobox('Topics'));
+    await user.click(screen.getByRole('option', { name: firstTopicOption.label }));
+
+    expect(mockLogFrontendEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not warn when every assignment has a resolvable partial', async () => {
+    renderSelectionBar({
+      initialSelection: { classIds: [LOADED_CLASS_ID], topicKeys: [], definitionKeys: [] },
+    });
+
+    // No omitted ids → no warn fired.
+    await waitFor(() => {
+      expect(mockLogFrontendEvent).not.toHaveBeenCalled();
+    });
   });
 });

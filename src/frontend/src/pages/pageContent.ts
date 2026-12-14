@@ -18,10 +18,12 @@ export const pageContent = {
   },
   heatmaps: {
     heading: 'Heatmaps',
-    summary: 'Build task heatmaps by selecting a class, topics, and assignments.',
-    noClassEmpty: 'Select a class to build a heatmap.',
+    summary: 'Build task heatmaps by selecting classes, topics, and assignments.',
+    noClassEmpty: 'Select one or more classes to build a heatmap.',
     noAssignmentsEmpty: 'Select one or more assignments to build a heatmap.',
-    selectionDisabledReason: 'Select a class first',
+    selectionDisabledReason: 'Select at least one class first',
+    selectionLoadingReason: 'Loading class data',
+    selectionUnavailableReason: 'No class data available',
   },
   settings: {
     heading: 'Settings',

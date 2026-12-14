@@ -7,11 +7,16 @@
  * per-spec harness, so it stays free of registration side effects.
  */
 
+import { createElement, type JSX, type ReactNode } from 'react';
+import { App } from 'antd';
 import type { QueryClient } from '@tanstack/react-query';
 import type { StartupWarmupDatasetKey } from '@/query/sharedQueries';
 import { createTestWrapper } from '@/test/heatmapsPageDataFixtures';
 import { createTestQueryClient } from '@/test/dataAnalysis/heatmapFixtures';
-import { createReadyHeatmapsDatasetResult } from './hookMockFactories';
+import {
+  createReadyHeatmapsDatasetResult,
+  installStabilisedUseQueriesMock,
+} from './hookMockFactories';
 import {
   heatmapsPageDataMockHandles,
   type HeatmapsPageDataMockHandles,
@@ -38,34 +43,42 @@ export const heatmapsPageDataMocks = getMockHandles();
 /**
  * Installs the dynamic query mock, including React Query's combine callback.
  *
+ * @remarks
+ * Delegates to the shared `QueriesObserver`-mirroring installer: per-query
+ * results and the `combine` output keep their identities while their contents
+ * are unchanged, as the real `useQueries` provides, so the hook's memo chain
+ * does not re-run on an unrelated render.
+ *
  * @returns {void}
  */
 export function installUseQueriesMock(): void {
   const { mockUseQueries: useQueriesMock, mockUseQuery: useQueryMock } = heatmapsPageDataMocks;
-  useQueriesMock.mockImplementation(
-    (options: {
-      queries: ReadonlyArray<unknown>;
-      combine?: (results: ReadonlyArray<unknown>) => unknown;
-    }) => {
-      const results = options.queries.map((query) => useQueryMock(query));
-      return typeof options.combine === 'function' ? options.combine(results) : results;
-    }
-  );
+  installStabilisedUseQueriesMock(useQueriesMock, useQueryMock);
 }
 
 /**
  * Creates a fresh query client and its `renderHook` wrapper, then installs the
- * dynamic query mock.
+ * dynamic query mock. The wrapper mounts the real Ant Design `App` host the
+ * hook needs to publish its partial-class notice through `App.useApp()`.
  *
  * @returns {object} The query client and its wrapper component.
  */
 export function createHeatmapsPageDataHarness(): {
   queryClient: QueryClient;
-  wrapper: ReturnType<typeof createTestWrapper>;
+  wrapper: (properties: Readonly<{ children: ReactNode }>) => JSX.Element;
 } {
   const queryClient = createTestQueryClient();
   installUseQueriesMock();
-  return { queryClient, wrapper: createTestWrapper(queryClient) };
+  const queryWrapper = createTestWrapper(queryClient);
+  /**
+   * Wraps the query provider in the real App notification host.
+   * @param {Readonly<{children: ReactNode}>} properties - The hook consumer.
+   * @returns {JSX.Element} The hosted tree.
+   */
+  function AppHostedWrapper(properties: Readonly<{ children: ReactNode }>): JSX.Element {
+    return createElement(App, null, createElement(queryWrapper, null, properties.children));
+  }
+  return { queryClient, wrapper: AppHostedWrapper };
 }
 
 /**

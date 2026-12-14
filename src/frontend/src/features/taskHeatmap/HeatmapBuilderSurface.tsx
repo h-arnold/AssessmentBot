@@ -19,7 +19,7 @@
  *      shape-matched `Skeleton` (avoids flashing empty while the adapter resolves)
  *
  * The rank is derived from the hook's discriminated `surfaceState` plus the
- * `selection` (class/assignment presence). Because the hook already encodes the
+ * `selection` (class/definition presence). Because the hook already encodes the
  * blocking-vs-loading-vs-ready precedence, the surface only needs to branch on
  * that one derived state and the two selection booleans — no second, conflicting
  * readiness calculation lives here.
@@ -31,6 +31,7 @@
  */
 
 import type { JSX } from 'react';
+import { useMemo } from 'react';
 import { Alert, Button, Card, Empty, Flex, Result, Skeleton } from 'antd';
 import { RefreshCw } from 'lucide-react';
 import { PageTitleCard, PageNavCard } from '@/components/PageHeader/PageHeader';
@@ -45,6 +46,8 @@ import {
   type HeatmapSelectionSummaryResult,
 } from './useHeatmapSelectionSummary';
 import type { HeatmapsPageError } from './heatmapsSurfaceState';
+import type { SelectionState } from './selectionCascade';
+import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { BlockingConfig } from '@/errors/blockingConfig';
 import { resolveBlockingResultConfig } from '@/errors/blockingConfig';
 
@@ -75,6 +78,16 @@ const HEATMAPS_BLOCKING_CONFIG: Record<HeatmapsPageError['type'], BlockingConfig
     retryable: true,
   },
   analyserError: { status: 'warning', title: 'Analysis failed', retryable: true },
+  allClassesFailed: {
+    status: 'warning',
+    title: 'We could not analyse the selected classes',
+    retryable: true,
+  },
+  heatmapAssemblyError: {
+    status: 'warning',
+    title: 'The heatmap could not be built',
+    retryable: true,
+  },
 };
 
 /**
@@ -159,6 +172,47 @@ function SelectionSummary({
 }
 
 /**
+ * Whether every selected class has settled as failed with no cached document:
+ * the dependents' reason switches from the loading copy to the unavailable copy.
+ *
+ * @param {SelectionState} selection - The current selection state.
+ * @param {ReadonlySet<string>} failedClassIds - IDs of the selected classes
+ *   settled with no document.
+ * @returns {boolean} `true` when classes are selected, none loaded and all failed.
+ */
+function areAllSelectedClassesFailed(
+  selection: SelectionState,
+  failedClassIds: ReadonlySet<string>
+): boolean {
+  return (
+    selection.classIds.length > 0 &&
+    selection.classIds.every((classId) => failedClassIds.has(classId))
+  );
+}
+
+/**
+ * Derive the builder card's title: the selected class's name when exactly one
+ * class is selected, its document is loaded and its name is non-null;
+ * otherwise the page heading (the null-name case falls through to the heading,
+ * never a raw fallback label for the missing name).
+ *
+ * @param {number} selectedClassCount - How many classes are selected.
+ * @param {ClassFull | null} classFull - The first loaded class document.
+ * @param {string} heading - The page heading.
+ * @returns {string} The title.
+ */
+function computeBuilderTitle(
+  selectedClassCount: number,
+  classFull: ClassFull | null,
+  heading: string
+): string {
+  if (selectedClassCount !== 1 || classFull?.className == null) {
+    return heading;
+  }
+  return classFull.className;
+}
+
+/**
  * Feature-owned entry component for the standalone Heatmaps builder surface.
  *
  * @returns {JSX.Element} The rendered builder surface.
@@ -166,30 +220,65 @@ function SelectionSummary({
 export function HeatmapBuilderSurface(): JSX.Element {
   const {
     selection,
-    classPartials,
+    classOptions,
+    topicOptions,
+    definitionOptions,
     assignmentDefinitionPartials,
     classFull,
+    classDocuments,
+    failedClassIds,
     mergedResult,
     mergedPreview,
     surfaceState,
     isRefreshing,
+    isClassPartialsLoading,
     refetch,
-    selectClass,
+    selectClasses,
     changeTopics,
-    changeAssignments,
+    changeDefinitions,
   } = useHeatmapsPageData();
 
+  const failedClassIdSet = useMemo(() => new Set(failedClassIds), [failedClassIds]);
+  const areAllSelectedClassesFailedNow = areAllSelectedClassesFailed(
+    selection,
+    failedClassIdSet
+  );
+
+  // A selected class's query is loaded, failed or pending: pending means the
+  // selected class is absent from both the loaded documents and the failures.
+  // `some` returns false for an empty selection, so no length guard is needed.
+  const loadedClassIdSet = useMemo(
+    () => new Set(classDocuments.map((document) => document.classId)),
+    [classDocuments]
+  );
+  const isAnySelectedClassPending = useMemo(() => {
+    return selection.classIds.some(
+      (classId) => !loadedClassIdSet.has(classId) && !failedClassIdSet.has(classId)
+    );
+  }, [selection.classIds, loadedClassIdSet, failedClassIdSet]);
+
+  // The summary hook is supplied the selected class's document only when
+  // exactly one class is selected; for two or more the region is hidden — the
+  // gate keys on the selected class count, never on how many classes
+  // contributed rows.
+  const singleClassFull = selection.classIds.length === 1 ? classFull : null;
+
   const summaryResult = useHeatmapSelectionSummary(
-    classFull,
+    singleClassFull,
     assignmentDefinitionPartials,
     mergedResult,
     surfaceState.status === 'ready'
   );
 
-  const title =
-    selection.classId !== null && classFull !== null
-      ? (classFull.className ?? pageContent.heatmaps.heading)
-      : pageContent.heatmaps.heading;
+  // The selected class's name only when exactly one class is selected, its
+  // document is loaded and its `className` is non-null; otherwise the page
+  // heading (the null-name case falls through to the heading, never a raw
+  // fallback label for the missing name).
+  const title = computeBuilderTitle(
+    selection.classIds.length,
+    classFull,
+    pageContent.heatmaps.heading
+  );
 
   const cellPreviewLookup = mergedPreview?.mergedLookup ?? null;
   const previewStatusByTaskKey = mergedPreview?.previewStatusByTaskKey;
@@ -203,11 +292,11 @@ export function HeatmapBuilderSurface(): JSX.Element {
       return <BlockingResult error={surfaceState.error} onRetry={refetch} />;
     }
 
-    if (selection.classId === null) {
+    if (selection.classIds.length === 0) {
       return <Empty description={pageContent.heatmaps.noClassEmpty} />;
     }
 
-    if (selection.assignmentIds.length === 0) {
+    if (selection.definitionKeys.length === 0) {
       return <Empty description={pageContent.heatmaps.noAssignmentsEmpty} />;
     }
 
@@ -252,12 +341,17 @@ export function HeatmapBuilderSurface(): JSX.Element {
       <Card size="small">
         <HeatmapSelectionBar
           selection={selection}
-          classPartials={classPartials}
+          classOptions={classOptions}
+          topicOptions={topicOptions}
+          definitionOptions={definitionOptions}
           assignmentDefinitionPartials={assignmentDefinitionPartials}
-          classFull={classFull}
-          onSelectClass={selectClass}
-          onChangeTopics={changeTopics}
-          onChangeAssignments={changeAssignments}
+          classDocuments={classDocuments}
+          isClassPartialsLoading={isClassPartialsLoading}
+          isAnySelectedClassPending={isAnySelectedClassPending}
+          allSelectedClassesFailed={areAllSelectedClassesFailedNow}
+          selectClasses={selectClasses}
+          changeTopics={changeTopics}
+          changeDefinitions={changeDefinitions}
         />
       </Card>
       <ContentRegion isRefreshing={isRefreshing} isLoading={surfaceState.status === 'loading'}>

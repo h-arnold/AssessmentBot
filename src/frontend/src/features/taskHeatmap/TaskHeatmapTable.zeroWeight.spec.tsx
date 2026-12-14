@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { TaskHeatmapTable } from './TaskHeatmapTable';
@@ -63,15 +63,20 @@ function renderEmbeddedZeroWeightTable() {
  */
 function buildMergedZeroWeightResult(): MergedHeatmapResult {
   return {
-    classId: 'class-1',
-    className: 'Class A',
+    classIds: ['class-1'],
     sourceAssignments: [
       {
+        classId: 'class-1',
         assignmentId: 'assignment-1',
         definitionKey: 'definition-1',
         assignmentName: 'Parent tier',
       },
-      { assignmentId: 'assignment-2', definitionKey: 'definition-2', assignmentName: 'Other tier' },
+      {
+        classId: 'class-1',
+        assignmentId: 'assignment-2',
+        definitionKey: 'definition-2',
+        assignmentName: 'Other tier',
+      },
     ],
     taskColumns: [
       {
@@ -95,8 +100,12 @@ function buildMergedZeroWeightResult(): MergedHeatmapResult {
         assignmentName: 'Other tier',
       },
     ],
+    selectedClassCount: 1,
     rows: [
       {
+        rowKey: 'class-1::student-1',
+        classId: 'class-1',
+        className: 'Class A',
         studentId: 'student-1',
         studentName: 'Student One',
         cells: [buildCell({ completenessValue: 4 }), buildCell({ completenessValue: 3 })],
@@ -264,9 +273,7 @@ describe('TaskHeatmapTable zero-weight presentation', () => {
     expect(completeness[0]).toHaveClass(EXCLUDED_COLUMN_FIRST_CLASS);
     expect(completeness[1]).not.toHaveClass(EXCLUDED_COLUMN_FIRST_CLASS);
 
-    const studentRow = container.querySelector(':scope tbody tr[data-row-key="student-1"]');
-    expect(studentRow).not.toBeNull();
-    const scoreMatches = within(studentRow as HTMLElement).getAllByLabelText(
+    const scoreMatches = screen.getAllByLabelText(
       'Student One, Merged zero-weight task, Completeness: 4'
     );
     expect(scoreMatches[0]).toBeInTheDocument();

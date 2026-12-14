@@ -72,7 +72,9 @@ export type CellPreviewData = {
 }[ArtifactType];
 
 /**
- * Keyed lookup: outer key is studentId, inner key is the composite `taskKey`
+ * Keyed lookup: the outer key is an opaque row identity supplied by the
+ * caller (the embedded path keys by `studentId`; the merged multi-class path
+ * keys by `classId::studentId`), the inner key is the composite `taskKey`
  * (`` `${definitionKey}::${taskId}` ``).
  *
  * A missing student entry or taskKey entry means no submission exists for that
@@ -216,13 +218,25 @@ function createCellPreviewData(
 }
 
 /**
- * Transforms an `AssignmentFull` payload into a `Map<studentId, Map<taskKey, CellPreviewData>>`
- * for O(1) popover lookup, where `taskKey` is the composite `` `${definitionKey}::${taskId}` ``.
+ * Transforms an `AssignmentFull` payload into a row-keyed
+ * `Map<rowKey, Map<taskKey, CellPreviewData>>` for O(1) popover lookup, where
+ * `taskKey` is the composite `` `${definitionKey}::${taskId}` `` and the outer
+ * `rowKey` is whatever the caller's selector returns for each submission.
  *
  * @param {AssignmentFull} assignment - The full assignment payload (must be non-null; caller guards null).
- * @returns {CellPreviewLookup} A read-only Map keyed by studentId → taskKey → CellPreviewData.
+ * @param {(submission: AssignmentFull['submissions'][number]) => string} selectOuterKey -
+ *   Required selector supplying the outer map key for one submission. There is
+ *   deliberately no default: the caller owns the row identity.
+ * @returns {CellPreviewLookup} A read-only Map keyed by the selector's row key →
+ *   taskKey → CellPreviewData.
  *
  * @remarks
+ * The outer key is opaque to this builder: callers pass a key selector because
+ * the two preview paths key rows differently. The embedded path keys by the
+ * bare `studentId`; the merged multi-class path keys by `classId::studentId`,
+ * so one student in two selected classes cannot collide — each class's row
+ * keeps its own inner map and resolves its own class instance's previews.
+ *
  * The inner key is the composite `taskKey`, not the bare `taskId`. The
  * `definitionKey` is derived internally from the payload's embedded
  * `assignmentDefinition.definitionKey` (present on `AssignmentFull`), so the
@@ -244,7 +258,10 @@ function createCellPreviewData(
  *    definition key would otherwise merge their submissions under identical bare
  *    `taskId`s; the composite key keeps each instance's cells distinct.
  */
-export function buildCellPreviewLookup(assignment: AssignmentFull): CellPreviewLookup {
+export function buildCellPreviewLookup(
+  assignment: AssignmentFull,
+  selectOuterKey: (submission: AssignmentFull['submissions'][number]) => string
+): CellPreviewLookup {
   const definitionKey = assignment.assignmentDefinition.definitionKey;
 
   const outerMap = new Map<string, Map<string, CellPreviewData>>();
@@ -275,7 +292,7 @@ export function buildCellPreviewLookup(assignment: AssignmentFull): CellPreviewL
       );
     }
 
-    outerMap.set(submission.studentId, innerMap);
+    outerMap.set(selectOuterKey(submission), innerMap);
   }
 
   return outerMap;

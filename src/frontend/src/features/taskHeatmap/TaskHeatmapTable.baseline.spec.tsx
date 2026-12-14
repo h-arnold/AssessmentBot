@@ -100,6 +100,11 @@ const MERGED_A2_ID = 'a-2';
 /** Second source assignment name (used as the adaptive-tier parent title). */
 const MERGED_A2_NAME = 'Assignment Two';
 
+/** The single class the merged-shaped fixtures represent. */
+const MERGED_CLASS_ID = 'class-1';
+/** The class name the merged-shaped fixtures represent. */
+const MERGED_CLASS_NAME = 'Class A';
+
 /**
  * Build a two-source merged result with per-column attempt-baseline flags.
  *
@@ -151,15 +156,28 @@ function buildMergedResultWithBaselineFlags(flags: boolean[]): MergedHeatmapResu
     },
   ];
   return {
-    classId: 'class-1',
-    className: 'Class A',
+    classIds: [MERGED_CLASS_ID],
     sourceAssignments: [
-      { assignmentId: MERGED_A1_ID, definitionKey: MERGED_DEF_1, assignmentName: MERGED_A1_NAME },
-      { assignmentId: MERGED_A2_ID, definitionKey: MERGED_DEF_2, assignmentName: MERGED_A2_NAME },
+      {
+        classId: MERGED_CLASS_ID,
+        assignmentId: MERGED_A1_ID,
+        definitionKey: MERGED_DEF_1,
+        assignmentName: MERGED_A1_NAME,
+      },
+      {
+        classId: MERGED_CLASS_ID,
+        assignmentId: MERGED_A2_ID,
+        definitionKey: MERGED_DEF_2,
+        assignmentName: MERGED_A2_NAME,
+      },
     ],
     taskColumns,
+    selectedClassCount: 1,
     rows: [
       {
+        rowKey: `${MERGED_CLASS_ID}::student-1`,
+        classId: MERGED_CLASS_ID,
+        className: MERGED_CLASS_NAME,
         studentId: 'student-1',
         studentName: 'Student One',
         cells: taskColumns.map(() => buildCell()),
@@ -199,23 +217,28 @@ function buildCollapsedMergedResultWithBaselineFlags(flags: boolean[]): MergedHe
     },
   ];
   return {
-    classId: 'class-1',
-    className: 'Class A',
+    classIds: [MERGED_CLASS_ID],
     sourceAssignments: [
       {
+        classId: MERGED_CLASS_ID,
         assignmentId: MERGED_A1_ID,
         definitionKey: MERGED_DEF_SHARED,
         assignmentName: MERGED_A1_NAME,
       },
       {
+        classId: MERGED_CLASS_ID,
         assignmentId: MERGED_A2_ID,
         definitionKey: MERGED_DEF_SHARED,
         assignmentName: MERGED_A2_NAME,
       },
     ],
     taskColumns,
+    selectedClassCount: 1,
     rows: [
       {
+        rowKey: `${MERGED_CLASS_ID}::student-1`,
+        classId: MERGED_CLASS_ID,
+        className: MERGED_CLASS_NAME,
         studentId: 'student-1',
         studentName: 'Student One',
         cells: taskColumns.map(() => buildCell()),

@@ -24,6 +24,7 @@ import {
   type AssessmentError,
   type CellPreviewLookup,
 } from './buildCellPreviewLookup';
+import { selectSubmissionStudentId } from '@/test/taskHeatmap/previewFixtures';
 
 /** `medium` assignment whose submissions carry mixed outcomes. */
 const MIXED_ASSIGNMENT_ID = 'assignment-0-1';
@@ -132,7 +133,7 @@ describe('buildCellPreviewLookup error causes', () => {
     const submission = mixedSubmission(assignment);
     const expectedCause = requireCompletenessCause(submission, ASSESSMENT_ERROR_TASK_ID);
 
-    const cell = buildCellPreviewLookup(assignment)
+    const cell = buildCellPreviewLookup(assignment, selectSubmissionStudentId)
       .get(submission.studentId)
       ?.get(buildTaskKey(assignment.assignmentDefinition.definitionKey, ASSESSMENT_ERROR_TASK_ID));
 
@@ -148,7 +149,7 @@ describe('buildCellPreviewLookup error causes', () => {
     const submission = acquisitionSubmission(assignment);
     const expectedCause = requireCompletenessCause(submission, ACQUISITION_ERROR_TASK_ID);
 
-    const cell = buildCellPreviewLookup(assignment)
+    const cell = buildCellPreviewLookup(assignment, selectSubmissionStudentId)
       .get(submission.studentId)
       ?.get(buildTaskKey(assignment.assignmentDefinition.definitionKey, ACQUISITION_ERROR_TASK_ID));
 
@@ -160,7 +161,7 @@ describe('buildCellPreviewLookup error causes', () => {
     const assignment = cloneMixedAssignment();
     const submission = mixedSubmission(assignment);
 
-    const lookup = buildCellPreviewLookup(assignment);
+    const lookup = buildCellPreviewLookup(assignment, selectSubmissionStudentId);
     const definitionKey = assignment.assignmentDefinition.definitionKey;
 
     for (const item of Object.values(submission.items)) {
@@ -190,7 +191,7 @@ describe('buildCellPreviewLookup error causes', () => {
       );
     }
 
-    const cell = buildCellPreviewLookup(assignment)
+    const cell = buildCellPreviewLookup(assignment, selectSubmissionStudentId)
       .get(submission.studentId)
       ?.get(buildTaskKey(assignment.assignmentDefinition.definitionKey, ASSESSMENT_ERROR_TASK_ID));
 
@@ -206,7 +207,7 @@ describe('buildCellPreviewLookup error causes', () => {
     const item = submission.items[ASSESSMENT_ERROR_TASK_ID];
     item.artifact = { ...item.artifact, type: 'TEXT', content: 'Locally supplied text body' };
 
-    const cell = buildCellPreviewLookup(assignment)
+    const cell = buildCellPreviewLookup(assignment, selectSubmissionStudentId)
       .get(submission.studentId)
       ?.get(buildTaskKey(assignment.assignmentDefinition.definitionKey, ASSESSMENT_ERROR_TASK_ID));
 
@@ -227,7 +228,9 @@ describe('buildCellPreviewLookup error causes', () => {
       ASSESSMENT_ERROR_TASK_ID
     );
 
-    const fullCell = buildCellPreviewLookup(assignment).get(submission.studentId)?.get(taskKey);
+    const fullCell = buildCellPreviewLookup(assignment, selectSubmissionStudentId)
+      .get(submission.studentId)
+      ?.get(taskKey);
     expect(fullCell?.errors.completeness?.stage).toBe('assessment');
 
     const lookupMissingThePair: CellPreviewLookup = new Map([[submission.studentId, new Map()]]);
