@@ -124,7 +124,7 @@ Choose test strategy by component.
 ### Frontend (`src/frontend`)
 
 - Unit/component tests: Vitest + Testing Library (`npm run test:frontend`) in `src/frontend/src/**/*.spec.{ts,tsx}`.
-- Browser E2E tests: Playwright (`npm run test:frontend:e2e`) in `src/frontend/e2e-tests/**/*.spec.ts`. You must run them for any new or changed user-visible interaction or browser integration flow. If Chromium or its system dependencies are missing, install them with `npm --prefix src/frontend exec -- playwright install chromium`, then rerun `npm run test:frontend:e2e` until it passes.
+- Browser E2E tests: Playwright (`npm run test:frontend:e2e`) in `src/frontend/e2e-tests/**/*.spec.ts`. Run them for the critical journeys and browser-only criteria in the [E2E policy](../../docs/developer/testing/testing-policy.md#e2e-policy). If Chromium or its system dependencies are missing, install them with `npm --prefix src/frontend exec -- playwright install chromium`, then rerun `npm run test:frontend:e2e` until it passes.
 - Environment: happy-dom for unit tests (configured in `src/frontend/vite.config.ts`), real browser automation for E2E.
 - Prefer behaviour-focused assertions over implementation details.
 - When mocking `google.script.run.apiHandler`, reuse `src/frontend/src/test/googleScriptRunHarness.ts`. Use `createGoogleScriptRunApiHandlerMock(...)` in Vitest and `googleScriptRunApiHandlerFactorySource` for Playwright init scripts; do not add new shared-mutable runner mocks.
@@ -184,10 +184,10 @@ Use commands relevant to the component under test:
 - Backend targeted: `npm run test:backend -- <path_to_test>`
 - Backend full: `npm run test:backend`
 - Frontend targeted/full: `npm run test:frontend -- <pattern>` or `npm run test:frontend`
-- Frontend E2E: `npm run test:frontend:e2e` (required for visible browser behaviour; rerun after installing Chromium dependencies if needed)
-- Frontend coverage gate (minimum 85%): `npm run test:frontend:coverage`
+- Frontend E2E: `npm run test:frontend:e2e` (for the critical journeys in the [E2E policy](../../docs/developer/testing/testing-policy.md#e2e-policy); rerun after installing Chromium dependencies if needed)
+- Frontend coverage gate: `npm run test:frontend:coverage`
 - Builder tests: `npm run test:builder`
-- Builder coverage gate (minimum 85%): `npm run test:builder:coverage`
+- Builder coverage gate: `npm run test:builder:coverage`
 - Synthetic analysis integration: `npm run test:synthetic`
 - Synthetic analysis coverage: `npm run test:synthetic:coverage`
 - Opt-in full-large stress (explicit request only): `npm run test:synthetic:stress`
@@ -198,7 +198,7 @@ If you add or modify tests, run the smallest targeted command first, then widen 
 
 ## 5. Coverage requirements
 
-- Frontend and builder unit test suites must satisfy minimum coverage thresholds of **85%** for lines, functions, statements, and branches.
+- Coverage follows the [three-tier policy](../../docs/developer/testing/testing-policy.md#coverage-policy). Run `npm run coverage:patch` for patch coverage after the coverage scopes; the floors and allowlist live in the Vitest configs.
 - Coverage thresholds apply to full-module runs, so the end-of-cycle regression gate verifies them with the dedicated coverage commands. Run them yourself only when the task explicitly targets coverage.
 
 ## 6. Test naming and traceability
@@ -304,7 +304,7 @@ Before declaring completion:
 
 1. Run tests you changed (targeted first).
 2. Run the linter for the touched module. **YOU MUST** return code free of new linter issues, errors, and warnings.
-3. Run the tests relevant to the touched module, including any frontend E2E spec for user-visible changes and any browser dependency install step needed to make it pass. Do not run full-module suites unless the change is broad enough that the affected tests cannot be identified.
+3. Run the tests relevant to the touched module, including any frontend E2E spec for the critical journeys or browser-only behaviour affected by the change, and any browser dependency install step needed to make it pass. Do not run full-module suites unless the change is broad enough that the affected tests cannot be identified.
 4. **HARD GATE**: The checks relevant to the modules you changed MUST introduce **no new errors or warnings**. Report any pre-existing failures you observed but did not cause.
 5. **Attempt limit**: You have 5 attempts maximum. After 5 failed attempts, you MUST hand back to orchestrator with:
    - The word **VALIDATION FAILURE** at the start of your response

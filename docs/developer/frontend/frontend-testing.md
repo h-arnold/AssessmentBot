@@ -34,7 +34,7 @@ Target a specific unit test pattern:
 npm run test:frontend -- src/App/App.navigation.spec.tsx
 ```
 
-## Behaviour split: Vitest vs Playwright (authoritative)
+## Behaviour split: Vitest vs Playwright
 
 Use a strict behaviour split when writing frontend tests:
 
@@ -44,33 +44,17 @@ Use a strict behaviour split when writing frontend tests:
   - conditional rendering decisions
   - data mapping and error mapping outcomes
   - accessibility attributes and semantic structure
-- **Playwright**: verify **visible behaviour** in a real browser.
-  - what users can see and do end-to-end
-  - interactive flows across multiple components/pages
-  - keyboard and pointer interaction in runtime context
-  - visual state transitions (for example collapsed/expanded navigation, light/dark mode switching)
 
-When both are possible, default to Vitest first for fast feedback, then add Playwright coverage for the highest-value user journeys.
-Vitest + Testing Library may still assert user-visible component outcomes; use Playwright when the confidence target is full browser/runtime behaviour across integration boundaries.
+Playwright is for the critical journeys and browser-only assertions in the [E2E policy](../testing/testing-policy.md#e2e-policy).
 
-**Mandatory rule:** every new or changed **user-visible interaction** must have Playwright coverage.
-
-Do not treat Vitest coverage as sufficient for visible browser behaviour such as:
-
-- clicks
-- keyboard interaction
-- tab switching
-- toggles
-- navigation
-
-Where a Vitest test covers visible rendering, add or update a Playwright test that exercises the same interaction in a real browser so visible interaction coverage remains as comprehensive as the supporting Vitest coverage.
+Vitest may assert user-visible component outcomes; add Playwright only for assertions that need a real browser.
 
 ### Quick decision matrix
 
 - Is the assertion mostly about internal state or non-visual wiring? → **Vitest**.
-- Is the assertion about what a user sees or does in a browser? → **Playwright**.
-- Is it a cross-page or runtime integration flow? → **Playwright**.
+- Does it need measured layout, native focus, tooltip or navigation, real event ordering, motion, or cross-page runtime integration? → **Playwright**.
 - Is it pure mapping/derivation logic? → **Vitest**.
+- Is it a duplicated interaction matrix? → extend **Vitest**; add a Playwright case only for the browser-specific assertion.
 
 ### Example split for shell/navigation work
 
@@ -344,7 +328,13 @@ When tests cover logging/error pathways, keep expectations aligned with that doc
 
 ## Coverage requirement
 
-Frontend unit/component tests must meet the coverage threshold enforced in `src/frontend/vite.config.ts`, checked via `npm run test:frontend:coverage`.
+Frontend coverage follows the three-tier policy in [Coverage policy](../testing/testing-policy.md#coverage-policy). Run the frontend scope with:
+
+```bash
+npm run test:frontend:coverage
+```
+
+The enforced threshold values live in `src/frontend/vite.config.ts`. This command enforces tiers 1 and 3; tier 2 is checked by `npm run coverage:patch` after the coverage scopes have run.
 
 `npm run test:coverage` chains the project coverage scripts and stops at the first failing scope. If it stops before the frontend scope, run `npm run test:frontend:coverage` explicitly and report that actual result. Never describe an unreached scope as passing, and do not treat a regression-checker comparison as a coverage gate: its checks can pass without measuring coverage.
 

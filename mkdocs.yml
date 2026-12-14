@@ -116,6 +116,7 @@ nav:
           - Data-Handling Discipline: developer/security/data-handling.md
           - Accepted Risks: developer/security/accepted-risks.md
       - Testing:
+          - Testing Policy: developer/testing/testing-policy.md
           - Synthetic Test Data: developer/testing/synthetic-test-data.md
       - Templates:
           - Specification Template: developer/SPEC_TEMPLATE.md

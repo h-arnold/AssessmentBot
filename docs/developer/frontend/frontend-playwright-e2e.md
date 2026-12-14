@@ -96,8 +96,8 @@ another valid canonical record whose content no journey asserts.
 
 ## Behaviour split: Vitest vs Playwright
 
-For the mandatory Playwright coverage rule, the behaviour split, the decision matrix and examples, see
-[Behaviour split: Vitest vs Playwright](frontend-testing.md#behaviour-split-vitest-vs-playwright-authoritative).
+For when a journey justifies Playwright, see the [E2E policy](../testing/testing-policy.md#e2e-policy) and its critical-journey inventory. For the behaviour split, decision matrix and examples, see
+[Behaviour split: Vitest vs Playwright](frontend-testing.md#behaviour-split-vitest-vs-playwright).
 
 ---
 
