@@ -120,6 +120,7 @@ Consult these resources before and during review. Local docs contain project-spe
 - [CONTRIBUTING.md](../../CONTRIBUTING.md)
 - [Documentation Style Guide](../../docs/developer/documentation-style-guide.md) — writing rules for canonical docs, ADRs and review exclusions
 - [Synthetic Test Data](../../docs/developer/testing/synthetic-test-data.md) — canonical architecture, canonical-fixture policy and the test-only legacy scenario derivation for the deterministic synthetic analysis corpus
+- [Testing Policy](../../docs/developer/testing/testing-policy.md) — test levels, coverage tiers, E2E critical journeys and vacuous-test definition
 - [Teacher Documentation Workflow](../../docs/developer/teacher-documentation-workflow.md) — when a teacher-facing change needs a tutorial or explainer, and how to produce one
 - [Known Flaky Tests](../../docs/developer/known-flaky-tests.md) — catalogue of known flaky tests and root causes
 
@@ -250,15 +251,15 @@ Use `npm run test` to run the full cross-module test suite when reviewing change
 npm run test:frontend:coverage
 ```
 
-Frontend E2E tests (Playwright) should be run when reviewing integration-level changes:
+Frontend E2E tests (Playwright) should be run for the critical journeys or browser-only behaviour affected by the change:
 
 ```bash
 npm run test:frontend:e2e
 ```
 
-If Chromium or its system dependencies are missing, install them first with `npm --prefix src/frontend exec -- playwright install chromium`, then rerun `npm run test:frontend:e2e`. Do not mark the review clean until the Playwright run passes for any user-visible interaction or browser integration change.
+If Chromium or its system dependencies are missing, install them first with `npm --prefix src/frontend exec -- playwright install chromium`, then rerun `npm run test:frontend:e2e`. Do not mark the review clean until the Playwright run passes for the critical journeys or browser-only behaviour affected by the change.
 
-When reviewing any test code, follow the testing guidance in `docs/developer/frontend/frontend-testing.md`.
+When reviewing test code, apply the [Testing Policy](../../docs/developer/testing/testing-policy.md) first, then the module testing doc for the code under review (`frontend-testing.md`, `backend-testing.md` or `builder-script.md`).
 
 **Builder**:
 
@@ -326,7 +327,7 @@ Apply only the rows relevant to the module(s) under review.
 - [ ] `@ant-design/v5-patch-for-react-19` has not been added unless a documented exception explicitly requires it.
 - [ ] If a graph exists, no `references`/`calls` graph edge runs from a frontend code node to a backend code node; if one exists, verify it against source and treat it as evidence of an API-boundary violation.
 - [ ] No CDN-dependent runtime assets; assets must be inlineable by the builder.
-- [ ] Playwright E2E has passed for any user-visible interaction or browser integration change.
+- [ ] Playwright E2E has passed for the critical journeys or browser-only behaviour affected by the change (see [Testing Policy](../../docs/developer/testing/testing-policy.md#e2e-policy)).
 - [ ] All padding, margin, and gap values follow the 8px grid system from `frontend-spacing-and-padding-standards.md` — no non-multiple-of-8 values unless a documented 4px exception.
 
 ### Builder Only
@@ -340,7 +341,8 @@ Apply only the rows relevant to the module(s) under review.
 
 - [ ] Do the test assertions accurately reflect the intended behaviour? Could they be tighter or more specific?
 - [ ] Do the tests test behaviour rather than implementation details? Will they break if the implementation changes but the behaviour remains correct?
-- [ ] Are there appropriate e2e playwright tests for any user-visible interaction or browser integration change?
+- [ ] Is the behaviour covered at the lowest layer that can express it? For browser-only assertions or affected critical journeys, is there Playwright coverage? See [E2E policy](../../docs/developer/testing/testing-policy.md#e2e-policy).
+- [ ] Does every test pass the [policy review questions](../../docs/developer/testing/testing-policy.md#review-questions) and avoid the [vacuous patterns](../../docs/developer/testing/testing-policy.md#vacuous-tests)?
 - [ ] Do the tests meet all requirements outlined in the testing documenation for the relevant module(s)?
 - [ ] Do new or changed tests use an appropriate canonical synthetic fixture when the fixture system provides one? A local realistic fixture is permitted only when no canonical profile or view covers the scenario **and** the owning feature work records a generator-extension plan naming which profile, view, or generator stage to add and where. Invalid/boundary fixtures remain local, and touched existing tests migrate opportunistically only. See `docs/developer/testing/synthetic-test-data.md`.
 - [ ] Do new or touched tests use synthetic corpus fixture data rather than hard-coded fixtures, and derive expectations from the corpus rather than pinning corpus-derived literals, unless a documented exception applies? See the rule in `docs/developer/testing/synthetic-test-data.md`.

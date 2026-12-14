@@ -91,7 +91,7 @@ currently passes with zero warnings.
 
 ### Full Check Suite
 
-Run the complete check suite (lint, tests with coverage, and production build):
+Run the complete check suite (lint, tests with coverage, patch coverage, type checks and production build):
 
 ```bash
 npm run run-all-checks

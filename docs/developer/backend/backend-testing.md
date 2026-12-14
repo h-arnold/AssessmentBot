@@ -92,12 +92,17 @@ npm test
 
 ## Coverage Gate
 
-`npm run test:backend:coverage` enforces the global thresholds in `vitest.config.js` for statements, branches, functions and lines, measured by V8 across `src/backend/**/*.js`.
+Backend coverage follows the three-tier policy in [Coverage policy](../testing/testing-policy.md#coverage-policy). Run the backend scope with:
+
+```bash
+npm run test:backend:coverage
+```
+
+The backend floor and per-file critical thresholds are configured in `vitest.config.js`; see [Coverage policy](../testing/testing-policy.md#coverage-policy). This command enforces tiers 1 and 3; tier 2 is checked by `npm run coverage:patch` after the coverage scopes have run.
 
 - Do not waive, suppress or lower a threshold to make the aggregate green.
 - `npm run test:coverage` chains every project and stops at the first failing scope. Run each scope's `:coverage` command explicitly when you need results after an earlier failure.
 - The regression checker's `backend-test-coverage-check` runs `npm run test:backend` without coverage, so it can pass while `npm run test:coverage` fails.
-- Read current totals from the coverage run.
 
 ## Test Layout
 
@@ -299,6 +304,10 @@ Avoid `describe('Section 1 transport', ...)`, `SECTION_1_API_METHOD_NAMES` and s
 ### 5. Deleting globals without restoring
 
 Do not `delete global.X` in `afterEach`. Save and restore with `globalMockManager` (see [Global Mocks](#global-mocks)).
+
+### 6. Vacuous tests
+
+A test that still passes when the behaviour it names is removed, stubbed or broken adds no protection. Check new tests against the definition and pattern list in [Vacuous tests](../testing/testing-policy.md#vacuous-tests), and replace or delete them rather than keeping them for coverage.
 
 ## Frontend Tests
 

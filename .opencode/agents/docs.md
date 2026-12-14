@@ -260,7 +260,8 @@ planning-artefact names in filenames, titles, headings or body content.
 │   │   │   └── ant-design-docs-cache/                   # Local cache of Ant Design component notes (reference only, not policy)
 │   │   │
 │   │   ├── testing/
-│   │   │   └── synthetic-test-data.md                  # Canonical: synthetic analysis corpus topology, profiles/views, commands, canonical-fixture policy
+│   │   │   ├── synthetic-test-data.md                  # Canonical: synthetic analysis corpus topology, profiles/views, commands, canonical-fixture policy
+│   │   │   └── testing-policy.md                       # Canonical: test levels, coverage tiers, E2E critical journeys, vacuous-test rules
 │   │   │
 │   │   └── security/                                    # Security approach documentation (defence-in-depth model)
 │   │       ├── README.md                                # Overview: layering model, threat model, layer summaries, links

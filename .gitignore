@@ -10,6 +10,8 @@
 /scripts/builder/node_modules/
 build
 coverage
+# Source directory for the patch-coverage gate, not generated coverage output.
+!/scripts/builder/src/coverage/
 test-results/
 nohup.out
 playwright-report/

@@ -68,6 +68,7 @@ Technical documentation for developers contributing to the Assessment Bot codeba
 
 ### Testing
 
+- [**Testing Policy**](./developer/testing/testing-policy.md) – Test levels, coverage tiers, critical E2E journeys and vacuous-test rules
 - [**Synthetic Test Data**](./developer/testing/synthetic-test-data.md) – Architecture and fixture policy for the synthetic analysis corpus, its profiles/views and commands
 
 ### Architecture

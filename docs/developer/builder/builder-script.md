@@ -31,7 +31,7 @@ Make sure these inputs exist:
 Use the builder commands from the root `package.json`:
 
 ```bash
-# Full validation pipeline (lint:check + test:coverage + typecheck:all + production build; see package.json)
+# Full validation pipeline (lint:check + test:coverage + coverage:patch + typecheck:all + production build; see package.json)
 npm run run-all-checks
 
 # Production build only (compiles builder, runs gas-bundle in production mode)
@@ -58,7 +58,7 @@ For full regression-checker configuration, report interpretation, compatibility 
 
 ### Coverage requirement
 
-Builder unit tests must meet a minimum coverage threshold for lines, functions, statements, and branches. The threshold is enforced in `scripts/builder/vitest.config.ts` and checked via `npm run test:builder:coverage`.
+Builder unit tests must meet the coverage policy in [Coverage policy](../testing/testing-policy.md#coverage-policy). The thresholds are enforced in `scripts/builder/vitest.config.ts` and checked via `npm run test:builder:coverage`.
 
 ### Typical local workflow
 
