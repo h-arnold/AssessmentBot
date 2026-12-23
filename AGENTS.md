@@ -19,6 +19,7 @@ AssessmentBot is a Google Apps Script tool that marks student submissions to Goo
 - Cross-component rules: `AGENTS.md` (this file).
 - Component rules: `src/backend/AGENTS.md`, `src/frontend/AGENTS.md`, `scripts/builder/AGENTS.md`.
 - Agent definitions: `.opencode/agents/*.md`. Skills: `.opencode/skills/*/SKILL.md`. Plugins: `.opencode/plugins/*.ts`. Shared OpenCode settings: `opencode.jsonc`.
+- Mistral Vibe equivalents are generated into `.vibe/` from those sources: run `npm run port:vibe` after changing them (`npm run port:vibe:check` verifies they are current). `.vibe/port-report.md` records what is portable and what is not.
 
 opencode injects this file automatically, and injects a component file once you interact with a file in that component's directory or below. Read a component file directly only when the injected content does not cover your task.
 
