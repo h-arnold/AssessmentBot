@@ -36,7 +36,7 @@ Transport helpers are trailing-underscore functions in the relevant `z_Api` file
 - `validateParametersObject_()` and `validateMutationClassId_()` (`src/backend/z_Api/abclass/`) — request-shape and safe-identifier checks for ABClass transport handlers.
 - `_validateRequestMetadata(parameters)` (`src/backend/y_controllers/ABClassController/ABClassValidation.js`) — metadata request gate for ABClass upsert and update; see [Controller request gate](#controller-request-gate).
 - `adaptMetadataRequestError_(methodName, operation)` (`src/backend/z_Api/abclass/abclassMutations.js`) — converts request-tagged metadata failures into `ApiValidationError`; see [Transport error adaptation](#transport-error-adaptation).
-- `ABClassMetadataStandings` (`src/backend/Models/ABClassMetadataStandings.js`) — nested baseline-average and standings validators plus their copy helpers, called from `ABClassMetadata.validateMetadata()` (via `_validateNewFields()`) and `ABClassMetadata._copyMetadata()`. It keeps the facade under the 500-line backend lint gate while `ABClassMetadata` remains the single validation and copy owner, reusing the facade's record, score, array and timestamp rules. See [abclass.md § Baseline averages and student standings](../data-shapes/abclass.md#baseline-averages-and-student-standings).
+- `ABClassMetadataStandings` (`src/backend/Models/ABClassMetadataStandings.js`) — nested baseline-average and standings validators plus their copy helpers, called from `ABClassMetadata.validateMetadata()` (via `_validateNewFields()`) and `ABClassMetadata._copyMetadata()`. It keeps the facade within the backend file-size limit (see [backend-file-organisation.md](backend-file-organisation.md)) while `ABClassMetadata` remains the single validation and copy owner, reusing the facade's record, score, array and timestamp rules. See [abclass.md § Sub-entity: ABClassMetadata](../data-shapes/abclass.md#sub-entity-abclassmetadata).
 - `validateUpsertParameters_()` and `validateReadParameters_()` (`src/backend/z_Api/assignmentDefinition/`) — request validators for definition upsert and read; see [Assignment-definition upsert validation split](#assignment-definition-upsert-validation-split-upsertassignmentdefinition).
 - `toTransportPartialRow_` (`src/backend/z_Api/assignmentDefinitionTransport.js`) — normalises a model or plain object into a transport partial row.
 - `LLMSeedPhase.partitionRequests(requests, uidIndex)` (`src/backend/RequestHandlers/LLMSeedPhase.js`) — splits requests into `{ seeds, remainder }`, with the first eligible request per `TaskDefinition.getId()` in generation order as the seed and both arrays preserving order; throws naming the offending UID for a missing route entry or one without `taskDefinition`; duplicate UIDs are rejected by the caller `LLMRequestManager.processStudentResponses()` before partitioning, not by this helper; seeds form one parallel round bypassing the batch-size throttle; called once from `processStudentResponses()`, with no persistence or transport surface and no payload logging.
@@ -53,214 +53,55 @@ Transport helpers are trailing-underscore functions in the relevant `z_Api` file
 
 ### Metadata domain model — `Models/ABClassMetadata.js`
 
-- Dedicated metadata-domain owner holding the five named validation routines:
-  `validateAverageScore`, `validateAverageScores`, `validateClassAverages`,
-  `validateRecentAssignment` and `validateMetadata`. They live outside `Models/ABClass.js` and
-  generic `Validate`; transport helpers must not duplicate the domain implementation.
-- Reads accept the legacy two-field shape and emit the five-field shape: `baselineAverages`,
-  `allTaskStandings` and `baselineStandings` are inserted as `null` when absent. `toJSON()` and
-  `toPartialJSON()` emit identical snapshots; reads never write, repair or backfill stored bytes.
-  A present `undefined` for a new field is invalid. See
-  [abclass.md § Sub-entity: ABClassMetadata](../data-shapes/abclass.md#sub-entity-abclassmetadata).
-- The constructor owns the nullable field's `null` default for absence: zero arguments produce
-  `null`, while an explicitly supplied value (including explicit `undefined`) is validated and
-  then defensively copied. `toJSON()` revalidates the owned value and returns an independent
-  plain snapshot or `null`, so no shared mutable alias crosses the ownership boundary.
-  Malformed supplied non-null values never become `null` silently.
-- The five named validators are static routines. All record-shaped routines share one local
-  exact-record/required-own-field/allowed-key check; `validateAverageScore` validates a single
-  scalar score and therefore needs no record check. `validateClassAverages` validates its own
-  exact five-field record, passes an extracted four-field score record to
-  `validateAverageScores`, and validates its timestamp separately.
-- Timestamp validation delegates to the canonical UTC predicate below. `recentAssignments`
-  must hold zero to three dense entries with unique `assignmentId` values ordered by
-  non-increasing `updatedAt`.
-- Runtime references to `Validate`, `Assessment`, `ABClassMetadataStandings` and
-  `ABClassMetadataValidationError` resolve only inside method bodies, matching the concatenated
-  GAS load model; both metadata modules perform no top-level dependency evaluation and no Node
-  module wiring beyond their guarded `module.exports` blocks. The four metric names come from
-  `Assessment.CRITERIA` plus `'overall'`, derived in `ABClassMetadata._metrics()` at call time
-  because this file sorts before `Models/Assessment.js` and
-  `Models/ABClassMetadataStandings.js`.
-- `ABClass` owns a plain metadata snapshot or `null`; construction and
-  `fromJSON()` distinguish actual own-property absence (normalised through the domain
-  constructor) from explicitly supplied values, including invalid own `undefined`.
-  `setMetadata(value)` replaces the complete snapshot or clears it with `null`, and validates
-  before changing model state. `fromJSON()` is a stored-read path, so it converts revived `Date`
-  values through `DateUtils.deepConvertDates()` first (see "Stored-read Date revival" in
-  [rehydration.md](rehydration.md#stored-read-date-revival)).
-- `toJSON()` and `toPartialJSON()` always include metadata, revalidate mutable
-  model state and return defensive copies through the domain owner. Missing/deleted model state
-  is invalid at serialisation, not silently defaulted.
-- response mapping emits validated, nullable `metadata` on registry, full-read
-  and mutation-summary responses (see "Response mapper reuse" below).
-- `ABClassValidation._validateRequestMetadata(parameters)` gates request
-  metadata through the shared domain validator before any side effect (see "Controller request
-  gate" below), and the transport request-error adapter converts the tagged failure into
-  `INVALID_REQUEST` (see "Transport error adaptation" below). Persistence preparation is
-  documented under "Persistence extension" below.
+- `ABClassMetadata` (`src/backend/Models/ABClassMetadata.js`) owns the metadata boundary, base validation and defensive snapshots. `ABClassMetadataStandings` (`src/backend/Models/ABClassMetadataStandings.js`) owns nested standings validation and the baseline-average and standings copy helpers. Transport helpers delegate domain rules to these owners. See [abclass.md § Sub-entity: ABClassMetadata](../data-shapes/abclass.md#sub-entity-abclassmetadata).
+- Reads normalise the legacy two-field shape in memory and emit the current five-field snapshot: absent `baselineAverages`, `allTaskStandings` and `baselineStandings` are emitted as `null`. `ABClassMetadata.toJSON()` returns an independent snapshot; `ABClass.toJSON()` and `toPartialJSON()` revalidate and copy the metadata field. Stored-byte writes belong to the persistence path (`src/backend/y_controllers/ABClassController/ABClassPersistence.js`).
+- The domain constructor maps an omitted value to `null`, validates every explicitly supplied value and copies it; explicit `undefined` raises a validation error. `ABClass` (`src/backend/Models/ABClass.js`) applies this boundary in its constructor, `fromJSON()` and `setMetadata()`; its serialisers raise `ABClassMetadataValidationError` for invalid mutable metadata.
+- `ABClass.fromJSON()` and `ABClassResponseMapper._normaliseClassPartial()` convert revived `Date` values through `DateUtils.deepConvertDates()` before metadata construction. See [rehydration.md § Stored-read Date revival](rehydration.md#stored-read-date-revival).
 
 ### ABClass partial-aware assignment projection — `Models/ABClass.js`
 
-- `ABClass.toJSON()` serialises each embedded assignment through the private
-  `ABClass._serialiseAssignmentsForClass()` helper. A partial definition (tasks stored as an
-  array) is serialised via the assignment's existing `toPartialJSON()`; a genuinely full
-  assignment keeps its existing `toJSON()`. Plain objects and other supported items retain
-  `ArrayUtils.serialiseArray()` behaviour.
-- `AssignmentDefinition.toJSON()` rejects a partial definition.
-  `Assignment.toJSON()` emits a partial definition (tasks stored as an array) through
-  `definition.toPartialJSON()` and a full definition through `toJSON()`. Serialisation errors
-  from a genuine full definition propagate unchanged.
-- Do not add a second persistence-specific class serializer, automatic hydration or
-  catch-and-fallback.
+- `ABClass.toJSON()` delegates class-embedded assignment serialisation to `ABClass._serialiseAssignmentsForClass()` (`src/backend/Models/ABClass.js`). Partial definitions with a tasks array use `toPartialJSON()`; full definitions use `toJSON()`. The item fallback matches `ArrayUtils.serialiseArray()` (`src/backend/Utils/00_ArrayUtils.js`).
+- `AssignmentSerialisation.toJSON()` (`src/backend/AssignmentProcessor/Assignment/00_AssignmentSerialisation.js`) selects the partial or full definition serialiser by shape. `AssignmentDefinition.toJSON()` (`src/backend/Models/AssignmentDefinition.js`) rejects partial definitions, and full-definition serialisation errors propagate to the caller.
+- The assignment restoration path owns hydration through `Assignment.fromJSON()` (`src/backend/AssignmentProcessor/Assignment/index.js`) and `ABClassAssignmentOps.readRehydrateAssignment()` (`src/backend/y_controllers/ABClassController/ABClassAssignmentOps.js`). `ABClassPersistence` owns prepared class-persistence payloads and partial writes, and `ABClassResponseMapper._toReadView()` owns the transport read projection and redaction.
 
 ### Metadata error type — `Utils/ErrorTypes/ABClassMetadataValidationError.js`
 
-- Typed domain error extending `Error` (not `ApiValidationError`), carrying `fieldPath` and
-  defaulting to the non-request provenance `inputSource: 'model'`. The rendered message appends
-  the field path, so callers receive an actionable location.
-- Only the controller's request-validation invocation tags failures with
-  `inputSource: 'request'`: `ABClassValidation._validateRequestMetadata()` rethrows the same
-  `ABClassMetadataValidationError` (same object and `fieldPath`) after tagging. Model
-  restoration, stored-partial validation, serialisation and projection never acquire the
-  request tag; the domain layer never throws transport errors.
+- `ABClassMetadataValidationError` (`src/backend/Utils/ErrorTypes/ABClassMetadataValidationError.js`) extends `Error`, carries `fieldPath` and sets `inputSource: 'model'` in its constructor; its message includes the field path.
+- The controller request gate assigns request provenance to metadata validation failures from that invocation. Model restoration, stored-partial validation, serialisation and projection use model provenance; transport errors are created at the transport boundary.
 
 ### Canonical-UTC predicate — `Utils/Validate.js`
 
-- `Validate.isCanonicalUtcDateTime(value)` enforces the exact canonical UTC real-calendar form
-  `YYYY-MM-DDTHH:mm:ss.sssZ`, rejecting live `Date` objects, date-only strings, timezone
-  offsets and non-canonical precision. The metadata domain validator reuses it. See
-  [abclass.md § Validation](../data-shapes/abclass.md#validation).
-- The broader `isIsoDateTimeString_` in
-  `z_Api/assignmentDefinition/assignmentDefinitionPartialRowValidation.js` accepts timezone
-  offsets and is owned by the transport layer; model-domain validation does not use it.
+- `Validate.isCanonicalUtcDateTime(value)` (`src/backend/Utils/Validate.js`) accepts real-calendar strings in the exact `YYYY-MM-DDTHH:mm:ss.sssZ` form and supplies the timestamp predicate used by metadata validation.
 
 ### Controller request gate
 
-- `ABClassValidation._validateRequestMetadata(parameters)` is the request gate. It runs before
-  any record read, roster refresh or write. An `Object.hasOwn` check means actual omission does
-  nothing; an explicitly supplied `metadata` value (including own `undefined`) is passed to the
-  shared domain validator `ABClassMetadata.validateMetadata(parameters.metadata, 'metadata')`.
-  Only a caught `ABClassMetadataValidationError` from that invocation is tagged
-  `inputSource: 'request'` and rethrown with the same object and `fieldPath`; every other
-  exception propagates with its original identity. The gate lives on the existing `ABClassValidation` owner and is
-  reused by both mutation methods; the nested domain rules stay in the domain validator and are
-  not reimplemented here.
-- `ABClassMutationOps.upsertABClass()` and `.updateABClass()` invoke the gate immediately after
-  their legacy `Validate.requireParams` checks and before collection access, reads, roster
-  refresh or writes, so invalid request metadata fails before any side effect or partial patch
-  application.
-- `abclassMutations.js` passes the original `parameters` object to the controller without
-  copying or restructuring it, so a valid `metadata` request reaches and persists through the
-  controller. The wrappers' only added behaviour is the request-error adaptation below; they add
-  no nested domain rules.
+- `ABClassValidation._validateRequestMetadata(parameters)` (`src/backend/y_controllers/ABClassController/ABClassValidation.js`) owns the request metadata gate for both mutation methods. Actual omission returns immediately; an own `metadata` property is validated through `ABClassMetadata.validateMetadata(parameters.metadata, 'metadata')`.
+- The gate tags only a caught `ABClassMetadataValidationError` from that invocation with `inputSource: 'request'` and rethrows the same object and `fieldPath`. Other exceptions propagate with their original identity.
+- `ABClassMutationOps.upsertABClass()` and `.updateABClass()` invoke the gate after required-parameter checks and before collection access, reads or writes; upsert also invokes it before roster refresh. `src/backend/z_Api/abclass/abclassMutations.js` passes the original `parameters` object to the facade; [Transport error adaptation](#transport-error-adaptation) owns request-error conversion.
 
 ### Transport error adaptation
 
-- `adaptMetadataRequestError_(methodName, operation)` in `abclassMutations.js` is the
-  narrow trailing-underscore adapter shared by `upsertABClass_()` and `updateABClass_()` only. It
-  wraps the controller delegation and converts only an `ABClassMetadataValidationError` whose
-  `inputSource` is exactly `'request'` into an `ApiValidationError` built from the same
-  path-bearing `message` and the `{ method }` option; the `INVALID_REQUEST` envelope code comes
-  from the dispatcher mapping. It does not log: the single error-level diagnostic for a failed
-  mutation is emitted at the `apiHandler` transport boundary in `z_apiHandler.js`, with
-  `requestId` correlation.
-- Every other thrown value — model-typed metadata errors, same-message but untagged errors,
-  request-tagged generic or wrong-typed errors, and persistence, upstream and wiring failures — is
-  rethrown with its original identity and type, so stored/user-data integrity failures keep returning
-  `INTERNAL_ERROR`.
-- Metadata validation stays in the domain layer.
-- No dispatcher, allowlist, authorisation, request-tracking or envelope-shape change is required
-  or authorised; the transport layer never evaluates nested domain rules.
+- `upsertABClass_()` and `updateABClass_()` (`src/backend/z_Api/abclass/abclassMutations.js`) call `adaptMetadataRequestError_(methodName, operation)` around their controller delegations, and the adapter invokes the supplied `operation`. The adapter converts only a request-tagged `ABClassMetadataValidationError` into an `ApiValidationError` with the same message and `{ method: methodName }`; `src/backend/z_Api/z_apiHandler.js` maps that error to `INVALID_REQUEST`.
+- The adapter rethrows every other value with its original identity and type. Stored/user-data integrity failures map to `INTERNAL_ERROR` in `z_apiHandler.js`.
 
 ### Response mapper reuse
 
-- `ABClassResponseMapper._normaliseClassPartial()` is the single stored-partial metadata gate.
-  Actual own-property absence routes through `new ABClassMetadata()` to `null`; a present value is
-  validated and defensively copied through the shared domain owner, so an invalid stored value
-  raises a typed `ABClassMetadataValidationError` integrity failure rather than dropping the row,
-  repairing it or fetching another representation. `_buildClassSummary()` reuses this same gate
-  for mutation summaries, so no duplicate metadata pass is added in `getAllClassPartials()`.
-- `_toReadView()` projects validated, detached `metadata` from mutable model state while
-  retaining its existing assignment projection/redaction. Definition-key replacement is
-  fail-fast: a missing embedded `assignmentDefinition`, or a `definitionKey` that is missing,
-  non-string or empty, raises a `TypeError` instead of projecting `null` or omitting
-  `assignmentDefinitionKey`, preserving the required-string response contract.
-- Metadata is written as canonical timestamp strings, but JsonDbApp revives ISO strings as `Date`
-  objects when it reads a document. The stored-read gates (`ABClassResponseMapper._normaliseClassPartial()`
-  and `ABClass.fromJSON()`) therefore pass the stored metadata through
-  `DateUtils.deepConvertDates()` before `new ABClassMetadata(...)`, which would otherwise reject
-  the `Date` as not a canonical UTC datetime. The existing full-read
-  `DateUtils.deepConvertDates()` call for the other ABClass fields is retained.
+- `ABClassResponseMapper._normaliseClassPartial()` (`src/backend/y_controllers/ABClassController/ABClassResponseMapper.js`) owns stored-partial metadata normalisation. An absent metadata property constructs `new ABClassMetadata()` and emits `null`; a present value is date-converted, validated and defensively copied. Invalid stored metadata raises `ABClassMetadataValidationError`. `_buildClassSummary()` reuses this gate, and `ABClassController.getAllClassPartials()` maps each stored row through it.
+- `_toReadView()` emits validated, detached metadata and applies the assignment read projection and redaction. A missing embedded `assignmentDefinition`, or a missing, non-string or empty `definitionKey`, raises `TypeError`; each emitted assignment requires a string `assignmentDefinitionKey`.
 
-### Controller decomposition — `ABClassMutationOps.js`
+### Mutation orchestration — `ABClassMutationOps.js`
 
-- `ABClassMutationOps` owns the facade's upsert, update and delete orchestration. The
-  no-argument `ABClassController` facade constructs it with one options object containing
-  `{ dbManager, validation, persistence, roster, responseMapper }` and delegates without
-  changing the existing method signatures, results or errors.
-- `ABClassValidation._validateClassForSave(abClass)` owns the existing `saveClass` argument
-  checks. Both facade `saveClass` and mutation-owner upsert use this shared validation; upsert
-  then calls the injected persistence owner directly, without a callback through the facade.
-  The facade retains its persistence delegator and `true` return value.
-- Both mutations call `ABClassValidation._validateRequestMetadata(parameters)` immediately
-  after their legacy required-parameter checks (see "Controller request gate" above). Upsert
-  applies metadata only when the request owns the property, through the existing model setter
-  `abClass.setMetadata(parameters.metadata)`; actual omission preserves the restored value (or
-  the new-class constructor-`null` default). Update selects metadata through the existing
-  `ABClassValidation._buildUpdatePatch(parameters)` (which copies the own `metadata` value into
-  the patch) and applies it in `_applyPatchToClass()` via `abClass.setMetadata(...)`, so a mixed
-  invalid patch still applies none of its fields.
-- `ABClassMutationOps.updateABClass()` prepares the complete partial projection through
-  `ABClassPersistence._prepareClassPartial()` before its selective full-store `$set`, then
-  persists the prepared partial through `_writePreparedClassPartial()`. Its selective `$set`
-  includes the supplied `metadata` as the detached model snapshot (never the caller object) and
-  otherwise gains no unrelated fields; the selective editable path may leave full-store metadata
-  absence while rebuilding the partial with `null`. Upsert keeps its whole-class
-  `persistClassAndPartial()` path.
-- The facade retains its public-method JSDoc and GAS sub-class load order. The decomposition does
-  not change the deletion flag; request-metadata handling and prepared-write behaviour are
-  documented under "Controller request gate" and "Persistence extension" below.
-- The conditional `ABClassPersistence.readClassPartials()` extraction is **not required**:
-  the resulting facade is within the binding 500-line ceiling, so registry retrieval and
-  error logging remain in `getAllClassPartials()`.
+- The `ABClassController` facade (`src/backend/y_controllers/ABClassController/index.js`) delegates upsert, update and delete to `ABClassMutationOps` (`src/backend/y_controllers/ABClassController/ABClassMutationOps.js`), which coordinates validation, persistence, roster operations and response mapping.
+- `ABClassValidation._validateClassForSave(abClass)` owns the save argument checks for facade `saveClass` and mutation-owner upsert. Facade `saveClass` delegates persistence through `_persistClassAndPartial()` and returns `true`. Mutation-owner `upsertABClass()` calls `persistClassAndPartial()` directly and returns the `_buildClassSummary(abClass)` result from `ABClassResponseMapper`.
+- Upsert applies metadata through `abClass.setMetadata(parameters.metadata)` when the request owns that property; actual omission selects the restored value or the new-class `null` default. Update selects fields through `ABClassValidation._buildUpdatePatch(parameters)` and applies them through `_applyPatchToClass()`, with metadata applied through `abClass.setMetadata(...)` as a complete replacement.
+- Update applies the selective full-store `$set` before writing the prepared partial through `_writePreparedClassPartial()`; upsert delegates both writes to `persistClassAndPartial()`.
 
-### Persistence extension — `ABClassPersistence`
+### Class persistence — `ABClassPersistence`
 
-- `persistClassAndPartial(abClass)` prepares independent full and partial payloads through
-  `_prepareClassAndPartial()` **before** the first full-store mutation, then writes the full
-  document first and the prepared partial second.
-- `_prepareClassAndPartial()` copies the model's full JSON (or the supported plain-object input)
-  without mutating the caller, normalises the caller's metadata through the domain constructor,
-  and validates any present projection metadata. `_prepareClassPartial()` builds the complete
-  partial projection; `_metadataCopy()`, `_validateFullProjection()` and
-  `_validatePreparedMetadata()` own the defensive copy and consistency checks. A legacy plain
-  projection may omit the field; only the prepared copies gain `metadata`, with independent
-  nested ownership.
-- The full and partial projections are plain spreads of the model's own serializer output plus a
-  detached metadata copy, not deep-detached clones of the model. See
-  [rehydration.md § Stored-read Date revival](rehydration.md#stored-read-date-revival) for how
-  revived `Date` values are converted during serialisation.
-- `_upsertClassPartial()` and `_writePreparedClassPartial(classId, partialData)` persist a
-  prepared partial without re-projecting the model.
-- Field-scoped roster persistence is implemented in `_prepareRosterPartial(existingPartial,
-abClass)` and `_writePreparedRosterPartial(prepared, classId)`. `ABClassRoster._persistRoster()`
-  remains the roster orchestrator: it performs the permitted existence lookup, compares the
-  refreshed roster with the stored full document and registry row, and, when both still match,
-  logs once and returns without preparing or writing anything. Otherwise it prepares the
-  operation, writes the full-store roster `$set`, and then calls the write helper. The comparison
-  only suppresses a redundant write.
-- An existing row is patched with `$set` only `className`, `classOwner` (owner helper) and
-  `teachers` (array helper), filtered by the row's stored `_id`. The vendor's `matchedCount` is
-  checked: an `_id`-only filter counts a matched-but-unmodified row, so a true zero-match patch
-  fails without retry, classId-query or upsert fallback. A missing row inserts a complete
-  validated partial with independent metadata. The existing partial row's metadata and unrelated
-  fields are never used, validated, copied or rewritten.
-- The prepared full class document uses the partial-aware `ABClass.toJSON()` projection above, so
-  it carries its actual non-empty partial/full assignment population alongside validated
-  metadata. A true partial-save or patch failure keeps the existing logged propagation and
-  non-transactional partial-success risk.
-- See [abclass.md § Field-scoped roster persistence](../data-shapes/abclass.md#field-scoped-roster-persistence).
+- `ABClassPersistence.persistClassAndPartial(abClass)` (`src/backend/y_controllers/ABClassController/ABClassPersistence.js`) writes the full document followed by the prepared partial. Ordinary class saves prepare both payloads through `_prepareClassAndPartial()` before the first write; supplied assessment-run payloads are consumed directly. `_prepareClassPartial()` builds the complete partial projection; `_metadataCopy()` and `_validatePreparedMetadata()` own metadata copying and projection consistency checks.
+- The write sequence is non-transactional: a failure after the full-document write can leave the partial at its prior state. The persistence owner logs the failed phase and rethrows the error. `_writePreparedClassPartial(classId, partialData)` writes the supplied prepared partial directly.
+- Field-scoped roster persistence belongs to `_prepareRosterPartial()` and `_writePreparedRosterPartial(prepared, classId)`, orchestrated by `ABClassRoster._persistRoster()` (`src/backend/y_controllers/ABClassController/ABClassRoster.js`). The orchestrator suppresses the write when the refreshed roster matches both stores; otherwise the full-store roster `$set` precedes the partial write.
+- A stored registry-row patch contains `className`, `classOwner` and `teachers`, filtered by the row's stored `_id`. A zero `matchedCount` raises an error; a missing row inserts a complete validated partial. See [abclass.md § Field-scoped roster persistence](../data-shapes/abclass.md#field-scoped-roster-persistence).
 
 ## Design Rules
 
@@ -315,11 +156,7 @@ if (typeof module !== 'undefined' && module.exports) {
 }
 ```
 
-This pattern is currently used by `getGoogleClassrooms_`, `getGoogleClassroomAssignments_`,
-`getAssignmentDefinitionPartials_`, `deleteAssignmentDefinition_`, `upsertAssignmentDefinition_`,
-`getAssignmentDefinition_`, `getAssignment_`, `startAssessmentRun_`, `getProgress_`,
-`getBackendConfig_`, `setBackendConfig_`, `upsertABClass_`, `updateABClass_`, `deleteABClass_`, and
-`getABClass_`.
+Every trailing-underscore transport helper follows this export pattern; for example `getGoogleClassrooms_` above.
 
 ## Validation ownership rules
 
@@ -494,7 +331,7 @@ Reference: https://developers.google.com/apps-script/guides/html/reference/run
      depth and you can enumerate them.
    - `DateUtils.deepConvertDates(value)` — recursively converts all `Date` objects in a
      structure to ISO strings, returning a new structure. Use this when the response contains
-     deeply nested date objects (e.g. assignments with nested submissions and artifacts) where
+     deeply nested date objects (e.g. assignments with nested submissions and artefacts) where
      enumerating every field is impractical. Apply this in the specific handler rather than
      in `apiHandler` to avoid the performance cost on endpoints that do not need it.
 2. Never return `Function` instances or DOM element references.
@@ -513,7 +350,7 @@ Reference: https://developers.google.com/apps-script/guides/html/reference/run
   Frontend wrapper: `src/frontend/src/services/backendConfiguration/backendConfigurationService.ts`, with request and response validation in `src/frontend/src/services/backendConfiguration/backendConfiguration.zod.ts`.
   Ownership note: first-time default seeding belongs to `ConfigurationManager.ensureDefaultConfiguration()`. `getBackendConfig()` remains a thin transport read that delegates bootstrap to the manager before shaping the public payload.
 
-- `getBackendConfig` read data returns the public configuration payload with exactly the 12 non-auth stable fields: `backendAssessorBatchSize`, masked `apiKey`, `hasApiKey`, `backendUrl`, `revokeAuthTriggerSet`, `daysUntilAuthRevoke`, `slidesFetchBatchSize`, `jsonDbMasterIndexKey`, `jsonDbLockTimeoutMs`, `jsonDbLogLevel`, `jsonDbBackupOnInitialise`, and `jsonDbRootFolderId`. It does **not** emit `authGroupEmail` or `authMode`; auth state is read exclusively through the dedicated auth endpoints (`getApplicationAccess` / `getAuthenticationSettings`).
+- `getBackendConfig` read data returns the public configuration payload of non-auth stable fields; the field list is owned by [BackendConfig § Transport](../data-shapes/backend-config.md#transport). Auth fields (`authGroupEmail`, `authMode`) are emitted only through the dedicated auth endpoints (`getApplicationAccess` / `getAuthenticationSettings`).
   Masking contract: the raw stored secret never crosses the transport boundary; the masked shapes are defined in [BackendConfig § Transport](../data-shapes/backend-config.md#transport).
   Bootstrap contract: when the persisted configuration store is completely empty, `ConfigurationManager` seeds the defaultable backend settings on first read before the payload is returned. `apiKey`, `backendUrl`, and `jsonDbRootFolderId` remain unseeded when absent.
   Response normalisation: `jsonDbRootFolderId` is returned as `''` when the stored value is blank or unset. `hasApiKey` reflects whether a raw key was present before masking.
@@ -551,11 +388,11 @@ Reference: https://developers.google.com/apps-script/guides/html/reference/run
   Frontend wrapper: `src/frontend/src/services/googleClassrooms/classDetail/classDetailService.ts` (`getABClass()`), with response validation in `src/frontend/src/services/googleClassrooms/classDetail/classDetailService.zod.ts`.
   Query factory: `getABClassQueryOptions(classId)` in `src/frontend/src/query/sharedQueries.ts` (not included in startup warmup — per-class query).
 
-- `getAssignmentDefinitionPartials` — returns assignment-definition registry rows for the Assignments page without loading task artifacts.
+- `getAssignmentDefinitionPartials` — returns assignment-definition registry rows for the Assignments page without loading task artefacts.
   Source: `src/backend/z_Api/assignmentDefinitionTransport.js`, via the `getAssignmentDefinitionPartials_()` helper called from `ALLOWLISTED_METHOD_HANDLERS` in `src/backend/z_Api/z_apiHandler.js`. Delegates to `AssignmentDefinitionController.getAllPartialDefinitions()` in `src/backend/y_controllers/AssignmentDefinition/index.js`.
   Response data: `Array<{ primaryTitle, primaryTopic, primaryTopicKey, yearGroupKey, yearGroupLabel, alternateTitles, alternateTopics, documentType, referenceDocumentId, templateDocumentId, assignmentWeighting, definitionKey, tasks: Array<{ taskId, taskWeighting, taskTitle }>, createdAt: string | null, updatedAt: string | null }>` inside the standard success envelope.
   Registry contract: rows come from the lightweight `assignment_definitions` collection and carry a `tasks` array of lightweight summaries (empty when the definition has no tasks); `primaryTopicKey` is authoritative, `primaryTopic` is the resolved label, and `referenceLastModified` / `templateLastModified` are not part of the partial transport shape.
-  Validation: the helper calls `validatePartialRow_()` for every row and rejects malformed rows with `ApiValidationError` when any of the 15 required partial fields is missing, `definitionKey` or `primaryTopicKey` are blank or untrimmed, `yearGroupKey` / `yearGroupLabel` are blank or untrimmed, `createdAt` / `updatedAt` are neither `null` nor strict ISO datetime strings with timezone information, or `tasks` is not an array.
+  Validation: the helper calls `validatePartialRow_()` (see `src/backend/z_Api/assignmentDefinition/assignmentDefinitionPartialRowValidation.js`) for every row and rejects malformed rows with `ApiValidationError` when a required partial field is missing, `definitionKey` or `primaryTopicKey` are blank or untrimmed, `yearGroupKey` / `yearGroupLabel` are blank or untrimmed, `createdAt` / `updatedAt` are neither `null` nor strict ISO datetime strings with timezone information, or `tasks` is not an array.
   Frontend wrapper: `src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartialsService.ts` (`getAssignmentDefinitionPartials()`), with payload validation in `src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartials.zod.ts`.
 
 - `getGoogleClassroomAssignments` — fetches Google Classroom coursework/assignments for a given class and normalises to transport format.
@@ -627,7 +464,7 @@ Reference: https://developers.google.com/apps-script/guides/html/reference/run
   Validation: transport enforces `params` object shape, `courseId` and `assignmentId` presence, non-empty trimmed string, and path-character/control-character safety (using `validateSafeTrimmedIdentifier_`, which internally uses `hasControlCharacters_`, from `assignmentDefinition/assignmentDefinitionValidation.js`); the controller's `readRehydrateAssignment` method owns assignment-existence validation and throws `AssignmentNotFoundError` when no document exists.
   Handler behaviour: calls `new ABClassController().readRehydrateAssignment(courseId, assignmentId)` for a read-only load and hydration (no roster refresh, no `loadClass`, no ABClass mutation), including full-definition resolution, then serialises via `assignment.toReadJSON()`. It defensively strips `progressTracker` at the boundary and applies `DateUtils.deepConvertDates(response)` to recursively convert all `Date` objects to ISO 8601 strings (required because `google.script.run` prohibits `Date` objects in return values). On `AssignmentNotFoundError` thrown by `readRehydrateAssignment`, returns `null` (caught via `instanceof` check); all other errors from `readRehydrateAssignment` propagate.
   Logging: `info` before loading the full assignment document (`"getAssignment: loading full assignment"` with `{ courseId, assignmentId }`), `info` after successful hydration (`"getAssignment: rehydrated assignment"`), `warn` for not-found (`"getAssignment: assignment not found"` — `warn`, not `error`, because the API returns `null` gracefully); other failures propagate without a handler-level log and are logged once at the `apiHandler` boundary (`"API request failed."` with `requestId`, canonical method and the error).
-  Response data: the complete `Assignment.toReadJSON()` shape — `courseId`, `assignmentId`, `assignmentName`, `dueDate` (ISO string or `null`), `updatedAt` (ISO string or `null`), `documentType`, `referenceDocumentId`, `templateDocumentId`, `tasks`, `submissions` (full artifacts, assessments, feedback), `assignmentDefinition`, and `assessmentContractVersion`. Current results keep `assessmentContractVersion: 1`; a stored legacy record (marker missing, `null` or unsupported) is prepared into read submissions that keep valid scores, feedback, identities and timestamps and isolate malformed assessment data as per-task `CORRUPT_RECORD` E, with `assessmentContractVersion: 'legacy'`. A present non-array `submissions` root fails the read with a contextual error naming the assignment. Persistence `toJSON()`/`toPartialJSON()` still serialise the stored submissions and marker from instance state. See [Contract: Assignment §`getAssignment` (read)](../data-shapes/assignment.md#getassignment-read). Or `null` when no persisted assignment document exists.
+  Response data: the complete `Assignment.toReadJSON()` shape — `courseId`, `assignmentId`, `assignmentName`, `dueDate` (ISO string or `null`), `updatedAt` (ISO string or `null`), `documentType`, `referenceDocumentId`, `templateDocumentId`, `tasks`, `submissions` (full artefacts, assessments, feedback), `assignmentDefinition`, and `assessmentContractVersion`. Current results keep `assessmentContractVersion: 1`; a stored legacy record (marker missing, `null` or unsupported) is prepared into read submissions that keep valid scores, feedback, identities and timestamps and isolate malformed assessment data as per-task `CORRUPT_RECORD` E, with `assessmentContractVersion: 'legacy'`. A present non-array `submissions` root fails the read with a contextual error naming the assignment. Persistence `toJSON()`/`toPartialJSON()` still serialise the stored submissions and marker from instance state. See [Contract: Assignment §`getAssignment` (read)](../data-shapes/assignment.md#getassignment-read). Or `null` when no persisted assignment document exists.
   Error codes: `INVALID_REQUEST` (transport validation failure: non-object params, missing fields, unsafe characters). `INTERNAL_ERROR` (corrupt assignment document, partial-definition rejection, or any other `readRehydrateAssignment` failure). A not-found read returns `null`: the handler catches `AssignmentNotFoundError` before it reaches the dispatcher's error envelope.
 
 - `getGoogleClassrooms` — returns active Classroom picker rows for ABClass creation flows.
@@ -636,7 +473,7 @@ Reference: https://developers.google.com/apps-script/guides/html/reference/run
   Response data: `Array<{ classId: string, className: string }>`.
   Contract boundary: the payload intentionally omits `teachers`, `students`, `classOwner`, and `enrollmentCode`.
   Validation: malformed Classroom rows raise `ApiValidationError`, so the transport envelope returns `INVALID_REQUEST`.
-  Failure nuance: upstream Classroom fetch failures currently log inside `ClassroomApiClient.fetchAllActiveClassrooms()` and return `[]`, so not every upstream Classroom failure becomes a transport error envelope today.
+  Failure nuance: upstream Classroom fetch failures log inside `ClassroomApiClient.fetchAllActiveClassrooms()` and return `[]`, so an upstream Classroom failure does not become a transport error envelope.
 
 - `upsertABClass` — creates a new ABClass or refreshes an existing one using Classroom data plus user-supplied metadata.
   Source: `src/backend/z_Api/abclass/abclassMutations.js`, via the `upsertABClass_()` helper called from `ALLOWLISTED_METHOD_HANDLERS` in `src/backend/z_Api/z_apiHandler.js`. Delegates to `ABClassController.upsertABClass()` in `src/backend/y_controllers/ABClassController/index.js`.

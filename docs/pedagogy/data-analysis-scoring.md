@@ -1,6 +1,6 @@
 # How Assessment Bot Calculates Scores
 
-This page explains how Assessment Bot turns your students' assessment data into the scores and averages you see in the analysis view. It is written for teachers, not developers.
+This page explains how Assessment Bot turns your students' assessment data into the scores and averages you see on the Class page. It is written for teachers, not developers.
 
 ## The four metrics
 
@@ -27,7 +27,7 @@ By default, the Overall score weighs the three criteria as:
 - **Accuracy: 40%**
 - **SPaG: 20%**
 
-This 40/40/20 split means completeness and accuracy each count twice as much as SPaG towards the Overall. You can change these proportions when you run an analysis — for example, you could make accuracy worth 60% and share the remaining 40% between completeness and SPaG. The percentages must always add up to 100%.
+The Class page always applies the fixed default split of completeness 40%, accuracy 40% and SPaG 20% towards the Overall score. Completeness and accuracy each count twice as much as SPaG.
 
 ### 2. Assignment and task weightings
 
@@ -99,7 +99,7 @@ The Overall calculation:
 2. Their combined weighting is 0.4 + 0.4 = 0.8.
 3. The Overall is: **(0.4 × 4 + 0.4 × 3) ÷ 0.8 = (1.6 + 1.2) ÷ 0.8 = 2.8 ÷ 0.8 = 3.5**
 
-So the Overall score is 3.5 out of 5. This is higher than a simple average of 4 and 3 (which would be 3.5 anyway in this case because the two available weightings are equal). If the weightings were unequal, the weighted result would tilt towards the higher-weighted criterion.
+So the Overall score is 3.5 out of 5. This is equal to a simple average here because the two remaining weightings are equal; with unequal weightings the result tilts towards the higher-weighted criterion.
 
 ## What happens when SPaG is not applicable (N)
 
@@ -111,7 +111,7 @@ Some tasks — particularly spreadsheet or formula-based tasks — do not involv
 
 ## Understanding the numbers in the results table
 
-When you view analysis results, each metric shows four rows of summary data:
+When you view results on the Class page, each metric shows four rows of summary data:
 
 | Field                      | What it means                                                                                                                                                                                                                                                                                                                                              |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -10,11 +10,11 @@ Use it alongside:
 - `docs/developer/frontend/frontend-logging-and-error-handling.md`
 - `docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md`
 
-## 1. Spacing scale
+## Spacing scale
 
-Frontend spacing follows an **8px grid**. The token module is `src/frontend/src/theme/spacing.ts` and the CSS custom properties are defined in `src/frontend/src/index.css`. The 4px half-unit is permitted only for tight inner-element spacing (see §1.2).
+Frontend spacing follows an **8px grid**. The token module is `src/frontend/src/theme/spacing.ts` and the CSS custom properties are defined in `src/frontend/src/index.css`. The 4px half-unit is permitted only for tight inner-element spacing (see [4px exception rules](#4px-exception-rules)).
 
-### 1.1 Three Standard Spacing Formats
+### Three standard spacing formats
 
 | Format             | Value | Usage                                                           |
 | ------------------ | ----- | --------------------------------------------------------------- |
@@ -22,22 +22,9 @@ Frontend spacing follows an **8px grid**. The token module is `src/frontend/src/
 | **Middle spacing** | 16px  | Related but distinct elements; default between grouped elements |
 | **Large spacing**  | 24px  | Section-level separations; container padding                    |
 
-### 1.2 Derived Spacing Values (Common Multiples)
+## CSS custom property spacing tokens
 
-| n   | Value | Usage                                           |
-| --- | ----- | ----------------------------------------------- |
-| 0   | 8px   | Small spacing                                   |
-| 1   | 16px  | Middle spacing                                  |
-| 2   | 24px  | Large spacing                                   |
-| 3   | 32px  | Extra-large (section margins, large containers) |
-| 4   | 40px  | Page-level margins                              |
-| 5   | 48px  | Major section separations                       |
-
-> **4px (half-unit) exceptions:** The 4px value is **not** part of Ant Design's standard scale. It is permitted only for tight inner-element spacing such as filter-dropdown items, metric-pill compact mode, or inline icon-to-text gaps. These are documented exceptions and should remain rare.
-
-## 2. CSS Custom Property Spacing Tokens
-
-These custom properties are the **single source of truth** for spacing values in CSS and inline styles. Add them to `src/frontend/src/index.css`:
+These custom properties are the **single source of truth** for spacing values in CSS and inline styles, defined in `src/frontend/src/index.css`:
 
 ```css
 :root {
@@ -56,11 +43,11 @@ These custom properties are the **single source of truth** for spacing values in
 1. When adding spacing to a file that already references these tokens, reuse the existing token.
 2. When using spacing in CSS classes, reference the custom property (e.g. `padding: var(--app-spacing-lg)`).
 3. When using spacing in inline `style` props, prefer the raw pixel value that maps to a token (e.g. `padding: 24` is valid; `padding: 27` is not).
-4. Never introduce a spacing value that is not a multiple of 8, unless it is a documented 4px exception (see §1.2).
+4. Never introduce a spacing value that is not a multiple of 8, unless it is a documented 4px exception (see [4px exception rules](#4px-exception-rules)).
 
-## 3. Container-Level Spacing Rules
+## Container-level spacing rules
 
-### 3.1 App Content Area (`.app-content`)
+### App content area (`.app-content`)
 
 The shell content area **must** use consistent padding across all pages:
 
@@ -76,7 +63,7 @@ The shell content area **must** use consistent padding across all pages:
 
 This applies to the outermost content wrapper rendered by `AppShell` and affects the positioning of the breadcrumb and all page content.
 
-### 3.2 Page Content Container (`.app-page-content`)
+### Page content container (`.app-page-content`)
 
 The page content container centres content and applies a max-width:
 
@@ -88,9 +75,9 @@ The page content container centres content and applies a max-width:
 
 This does **not** add additional padding — it constrains width only. Pages share this container identically via the `PageSection` component, except for the heatmap fluid-width exception below.
 
-> **Fluid-width exception (heatmap pages):** Heatmap pages render the page-content container in a fluid variant that consumes the full available parent width with no fixed maximum, so no `--app-page-width-*` cap applies. This is a narrow, intent-named exception scoped to heatmap surfaces only; sibling pages keep the capped width above and shell padding is unchanged. See `docs/developer/frontend/frontend-loading-and-width-standards.md` §7.1.
+> **Fluid-width exception (heatmap pages):** Heatmap pages render the page-content container in a fluid variant with no fixed maximum width; the full rule lives in [Frontend Loading and Width Standards](frontend-loading-and-width-standards.md#fluid-width-exception-for-heatmap-pages-and-panels).
 
-### 3.3 Breadcrumb (`.app-breadcrumb`)
+### Breadcrumb (`.app-breadcrumb`)
 
 ```css
 .app-breadcrumb {
@@ -100,30 +87,17 @@ This does **not** add additional padding — it constrains width only. Pages sha
 
 Use `margin-bottom: 1.5rem` for `.app-breadcrumb`.
 
-## 4. Component-Level Spacing Rules
+## Component-level spacing rules
 
-### 4.1 Ant Design Component Defaults
+### Ant Design component defaults
 
-Ant Design components have baked-in spacing that follows the 8px grid. **Do not override these defaults unless there is a documented UX justification.**
-
-| Component                       | Default Spacing Token | Default Value | Notes                                                    |
-| ------------------------------- | --------------------- | ------------- | -------------------------------------------------------- |
-| `Card` (`size="medium"`)        | `bodyPadding`         | 24px          | Do not change                                            |
-| `Card` (`size="small"`)         | `bodyPaddingSM`       | 12px          | Fits within 8px grid                                     |
-| `Card` header (`size="medium"`) | `headerPadding`       | 24px          | Do not change                                            |
-| `Card` header (`size="small"`)  | `headerPaddingSM`     | 12px          | Fits within 8px grid                                     |
-| `Space` (`size="small"`)        | —                     | 8px           | Maps to `var(--app-spacing-sm)`                          |
-| `Space` (`size="middle"`)       | —                     | 16px          | Maps to `var(--app-spacing-md)`                          |
-| `Space` (`size="large"`)        | —                     | 24px          | Maps to `var(--app-spacing-lg)`                          |
-| `Typography.Title`              | `titleMarginBottom`   | 0.5em         | Do not override                                          |
-| `Typography.Title`              | `titleMarginTop`      | 1.2em         | Do not override                                          |
-| `Flex` gap                      | —                     | —             | Use token values only: `{sm: 8}`, `{md: 16}`, `{lg: 24}` |
+Ant Design components have baked-in spacing that follows the 8px grid. **Do not override these defaults unless there is a documented UX justification.** Default values vary between Ant Design versions; cached component notes live in `docs/developer/frontend/ant-design-docs-cache/`.
 
 **Card size convention:** List/grid _data_ cards (e.g. class cards in a grid, per-row/per-item cards in tables, bulk-action cards) **must** use `size="small"`. Standalone _settings / configuration_ panels (e.g. the `settings-tab-panel` cards, `BackendSettingsPanel` cards, `AuthStatusCard`) use `size="medium"` (the Ant default — do not set `size`). Rationale: small keeps dense list/grid layouts compact; medium gives standalone config surfaces room. This is intentional, not an inconsistency.
 
-**Text button restriction:** `Button type="text"` is permitted **only** for (a) icon-only actions such as back/chevron buttons, and (b) header-inline toggles in the app shell. All other action buttons (including in-card "View"/"Assess Task" style actions) **must** use the default button (or `primary` where it is the primary action), which carries Ant's standard `paddingInline` (15px medium / 7px small). Do not use `type="text"` for labelled in-card actions.
+**Text button restriction:** `Button type="text"` is permitted **only** for (a) icon-only actions such as back/chevron buttons, and (b) header-inline toggles in the app shell. All other action buttons (including in-card "View"/"Assess Task" style actions) **must** use the default button (or `primary` where it is the primary action). Do not use `type="text"` for labelled in-card actions.
 
-### 4.2 Space Component Usage
+### Space component usage
 
 Use `Space` for aligning related controls:
 
@@ -133,23 +107,23 @@ Use `Space` for aligning related controls:
 
 Do not use a numeric `size` value that is not an 8px multiple. If you need custom spacing, use `Flex` with `gap` set to a token-aligned value.
 
-### 4.3 Flex Gap Usage
+### Flex gap usage
 
 When using `Flex` with `gap`, use token-aligned values:
 
 ```tsx
-// ✅ Correct: token-aligned gap
+// Correct: token-aligned gap
 <Flex vertical gap={16}>
 <Flex vertical gap="small"> {/* maps to 8px */}
 <Flex vertical gap="middle"> {/* maps to 16px */}
 <Flex vertical gap="large"> {/* maps to 24px */}
 
-// ❌ Avoid: non-standard values
+// Avoid: non-standard values
 <Flex vertical gap={13}>
 <Flex vertical gap={18}>
 ```
 
-### 4.4 Card Header Clearance for Inline Action Buttons
+### Card header clearance for inline action buttons
 
 A small (`size="small"`) data card whose header contains a normal-sized action button (a default or `primary` button, not an icon-only button) must give that button at least 8px of vertical clearance above and below. The tight small-card header does not leave enough room by default, so a normal-sized button can sit flush against, or overflow, the header chrome.
 
@@ -157,35 +131,35 @@ A small (`size="small"`) data card whose header contains a normal-sized action b
 - Leave Ant's other header defaults intact: inline padding, background, height behaviour, and title typography stay as Ant renders them.
 - Do not change the card body padding or the button size. The fix is header block padding on the affected cards only, not a global override of Ant's card header token.
 
-### 4.5 Card Inner Spacing
+### Card inner spacing
 
 When a `Card` contains multiple child sections, prefer Ant Design's built-in `Card` padding over additional wrapper padding. Children inside a `Card` body should use `Space` or `Flex` with token-aligned gaps rather than wrapping in extra `<div>` elements with margins.
 
-### 4.6 Inline-Dialog Container
+### Inline-dialog container
 
 The `InlineDialog` container uses `padding: 24` (`--app-spacing-lg`) with `marginTop: 16` (`--app-spacing-md`).
 
-### 4.7 Canonical Gap Constants
+### Canonical gap constants
 
 All inter-element gaps/spacings expressed in TSX must come from a single constant module:
 
 - **Module path:** `src/frontend/src/theme/spacing.ts` — the implemented owner of the canonical spacing tokens; this section documents its contract.
 - **Exports and their token mapping:**
 
-  | Constant                 | Value      | Maps To                          |
-  | ------------------------ | ---------- | -------------------------------- |
-  | `APP_GAP_XS`             | `4`        | `--app-spacing-xs`               |
-  | `APP_GAP_SM`             | `8`        | `--app-spacing-sm`               |
-  | `APP_GAP_COMPACT`        | `12`       | Accepted Flex half-step (see §6) |
-  | `APP_GAP_MD`             | `16`       | `--app-spacing-md`               |
-  | `APP_GAP_LG`             | `24`       | `--app-spacing-lg`               |
-  | `APP_SPACE_SIZE_DEFAULT` | `'middle'` | 16px Space size                  |
-  | `APP_SPACE_SIZE_TIGHT`   | `'small'`  | 8px Space size                   |
+  | Constant                 | Value      | Maps To                                                                                 |
+  | ------------------------ | ---------- | --------------------------------------------------------------------------------------- |
+  | `APP_GAP_XS`             | `4`        | `--app-spacing-xs`                                                                      |
+  | `APP_GAP_SM`             | `8`        | `--app-spacing-sm`                                                                      |
+  | `APP_GAP_COMPACT`        | `12`       | Accepted Flex half-step (see [Known permitted exceptions](#known-permitted-exceptions)) |
+  | `APP_GAP_MD`             | `16`       | `--app-spacing-md`                                                                      |
+  | `APP_GAP_LG`             | `24`       | `--app-spacing-lg`                                                                      |
+  | `APP_SPACE_SIZE_DEFAULT` | `'middle'` | 16px Space size                                                                         |
+  | `APP_SPACE_SIZE_TIGHT`   | `'small'`  | 8px Space size                                                                          |
 
 - **Rule:** Replace magic-number `gap`/`margin`/`padding` literals and implicit `<Space>` sizes with these constants. The `<Space size={0}>` zero-gap option list in `AssignmentDefinitionsTable.tsx` (the table filter dropdown) is a documented exception and need not use a constant.
 - **Relationship to CSS tokens:** These constants mirror the existing `--app-spacing-*` CSS custom properties defined in `src/frontend/src/index.css`. The TS module is the TypeScript-side source of truth for component code.
 
-### 4.8 Column-width constants
+### Column-width constants
 
 Table column widths also come from `src/frontend/src/theme/spacing.ts`, alongside the gap tokens:
 
@@ -199,7 +173,7 @@ Table column widths also come from `src/frontend/src/theme/spacing.ts`, alongsid
 
 The Heatmap table consumes these tokens rather than inlined pixel widths; `APP_COL_WIDTH_CLASS` sits beside the fixed Forename/Surname pair at the table's start edge and is consumed by the shared Class column builder.
 
-### 4.9 Settings Form Section-to-Submit Spacing
+### Settings form section-to-submit spacing
 
 In a settings layout that uses a single `Form` with a single submit `Form.Item`, the gap between the form body (the section cards) and the submit row is `APP_GAP_LG` (24px, `var(--app-spacing-lg)`). This matches the gap used between the section cards above, so the submit row reads as the next item in the same vertical stack.
 
@@ -207,26 +181,26 @@ In a settings layout that uses a single `Form` with a single submit `Form.Item`,
 - Keep the layout to one form and one submit action; do not add per-section submit buttons.
 - Use the canonical `theme/spacing.ts` constant rather than a literal.
 
-## 5. Inline Style Rules
+## Inline style rules
 
-### 5.1 Permitted Inline Spacing Values
+### Permitted inline spacing values
 
 When using inline `style` props, only use values from the spacing token set:
 
 ```tsx
-// ✅ Correct: token-aligned values
+// Correct: token-aligned values
 style={{ marginBottom: 16 }}
 style={{ padding: '4px 8px' }}  // 4px only for tight inner-element spacing
 style={{ marginTop: 24 }}
 style={{ gap: 12 }}             // Accepted: Flex gap uses numbers
 
-// ❌ Rejected: non-standard values
+// Rejected: non-standard values
 style={{ marginBottom: 14 }}
 style={{ padding: '5px 9px' }}
 style={{ marginTop: 18 }}
 ```
 
-### 5.2 4px Exception Rules
+### 4px exception rules
 
 The 4px (`var(--app-spacing-xs)`) value is permitted **only** for tight inner-element spacing where 8px would be visually too loose. Examples:
 
@@ -236,25 +210,25 @@ The 4px (`var(--app-spacing-xs)`) value is permitted **only** for tight inner-el
 
 If you introduce a new 4px-level spacing, document the rationale in the component code as a comment.
 
-### 5.3 Inline Margin on Alert Components
+### Inline margin on alert components
 
 Alerts inside modals or cards that need visual separation from child content below should use `marginBottom: 16` (`var(--app-spacing-md)`).
 
-## 6. Known permitted exceptions
+## Known permitted exceptions
 
 Most spacing comes from the `theme/spacing.ts` constants or the `--app-spacing-*` CSS
 variables. The remaining non-token values below are deliberate:
 
 - `padding: '4px 8px'` in `AssignmentDefinitionsTable.tsx` filter dropdowns — the 4px vertical is
   the permitted half-unit exception; the 8px horizontal maps to `var(--app-spacing-sm)`.
-- `padding: '2px 4px'` in `MetricPill.tsx` compact mode — see §5.2.
+- `padding: '2px 4px'` in `MetricPill.tsx` compact mode — see [4px exception rules](#4px-exception-rules).
 - `APP_GAP_COMPACT` (12px) Flex gaps such as those in `src/frontend/src/features/classes/ClassesManagementPanel/ClassesManagementPanel.tsx` and
   `AssignmentsManagementSurface.tsx` — a deliberate 8 + 4 half-step between the 8px grid steps,
   permitted for Flex `gap` where a tighter visual grouping needs it.
 - `CLASSES_CARD_HORIZONTAL_PADDING_FACTOR = 2` in `ClassesPage.tsx` — a scaling factor, not a
   spacing literal. The card gap itself derives from `APP_GAP_MD`.
 
-## 7. Enforcement in Code Review
+## Enforcement in code review
 
 All frontend code reviews **must** check:
 
@@ -264,7 +238,7 @@ All frontend code reviews **must** check:
 4. **Component defaults preserved**: Ant Design component spacing defaults (Card, Typography, Space, etc.) must not be overridden without documented justification.
 5. **Consistent horizontal page padding**: All pages must use the same `.app-content` padding (`24px 16px`). Any page-specific override must be approved in code review with documented rationale.
 
-## 8. Relationship to Other Canonical Docs
+## Relationship to other canonical docs
 
 This document defines spacing and padding rules only.
 

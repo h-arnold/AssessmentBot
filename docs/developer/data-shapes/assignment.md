@@ -25,8 +25,8 @@ Sibling contracts:
 - [Contract: ABClass](abclass.md) — ABClass embeds Assignment partials (with `assignmentDefinitionKey` instead of `assignmentDefinition` as a transport transformation).
 - [Contract: AssignmentDefinition](assignment-definition.md) — AssignmentDefinition is embedded inside Assignment as a full or partial definition.
 - [Component Shape: Student Submission](student-submission.md) — Assignment embeds `StudentSubmission[]`, each holding `StudentSubmissionItem`s.
-- [Component Shape: Assessment](assessment.md) — each submission item holds `Assessment` results; the marker, write gate and legacy read preparation belong to that file.
-- [Component Shape: BaseTaskArtifact](base-task-artifact.md) — each submission item holds a submission-role artifact.
+- [Component Shape: Assessment](assessment.md) — each submission item holds `Assessment` results; this file keeps field-level marker references and links to that file for the full marker, write-boundary and legacy-read-preparation rules.
+- [Component Shape: BaseTaskArtifact](base-task-artifact.md) — each submission item holds a submission-role artefact.
 - [Transport envelope](transport-envelope.md) — Assignment API payloads use the shared `apiHandler` envelope, which leaves the backend as a JSON string; this contract documents only the inner payload.
 
 ---
@@ -47,7 +47,7 @@ Stored via `Assignment.toJSON()` in `00_AssignmentSerialisation.js`.
 | 1   | `courseId`                  | `string`                               | included               | same                  | `AssignmentFullSchema.courseId: z.string()`                                                    | Google Classroom course ID. Required, never null.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 2   | `assignmentId`              | `string`                               | included               | same                  | `AssignmentFullSchema.assignmentId: z.string()`                                                | Google Classroom coursework ID. Required, never null.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 3   | `assignmentName`            | `string`                               | included               | same                  | `AssignmentFullSchema.assignmentName: z.string()`                                              | Fetched from Google Classroom at construction via `fetchAssignmentName()` for a newly created assignment. Typed restoration supplies the saved value instead and skips that fetch (see [§ Restoration construction and representation mode](#restoration-construction-and-representation-mode)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| 4   | `dueDate`                   | `string\|null`                         | included               | same                  | `AssignmentFullSchema.dueDate: z.string().nullable()`                                          | ISO 8601 string or `null`. Reserved field; emitted as `null` by all current writers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 4   | `dueDate`                   | `string\|null`                         | included               | same                  | `AssignmentFullSchema.dueDate: z.string().nullable()`                                          | ISO 8601 string or `null`. Reserved field; current constructors and writers emit `null`, but restoration can re-emit a stored non-null legacy value as its ISO string.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 5   | `updatedAt`                 | `string\|null`                         | included               | same                  | `AssignmentFullSchema.updatedAt: z.string().nullable()`                                        | ISO 8601 string or `null`. Set via `touchUpdated()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 6   | `createdAt`                 | `string`                               | included               | same                  | `AssignmentFullSchema.createdAt: z.string()`                                                   | ISO 8601 string. Set from Google Classroom `creationTime` at construction for a new assignment, or from the saved metadata during typed restoration.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 7   | `documentType`              | `string\|null`                         | included (extracted)   | same                  | `AssignmentFullSchema.documentType: z.string().nullable()`                                     | `'SLIDES'` \| `'SHEETS'` or `null`. Extracted from embedded `assignmentDefinition` via `_extractFullDefinitionFields()`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -78,7 +78,7 @@ Key notes:
 - `_hydrationLevel` is a runtime-only flag and never persisted.
 - Fields 7–10 are extracted from the embedded definition by `_extractFullDefinitionFields(definitionJson)`, which reads `documentType`, `referenceDocumentId`, `templateDocumentId`, and `tasks` from the definition's `toJSON()` output.
 - The `Assignment` class is a facade (`index.js`) that delegates serialisation to `AssignmentSerialisation` (`00_AssignmentSerialisation.js`).
-- Legacy persistence is unchanged by read: a record whose `assessmentContractVersion` is absent, `null` or unsupported keeps its stored submission body and exact marker presence/value, and `toJSON()`/`toPartialJSON()` re-emit that state unchanged. They never emit prepared read submissions or the read-only `'legacy'` marker. See [Component Shape: Assessment § Legacy read preparation](assessment.md#legacy-read-preparation).
+- Legacy persistence emits stored state only: a record whose `assessmentContractVersion` is absent, `null` or unsupported keeps its stored submission body and exact marker presence/value through `toJSON()`/`toPartialJSON()`. Prepared read submissions and the read-only `'legacy'` marker are produced exclusively by the read serialiser. See [Component Shape: Assessment § Legacy read preparation](assessment.md#legacy-read-preparation).
 
 ### Legacy `submissions` preservation
 
@@ -112,25 +112,22 @@ Key notes:
 - The original stored `assessmentContractVersion` presence/value is preserved on the same
   paths and is independent of the `submissions` value: `_applyContractMarker()` emits the
   stored value only when the marker was present, and an absent marker stays absent.
-- Marker-1 records are unaffected: `AssignmentCurrentRestoration._validateCurrentAssignment()`
-  still requires `submissions` to be an array, so an invalid marker-1 root throws as before.
-- Read paths prepare submissions only for an array body. `AssignmentSerialisation.toReadJSON()`
-  and `ABClassResponseMapper._toReadView()` call
-  `AssignmentRehydration.prepareLegacyReadSubmissions()`; a present non-array root returns
-  `null` from that facade and the read transport then throws a contextual error naming the
-  assignment. Persistence keeps preserving the stored body, and the frontend root rejection
-  remains as defence-in-depth; see [§ Legacy read preparation](#legacy-read-preparation).
+- Marker-1 records follow the current-format path: `AssignmentCurrentRestoration._validateCurrentAssignment()`
+  requires `submissions` to be an array, so an invalid marker-1 root throws.
+- Read paths prepare submissions only for an array body. Both read paths reach
+  `AssignmentRehydration.prepareLegacyReadSubmissions(assignment, form)` through
+  `AssignmentSerialisation.toReadJSON()`: `ABClassResponseMapper._toReadView()` calls
+  `assignment.toReadJSON('partial')`, and for a legacy record `toReadJSON()` reaches the
+  preparation facade through `_applyLegacyReadOverlay()` (`00_AssignmentSerialisation.js:198`).
+  A present non-array root returns `null` from that facade and the read transport then throws
+  a contextual error naming the assignment. Persistence keeps preserving the stored body, and
+  the frontend root rejection serves as defence-in-depth; see
+  [§ Legacy read preparation](#legacy-read-preparation).
 
 ### Legacy read preparation
 
-Both read paths prepare an independent read result for a legacy record before the frontend
-sees it. The owner is `AssignmentLegacyRead` in `02_AssignmentLegacyRead.js`, exposed through
-`AssignmentRehydration.prepareLegacyReadSubmissions(assignment, form)`. Assignment invokes it
-from `AssignmentSerialisation.toReadJSON()` with `form: 'full'` for `getAssignment`; the class
-read path invokes it from `ABClassResponseMapper._toReadView()` with `form: 'partial'`. Both
-calls prepare submissions before response validation and definition-key replacement. The full
-rule — trigger, validation mode, corruption isolation, coverage, non-array root handling,
-error propagation and read marker — is documented in
+Assignment persists the stored marker and submission body; its read transports carry the
+prepared submissions and the `'legacy'` wire marker. The full preparation rule is owned by
 [Component Shape: Assessment § Legacy read preparation](assessment.md#legacy-read-preparation).
 
 ### Partial variant — `Assignment.toPartialJSON()`
@@ -150,7 +147,7 @@ for embedding inside `ABClass.assignments[]`. Behaviour differs from `toJSON()`:
 | 8   | `referenceDocumentId`       | —                                    | omitted                | omitted                               | —                                                                                                 | Not extracted in partial shape.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 9   | `templateDocumentId`        | —                                    | omitted                | omitted                               | —                                                                                                 | Not extracted in partial shape.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 10  | `tasks`                     | —                                    | omitted                | omitted                               | —                                                                                                 | Not extracted in partial shape.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| 11  | `submissions`               | `StudentSubmissionPartial[]`         | included               | transformed                           | `AssignmentPartialSchema.submissions: z.array(StudentSubmissionPartialSchema)`                    | Submissions via `StudentSubmission.toPartialJSON()` — artifact content redacted; numeric/`'N'` assessment reasoning stripped, `'E'` reasoning/cause retained. A legacy record re-emits a present non-array stored value through `_plainSubmissionJSON()` exactly as `toJSON()` does; see [§ Legacy `submissions` preservation](#legacy-submissions-preservation).                                                                                                                                                                                                                   |
+| 11  | `submissions`               | `StudentSubmissionPartial[]`         | included               | transformed                           | `AssignmentPartialSchema.submissions: z.array(StudentSubmissionPartialSchema)`                    | Submissions via `StudentSubmission.toPartialJSON()` — artefact content redacted; numeric/`'N'` assessment reasoning stripped, `'E'` reasoning/cause retained. A legacy record re-emits a present non-array stored value through `_plainSubmissionJSON()` exactly as `toJSON()` does; see [§ Legacy `submissions` preservation](#legacy-submissions-preservation).                                                                                                                                                                                                                   |
 | 12  | `assignmentDefinition`      | `AssignmentDefinitionPartial`        | included               | replaced by `assignmentDefinitionKey` | `AssignmentPartialSchema.assignmentDefinitionKey: z.string()`                                     | See Transport section for the transformation. `getABClass` endpoint replaces this with just the key.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 13  | `assessmentContractVersion` | `1\|null\|unknown (legacy)\|omitted` | included conditionally | `1\|'legacy'` on class read           | `AssignmentPartialSchema.assessmentContractVersion: z.union([z.literal(1), z.literal('legacy')])` | New completed results are validated and stamped `1` at the completed-write boundary (see [Component Shape: Assessment § Write boundary](assessment.md#write-boundary-preflight-before-any-write)). Legacy records re-emit the exact stored marker presence/value opaquely; the class read mapper emits `'legacy'` on the wire entry only, beside prepared read submissions. The partial read schema requires the field; the `getABClass` service parses only a root/envelope stub (`assignments: []`) and then `normaliseClassRead()` performs the single per-item validation pass. |
 
@@ -167,14 +164,14 @@ new Assignment(courseId, assignmentId, assignmentDefinition, {
 });
 ```
 
-| Aspect                       | Behaviour                                                                                                                                                                                                                                                                                                                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Saved metadata               | `_baseFromJSON()` passes the stored `assignmentName` and `createdAt`, so restoration never calls Google Classroom. The presence of the `restoration` object (not the truthiness of the name) selects this path; a new three-argument construction still fetches the Classroom name/creation time.                                                                      |
-| Saved name validity          | The saved `assignmentName` must be a string. A `null`, `undefined` or other non-string saved name throws `TypeError` from the constructor before any Classroom access; there is no generated fallback and the exception propagates unhandled. Valid strings, including a blank string, are preserved verbatim. See [Known discrepancies](#known-discrepancies) item 7. |
-| Representation mode          | `_restorationMode` is a constructor-owned transient. It defaults to `'full'` when the caller omits it, accepts only explicit `'full'`/`'partial'`, and throws `TypeError` for any other value. Callers own it: `readRehydrateAssignment()` passes `'full'`, and `ABClass.fromJSON()` passes `'partial'` for a task-summary-array definition and `'full'` otherwise.    |
-| Stored mode isolation        | `_restorationMode` is listed in `_baseFromJSON()`'s `knownFields`, so a raw stored `_restorationMode` cannot overwrite the caller-owned value, and it is never emitted by `toJSON()`, `toPartialJSON()` or `toReadJSON()`.                                                                                                                                             |
-| Hydration marker             | Restoration leaves the transient `_hydrationLevel` unset (`undefined`); it is not a persisted hydration claim. `ABClass.fromJSON()` sets the in-memory partial marker on class-embedded instances itself.                                                                                                                                                              |
-| Persistence/transport effect | Carries only the saved `assignmentName` and `createdAt` values already in the record.                                                                                                                                                                                                                                                                                  |
+| Aspect                       | Behaviour                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Saved metadata               | `_baseFromJSON()` passes the stored `assignmentName` and `createdAt`, so restoration never calls Google Classroom. The presence of the `restoration` object (not the truthiness of the name) selects this path; a new three-argument construction still fetches the Classroom name/creation time.                                                                                             |
+| Saved name validity          | The saved `assignmentName` must be a string. A `null`, `undefined` or other non-string saved name throws `TypeError` from the constructor before any Classroom access; there is no generated fallback and the exception propagates unhandled. Valid strings, including a blank string, are preserved verbatim. See [§ Saved `assignmentName` string rule](#saved-assignmentname-string-rule). |
+| Representation mode          | `_restorationMode` is a constructor-owned transient. It defaults to `'full'` when the caller omits it, accepts only explicit `'full'`/`'partial'`, and throws `TypeError` for any other value. Callers own it: `readRehydrateAssignment()` passes `'full'`, and `ABClass.fromJSON()` passes `'partial'` for a task-summary-array definition and `'full'` otherwise.                           |
+| Stored mode isolation        | `_restorationMode` is listed in `_baseFromJSON()`'s `knownFields`, so a raw stored `_restorationMode` cannot overwrite the caller-owned value, and it is never emitted by `toJSON()`, `toPartialJSON()` or `toReadJSON()`.                                                                                                                                                                    |
+| Hydration marker             | Restoration leaves the transient `_hydrationLevel` unset (`undefined`); it is not a persisted hydration claim. `ABClass.fromJSON()` sets the in-memory partial marker on class-embedded instances itself.                                                                                                                                                                                     |
+| Persistence/transport effect | Carries only the saved `assignmentName` and `createdAt` values already in the record.                                                                                                                                                                                                                                                                                                         |
 
 ---
 
@@ -231,7 +228,7 @@ Key contract notes:
   `google.script.run` prohibits `Date` objects in return values. This is also what converts the
   embedded definition's date values, which its own serialiser re-emits unchanged. The response is
   then serialised to a JSON string by `apiHandler()`; see
-  [Transport envelope](transport-envelope.md#key-contract-notes).
+  [Transport envelope](transport-envelope.md#string-transport).
 - Returns `null` when no persisted assignment document exists for the given `courseId`/`assignmentId` pair (`AssignmentNotFoundError` caught at the transport boundary).
 
 #### `getAssignment` — Partial variant via ABClass transport
@@ -275,7 +272,7 @@ Key contract notes:
 - The handler validates the parameters object shape, then receives the dispatcher-generated correlation
   ID as its second positional argument and delegates to `AssignmentController.startAssessmentRun()` with it.
 - The controller fetches the full definition via `AssignmentDefinitionController.getDefinitionByKey()`, validates definition freshness (reference and template documents checked against Drive timestamps), then creates a time-based trigger via `TriggerController`.
-- If the definition is stale (reference or template documents modified since definition was created), throws `DefinitionStaleError` — see [transport envelope](transport-envelope.md#error-envelope) for the `DEFINITION_STALE` error shape with details.
+- If the definition is stale (reference or template documents modified since definition was created), throws `DefinitionStaleError`. The `DEFINITION_STALE` error shape is documented in the [transport envelope](transport-envelope.md#error-envelope); the freshness-check semantics for `referenceStale` and `isTemplateStale` are owned by [Contract: AssignmentDefinition](assignment-definition.md).
 - `AssignmentController.startAssessmentRun()` still returns `null`. The transport handler returns
   `{ requestId }`, so the payload ID equals the envelope `requestId`. The ID is forwarded into
   trigger params; see [Contract: TriggerContext](trigger-context.md).
@@ -347,7 +344,7 @@ Key notes:
 ### BaseTaskArtifact
 
 See [Component Shape: BaseTaskArtifact](base-task-artifact.md). That file owns the
-artifact field table, the concrete artifact types, the partial redaction rules and the
+artefact field table, the concrete artefact types, the partial redaction rules and the
 availability split between the definition store and a completed assignment. This
 contract's `StudentSubmissionItem.artifact` uses the same shape with `role` set to
 `'submission'`.
@@ -379,7 +376,7 @@ contract's `StudentSubmissionItem.artifact` uses the same shape with `role` set 
 
 - `src/frontend/src/services/assignmentAssessment/assignmentReadItemValidation.ts` (adjacent pure owner):
   - `validateFullItem()` / `validatePartialItem()` — item, artefact-association and parent-source contextual validation.
-  - `corruptItem()` / `itemErrorPath()` — canonical all-three `CORRUPT_RECORD` replacement and safe diagnostic paths.
+  - `corruptItem()` / `itemErrorPath()` — all-three `CORRUPT_RECORD` replacement and safe diagnostic paths.
 
 - `src/frontend/src/services/googleClassrooms/classDetail/classDetailService.zod.ts`:
   - `AssignmentPartialSchema` — validates partial assignment shape as embedded in `getABClass` response, including the required `assessmentContractVersion: 1 | 'legacy'`.
@@ -411,41 +408,44 @@ contract's `StudentSubmissionItem.artifact` uses the same shape with `role` set 
 - `AssignmentDefinition.toJSON()` throws `TypeError` when `tasks` is an array (partial shape) — callers must ensure full hydration before serialisation.
 - The completed-write gate (`ABClassAssignmentOps.persistAssignmentRun()`) rejects missing task coverage, malformed/incomplete criterion maps, contradictory null-content records, present content without a usable hash, still-pending student IMAGEs and missing/unusable required shared artefacts before marker stamping, serialisation or any collection mutation. See [Component Shape: Assessment § Write boundary](assessment.md#write-boundary-preflight-before-any-write).
 
+### Saved `assignmentName` string rule
+
+The constructor's restoration branch requires `typeof restoration.assignmentName === 'string'` and throws `TypeError` before any Classroom access otherwise, so a stored `null`, `undefined` or other non-string fails loudly and propagates unhandled. `fetchAssignmentName()` likewise throws `TypeError` when the Classroom title is not a string after its single coursework call. Valid strings — including a blank string — and the saved `createdAt` are preserved verbatim, so the normal construction and restoration paths produce a non-`null` name and `AssignmentFullSchema.assignmentName: z.string()` is the correct contract. An invalid saved name fails before it can reach persistence or transport.
+
 ### Known discrepancies
 
 1. **`Assignment.toPartialJSON()` emits `courseId` and `assignmentName` but frontend `AssignmentPartialSchema` strips them.**
    Frontend `AssignmentPartialSchema` does not include `courseId` or `assignmentName`. Zod's default `.strip()` mode silently removes them. The ABClass transport includes them in the wire format but the frontend resolves assignment context from other sources.
+   Classification: **Aligned** — the transport emits the context fields and the frontend deliberately strips them.
 
 2. **`AssignmentPartialSchema` uses `assignmentDefinitionKey` instead of `assignmentDefinition`.**
    The ABClassResponseMapper._toReadView() replaces the embedded `assignmentDefinition` object with a `assignmentDefinitionKey` string at the transport boundary. This is **not** part of `Assignment.toPartialJSON()` — it is a transport transformation specific to the `getABClass` endpoint. The frontend resolves definition details from its own `AssignmentDefinitionPartials` registry.
+   Classification: **Aligned** — replacing the embedded definition with its key is a deliberate transport transformation.
 
-3. **`AssignmentFullResponseSchema` is `AssignmentFullSchema.nullable()`.**
-   Backend `getAssignment_()` returns `null` when no persisted document exists. The frontend schema expects this.
-
-4. **The `startAssessmentRun` controller returns `null` while the transport returns `{ requestId }`.**
+3. **The `startAssessmentRun` controller returns `null` while the transport returns `{ requestId }`.**
    `AssignmentController.startAssessmentRun()` keeps its `null` return. The transport handler reads
    the dispatcher-generated correlation ID and returns it as `{ requestId }`, equal to the envelope
    `requestId`. The frontend `StartAssessmentRunResponseSchema` accepts that object payload as a
    non-nullable `{ requestId: z.string().min(1) }`.
+   Classification: **Aligned** — the controller, transport and frontend deliberately handle the correlation ID at their own boundaries.
 
-5. **Legacy records are retained as ordinary instance state and both read paths prepare them at read time.**
-   `Assignment._baseFromJSON()` does not catch, reconstruct or drop non-marker-1 records: it keeps the stored submission records in `inst.submissions`, the exact stored marker value in `inst.assessmentContractVersion` and its presence in `inst._legacyMarkerPresent`, and does not run the marker-1 submission rehydration. `AssignmentRehydration._rehydrateSubmission()` handles marker-1 records only — it delegates each one to `AssignmentCurrentRestoration._rehydrateCurrentSubmission()` — so non-marker-1 records never reach it. `AssignmentSerialisation.toJSON()` / `toPartialJSON()` re-emit that state through their normal paths (an ordinary save never marks a stored result as current), while `toReadJSON()` and `ABClassResponseMapper._toReadView()` prepare read submissions through `AssignmentRehydration.prepareLegacyReadSubmissions()` and emit `'legacy'` on the wire entry. Both read services validate the resulting entries. Completed-write preflight/gates are enforced at the write boundary.
+4. **Legacy records are retained as ordinary instance state and both read paths prepare them at read time.**
+   `Assignment._baseFromJSON()` does not catch, reconstruct or drop non-marker-1 records: it keeps the stored submission records in `inst.submissions`, the exact stored marker value in `inst.assessmentContractVersion` and its presence in `inst._legacyMarkerPresent`, and does not run the marker-1 submission rehydration. `AssignmentRehydration._rehydrateSubmission()` handles marker-1 records only — it delegates each one to `AssignmentCurrentRestoration._rehydrateCurrentSubmission()` — so non-marker-1 records never reach it. `AssignmentSerialisation.toJSON()` / `toPartialJSON()` re-emit that state through their normal paths (an ordinary save never marks a stored result as current), while `AssignmentSerialisation.toReadJSON()` prepares read submissions through `AssignmentRehydration.prepareLegacyReadSubmissions()` (reached via `_applyLegacyReadOverlay()`) and emits `'legacy'` on the wire entry — `ABClassResponseMapper._toReadView()` reaches the same preparation by calling `assignment.toReadJSON('partial')`. Both read services validate the resulting entries. Completed-write preflight/gates are enforced at the write boundary.
    See [Component Shape: Assessment § Write boundary](assessment.md#write-boundary-preflight-before-any-write).
+   Classification: **Aligned** — persistence preserves legacy state while read preparation and frontend validation handle the wire shape deliberately.
 
-6. **A restored `assignmentName` must be a string.**
-   The constructor's restoration branch requires `typeof restoration.assignmentName === 'string'` and throws `TypeError` before any Classroom access otherwise, so a stored `null`, `undefined` or other non-string fails loudly and propagates unhandled. `fetchAssignmentName()` likewise throws `TypeError` when the Classroom title is not a string after its single coursework call. Valid strings — including a blank string — and the saved `createdAt` are preserved verbatim, so the normal construction and restoration paths produce a non-`null` name and `AssignmentFullSchema.assignmentName: z.string()` is the correct contract. An invalid saved name fails before it can reach persistence or transport.
-
-7. **A present non-array legacy `submissions` value is preserved in persistence and fails read transports contextually.**
+5. **A present non-array legacy `submissions` value is preserved in persistence and fails read transports contextually.**
    Restoration and both persistence serialisers preserve a present `null` or plain-object `submissions` value and re-emit it unchanged, while `AssignmentFullSchema.submissions` and `AssignmentPartialSchema.submissions` require an array. On both read transports preparation is skipped for a non-array root: `AssignmentRehydration.prepareLegacyReadSubmissions()` returns `null`, and the read transport turns that `null` into a contextual error naming the assignment, so `getAssignment` fails for that assignment and `getABClass` fails for that class before any payload is served.
    The persistence and read contracts deliberately differ: a save must not destroy stored data,
    and a read must not serve a non-array root. The rejection comes from the backend read transport,
    with the frontend root check retained as defence-in-depth.
+   Classification: **Aligned** — preservation on save and contextual rejection on read are deliberate boundary differences.
 
 ---
 
 ## File Index
 
-```
+```text
 Persistence model:         src/backend/AssignmentProcessor/Assignment/index.js
   └── AssignmentSerialisation (00_AssignmentSerialisation.js)
       └── toJSON()              — full document shape (legacy state re-emitted unchanged)

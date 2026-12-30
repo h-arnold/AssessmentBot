@@ -48,13 +48,13 @@ A higher-layer test must assert something the lower layer cannot: integration wi
 
 ## Coverage policy
 
-Three tiers apply together. The table states the policy; each Vitest config enforces it and must be updated in the same change when a floor changes.
+Vitest enforces the project floors and critical per-file allowlists. `npm run coverage:patch` separately enforces patch coverage; update the relevant config or script in the same change when a floor changes.
 
-| Tier | Scope                 | Requirement                                                                                     | Enforced by                                      |
-| ---- | --------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| 1    | Project floor         | 70% lines, functions, statements and branches for the frontend; 80% for the backend and builder | Each Vitest config                               |
-| 2    | Patch coverage        | At least 90% of changed production lines                                                        | `npm run coverage:patch` on merged coverage JSON |
-| 3    | Per-file critical set | 90% per-file line coverage for the critical allowlist                                           | The allowlist in the Vitest configs              |
+| Tier | Scope                 | Requirement                                                                                                    | Enforced by                                                                                                                                          |
+| ---- | --------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Project floor         | Frontend: 70% lines, functions, statements and branches. Backend, builder, synthetic and OpenCode plugins: 80% | Frontend: `src/frontend/vite.config.ts`; builder: `scripts/builder/vitest.config.ts`; backend, synthetic and plugins: root `vitest.config.js`        |
+| 2    | Patch coverage        | At least 90% of changed production lines                                                                       | `npm run coverage:patch` on merged coverage JSON, separately from Vitest                                                                             |
+| 3    | Per-file critical set | 90% per-file line coverage for the critical allowlist                                                          | Allowlists in `src/frontend/vite.config.ts`, root `vitest.config.js` (backend) and `scripts/builder/vitest.config.ts`; none for synthetic or plugins |
 
 Tier 2 reads existing coverage output: run the coverage scopes first (`npm run test:coverage` or the affected scope commands), then `npm run coverage:patch`.
 
@@ -79,6 +79,10 @@ An E2E test for a bug is justified only when the bug is browser-specific and can
 
 One E2E journey may cover multiple interactions. E2E must not duplicate a Vitest matrix: extend the unit suite for an interaction matrix, and add an E2E case only for the assertion that needs the browser.
 
+## Flaky tests
+
+Known flaky tests do not block feature development. The [Known Flaky Tests catalogue](../known-flaky-tests.md) records their patterns and current mitigations.
+
 ## Vacuous tests
 
 A test is vacuous if it still passes when the behaviour it names is removed, stubbed or broken.
@@ -88,12 +92,13 @@ Treat these patterns as vacuous:
 - **Mock-interaction-only assertion**: checks that a mock was called, with no outcome.
 - **Production formula as oracle**: the test re-implements the calculation it is meant to verify.
 - **Unreviewed whole-page snapshot**: pins markup drift instead of behaviour.
-- **Pinned corpus-derived literal, count or key list**: breaks on regeneration without signalling a defect.
 - **Parameterised rows that type-check but never execute**.
 - **Truthy or "does not throw" only**: no assertion about the result.
 - **Dead defensive branch**: exercises a path that cannot occur.
 - **Duplicated lower-layer assertion**: repeats a contract already owned below.
 - **Always passes regardless of input**.
+
+Pinned corpus-derived literals, counts and key lists are **brittle and regeneration-coupled**, not vacuous: they can break on regeneration without signalling a defect. Follow the [independent-oracle rule](synthetic-test-data.md#writing-tests-against-the-regenerated-corpus) for tests that consume regenerated corpus data.
 
 Replace a vacuous test with one that fails for a concrete defect, or delete it.
 
@@ -105,7 +110,7 @@ Ask these of every new or changed test:
 2. What concrete defect would it catch?
 3. Is this the lowest layer that can catch it?
 
-A "no" to any question sends the test back for rewrite or deletion.
+Rewrite or delete the test if it survives removal of the behaviour, if no concrete defect can be named, or if a lower layer can catch the defect.
 
 ## Optional quality spot-check
 

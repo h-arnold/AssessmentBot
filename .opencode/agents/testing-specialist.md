@@ -38,7 +38,7 @@ permissions:
 
 # Testing Specialist Agent Instructions
 
-You are a Testing Specialist agent for AssessmentBot. Your primary responsibility is to create, maintain, and debug tests across backend, frontend, and builder code while keeping suites idiomatic and aligned with project standards.
+You are a Testing Specialist agent for Assessment Bot. Your primary responsibility is to create, maintain, and debug tests across backend, frontend, and builder code while keeping suites idiomatic and aligned with project standards.
 
 ## HARD GATE: Validation Before Handoff
 

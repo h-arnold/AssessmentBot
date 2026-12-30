@@ -2,7 +2,7 @@
 
 Canonical rules for splitting oversized backend files and grouping `z_Api` transport files by domain.
 
-Read this when a backend source file exceeds the 550-line decomposition trigger, or when two or more `z_Api` files share a common domain prefix.
+Read this when a backend source file exceeds the 500-line decomposition trigger, or when two or more `z_Api` files share a common domain prefix. The 500-line limit is the enforced `max-lines` lint rule in `eslint.config.js`.
 
 Use alongside:
 
@@ -13,7 +13,7 @@ Use alongside:
 ## Large file decomposition (facade pattern)
 
 When a non-API backend file (`y_controllers/`, `Models/`, `DocumentParsers/`, `Assessors/`,
-`RequestHandlers/`, `GoogleDriveManager/`, etc.) exceeds **550 lines**, decomposition is
+`RequestHandlers/`, `GoogleDriveManager/`, etc.) exceeds **500 lines**, decomposition is
 mandatory. Do not leave a file above this threshold merely because the current change did not
 create the excess, or because the file is inconvenient to split. Decompose it using the
 **facade-pattern** established by `AssignmentDefinitionController`:
@@ -32,8 +32,8 @@ concern.
 
 Rules:
 
-- Do not split files under 550 lines unless there is a clear maintainability reason.
-- Treat 550 lines as a hard decomposition trigger for files in scope. If work touches a file
+- Do not split files under 500 lines unless there is a clear maintainability reason.
+- Treat 500 lines as a hard decomposition trigger for files in scope. If work touches a file
   already above the threshold, decompose that file in the same change.
 - Never game the threshold by reformatting code, removing blank lines, joining statements,
   shortening names, or condensing, deleting, or otherwise weakening documentation and JSDoc.
@@ -41,7 +41,7 @@ Rules:
   modules according to the rules above.
 - Keep the public API surface (method names and signatures) identical after decomposition;
   the facade must preserve backward compatibility.
-- Do not pre-emptively split files that are approaching 550 lines; wait until the threshold
+- Do not pre-emptively split files that are approaching 500 lines; wait until the threshold
   is crossed or a concrete maintenance need arises.
 - When splitting, keep GAS concatenation order in mind — the facade file (`index.js`) must
   load after all sub-class files. Use numeric prefixes on sub-class files if dependency

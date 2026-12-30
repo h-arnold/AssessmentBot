@@ -1,14 +1,14 @@
 # Known Flaky Tests
 
-This document lists e2e tests with known flake patterns and their current mitigations. These tests do not block feature development; address them in a separate cleanup effort.
+This document lists e2e tests with known flake patterns and their current mitigations. The [Testing Policy](testing/testing-policy.md#flaky-tests) owns the flake-blocking rule.
 
 ## Flaky Tests Identified
 
-### Geometry Assertion Tests (Ant Design v6)
+### Geometry Assertion Tests (Ant Design)
 
 **Test**: `src/frontend/e2e-tests/classes-crud-manage-year-groups.spec.ts` - "Create year group button stays near the table start edge within tolerance"
 
-**Root cause**: Ant Design v6 default styling causes a horizontal offset of roughly 21–68px between the button and the table wrapper during layout computation.
+**Root cause**: Ant Design default styling causes a horizontal offset of roughly 21–68px between the button and the table wrapper during layout computation.
 
 **Current state**: `ALIGNMENT_TOLERANCE_PX` is set to 72px and still proves insufficient in some environments; the test flakes across Chromium versions and rendering modes.
 
@@ -16,7 +16,7 @@ This document lists e2e tests with known flake patterns and their current mitiga
 
 ---
 
-## Recommended Fixes (Future Work)
+## Recommended fixes
 
 ### For Geometry Tests
 
@@ -33,11 +33,3 @@ This document lists e2e tests with known flake patterns and their current mitiga
 2. Consider further increasing tolerance or implementing dynamic tolerance based on environment
 
 3. Add explicit waits for layout stability before measuring bounding boxes
-
----
-
-## Related Documentation
-
-- [Geometry assertion stabilisation](frontend/frontend-playwright-e2e.md#geometry-assertion-stabilisation) - the documented stabilisation pattern
-- `docs/developer/frontend/frontend-testing.md` - Frontend testing guidelines
-- `src/frontend/e2e-tests/classes-crud-manage-year-groups.spec.ts` - The flaky test file

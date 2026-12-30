@@ -1,6 +1,6 @@
 # Metric Icon Display
 
-This document records the icon-rendering conventions used for metric column headers and labels in `src/frontend/src/features/classPage/`.
+This document records the icon-rendering conventions for `MetricIconLabel` (`src/frontend/src/components/MetricIconLabel/MetricIconLabel.tsx`), which renders a Lucide icon as a column header label in the heatmap table (`TaskHeatmapTable`), the student averages table (`studentAveragesTableColumns`) and the Assignments table (`RecentAssignmentsSection`).
 
 Use it alongside:
 
@@ -8,16 +8,7 @@ Use it alongside:
 - `docs/developer/frontend/frontend-spacing-and-padding-standards.md`
 - `src/frontend/AGENTS.md`
 
-## 1. Purpose
-
-`MetricIconLabel` renders a Lucide icon as a column header label in the heatmap table (`TaskHeatmapTable`), the student averages table (`studentAveragesTableColumns`) and the Assignments table (`RecentAssignmentsSection`).
-
-The component wraps a Lucide icon in an Ant Design `Tooltip` so that:
-
-- the icon provides an accessible `aria-label` via its `title` prop
-- the `Tooltip` provides a visible hover affordance showing the label text
-
-## 2. Direct `createElement` rendering (bypassing `LucideIcon`)
+## Direct `createElement` rendering (bypassing `LucideIcon`)
 
 `MetricIconLabel` renders Lucide icons directly via `createElement` rather than using the project's shared `LucideIcon` component (`src/frontend/src/components/icons/LucideIcon.tsx`).
 
@@ -25,7 +16,7 @@ The `LucideIcon` wrapper routes icons through Ant Design's `Icon` component, whi
 
 The component passes explicit `size: 20` and `strokeWidth: 1.5` props for consistent visual appearance across metric icons. The `aria-label` prop sets the accessible label directly on the SVG element.
 
-## 3. Theme-aware colouring
+## Theme-aware colouring
 
 Icon colour is derived from Ant Design's design-token system:
 
@@ -50,7 +41,7 @@ The wrapper `<span>` uses the following styles:
 
 The `width: 100%` ensures the icon fills the column header width, letting the column-level alignment (`align: 'center'` on the Ant Design `Table.Column`) centre the icon correctly.
 
-## 4. Size and stroke width conventions
+## Size and stroke width conventions
 
 | Property      | Value | Rationale                                                                                                   |
 | ------------- | ----- | ----------------------------------------------------------------------------------------------------------- |
@@ -59,7 +50,7 @@ The `width: 100%` ensures the icon fills the column header width, letting the co
 
 These values are passed directly to `createElement(icon, { size: 20, strokeWidth: 1.5, ... })` and are baked into the component — they are not configurable via props.
 
-## 5. Relationship to heatmap table columns
+## Relationship to heatmap table columns
 
 `MetricIconLabel` is used as the `title` property of Ant Design `Table.Column` definitions in three places:
 
@@ -71,7 +62,7 @@ In all three cases, the `icon` and `label` come from `METRIC_DISPLAY_META`, a ma
 
 The icon renders inside a column header that also includes an Ant Design `Table.Column` `filterDropdown` and a column sorter. The `width: 100%` on the icon's wrapper span keeps the icon centred inside the `align: 'center'` column layout.
 
-## 6. Related docs
+## Related docs
 
 - Metric score decimal-place convention: `docs/developer/frontend/metric-display-precision.md`
 - Spacing and padding rules: `docs/developer/frontend/frontend-spacing-and-padding-standards.md`

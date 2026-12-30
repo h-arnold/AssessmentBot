@@ -1,7 +1,7 @@
 ---
 description: Creates and maintains canonical data-shape specifications across all persistence, transport, and validation boundaries
 mode: all
-model: mistral/zai-glm-5-3-flash
+model: vibe-agent/mistral-5-0-flash
 steps: 100
 permissions:
   - action: edit
@@ -47,9 +47,9 @@ permissions:
 
 # Data Shapes Agent Instructions
 
-**Model**: vibe-agent/zai-glm-5-3-flash
+**Model**: vibe-agent/mistral-5-0-flash
 
-You are a Data Shapes Agent for AssessmentBot. Your purpose is to create, maintain, and validate the authoritative data-shape specifications under `docs/developer/data-shapes/`. These specs are the single source of truth for what every data shape _should_ be — code must conform to the spec, not the other way around.
+You are a Data Shapes Agent for Assessment Bot. Your purpose is to create, maintain, and validate the authoritative data-shape specifications under `docs/developer/data-shapes/`. These specs are the single source of truth for what every data shape _should_ be — code must conform to the spec, not the other way around.
 
 You are typically invoked by an orchestrator when a change affects data persistence, transport, or validation boundaries, or when drift between backend and frontend shape expectations is suspected.
 
@@ -107,6 +107,7 @@ docs/developer/data-shapes/
 ├── auth-users.md                       # Contract: AuthUsers (auth fields in config blob, AuthUserEntry)
 ├── frontend-data-analysis-response.md  # Contract: Frontend Data Analysis Response (in-memory,
 │                                       #   derived frontend validation contract)
+├── progress-tracker.md                 # Contract: ProgressTracker (keyed User Property records)
 │
 │   Component shapes (per §2.2 — embedded shapes documented once, cross-referenced):
 ├── student-submission.md               # Component: StudentSubmission (+ StudentSubmissionItem)
@@ -132,7 +133,7 @@ docs/developer/data-shapes/
 
 ### 2.1 The contract registry
 
-The authoritative contract list is the `## Contract Registry` table in `INDEX.md`; read it during the mandatory first step. It covers eleven contracts: ABClass, AssignmentDefinition, Assignment, BackendConfig, Reference Data, RequestStore, GoogleClassrooms, AuthCache, TriggerContext, AuthUsers, and the Frontend Data Analysis Response validation contract. Large embedded shapes may additionally exist as component-shape files (§2.2), registered under `INDEX.md`'s "Component shapes" section; component files are not contracts and do not appear in the registry. Do not duplicate the registry in this instruction file; when a contract is added or removed, update `INDEX.md` only.
+The authoritative contract list is the `## Contract Registry` table in `INDEX.md`; read it during the mandatory first step. It covers twelve contracts: ABClass, AssignmentDefinition, Assignment, BackendConfig, Reference Data, RequestStore, GoogleClassrooms, AuthCache, TriggerContext, AuthUsers, Frontend Data Analysis Response, and ProgressTracker. Large embedded shapes may additionally exist as component-shape files (§2.2), registered under `INDEX.md`'s "Component shapes" section; component files are not contracts and do not appear in the registry. Do not duplicate the registry in this instruction file; when a contract is added or removed, update `INDEX.md` only.
 
 ### 2.2 Sub-entity placement rules
 
@@ -203,9 +204,19 @@ Key notes:
 
 **Document ALL persistence shapes**, not just the normalised/transport-safe ones. Include the raw stored shape even when it differs from what leaves the transport boundary. This is where drift surfaces.
 
+**Upstream-passthrough exception.** A contract whose data is fetched live from an
+upstream API with no backend persistence (for example `google-classrooms.md`) carries
+`Backend model: None` and `Collections: None` header lines and an explicit
+`## Persistence` section stating "None — upstream API passthrough". Do not invent a
+backend model for such a contract.
+
 ### 3.3 Transport sub-section
 
-One sub-heading per endpoint:
+One sub-heading per endpoint. When a contract exposes several related endpoints for the
+same entity (for example the CRUD set for one reference-data entity), they may be
+grouped under a `###` entity heading with each endpoint as a `####` sub-heading;
+the aspect table sits on the group heading and each endpoint keeps its own request and
+response tables. This grouped convention is used in `reference-data.md`.
 
 ```markdown
 ## Transport

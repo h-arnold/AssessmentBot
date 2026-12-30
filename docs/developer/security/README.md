@@ -6,10 +6,10 @@ security is a first-class design concern rather than an afterthought.
 
 The security posture is **defence in depth**. The primary control is the Google Apps
 Script (GAS) platform itself — deployment mode, OAuth scopes and Google Drive/Workspace
-permissions. The application-level authentication layer (the `AuthService` Google Group
-gate) supplements that platform security, guarding against accidental misconfiguration
-and laying the foundation for finer-grained roles in future. A data-handling discipline
-completes the picture by minimising where sensitive data can exist.
+permissions. The application-level authentication layer (the `AuthService` application
+access gate) supplements that platform security, guarding against accidental
+misconfiguration and laying the foundation for finer-grained roles in future. A
+data-handling discipline completes the picture by minimising where sensitive data can exist.
 
 This document set is developer-facing.
 
@@ -31,12 +31,14 @@ does not have to.
 
 ### Actors
 
-- **Authorised users (teachers and staff)** — legitimate group members. They are trusted,
-  but not assumed infallible: an authorised user can misconfigure the application, share
-  Drive items too broadly, or fall victim to malware on their device.
-- **Workspace-domain users outside the group** — colleagues in the same Google Workspace
-  organisation who can reach the web app (because `access: DOMAIN` allows any signed-in
-  domain user to open it) but are denied by the application auth gate.
+- **Authorised users (teachers and staff)** — callers authorised by the application access
+  gate: members of the designated Google Group under the `googleGroups` provider, or listed
+  users under the `scriptProperties` provider. They are trusted, but not assumed infallible:
+  an authorised user can misconfigure the application, share Drive items too broadly, or
+  fall victim to malware on their device.
+- **Workspace-domain users outside the authorised set** — colleagues in the same Google
+  Workspace organisation who can reach the web app (because `access: DOMAIN` allows any
+  signed-in domain user to open it) but are denied by the application access gate.
 - **Curious and prodigious computer science students** — the tool's own end-user
   population. A technically capable student is a realistic and in-scope adversary: they
   can open browser developer tools, inspect network traffic, invoke `google.script.run`
@@ -63,18 +65,18 @@ does not have to.
 - **GAS web app ↔ Google Workspace APIs** (Drive, Classroom, Groups) — governed by OAuth
   scopes and the executing user's identity.
 - **GAS web app ↔ LLM service** — an external network call authenticated with the API key.
-- **Client device** — by design, no durable storage of assessment data on the client.
+- **Client device** — no application-owned durable Web Storage; browser-session state remains a residual risk.
 
 ### Threats and the layers that counter them
 
-| Threat                                                            | Countering layer                       |
-| ----------------------------------------------------------------- | -------------------------------------- |
-| Unauthorised access to the app                                    | 1 (DOMAIN access) + 2 (group gate)     |
-| Direct invocation of exposed GAS functions, bypassing the UI      | 3 (private-by-default, sole transport) |
-| Probing which API methods exist                                   | 2 (gate before allowlist lookup)       |
-| Data theft from a stolen/compromised client device                | 4 (no persisted client storage)        |
-| Accidental misconfiguration (deployment mode, over-broad sharing) | 1 + 2 (defence-in-depth)               |
-| A revoked user continuing to run scheduled work                   | 2 (trigger auth bypasses the cache)    |
+| Threat                                                            | Countering layer                                  |
+| ----------------------------------------------------------------- | ------------------------------------------------- |
+| Unauthorised access to the app                                    | 1 (DOMAIN access) + 2 (application access gate)   |
+| Direct invocation of exposed GAS functions, bypassing the UI      | 3 (private-by-default, sole transport)            |
+| Probing which API methods exist                                   | 2 (gate before allowlist lookup)                  |
+| Data theft from a stolen/compromised client device                | 4 (no durable Web Storage)                        |
+| Accidental misconfiguration (deployment mode, over-broad sharing) | 1 + 2 (defence-in-depth)                          |
+| A revoked user continuing to run scheduled work                   | 2 (trigger auth bypasses the Google Groups cache) |
 
 ## Layer summaries
 
@@ -89,10 +91,13 @@ See [platform-security.md](./platform-security.md).
 
 ### Layer 2 — Application-level authentication
 
-The `AuthService` gate checks that the caller is an authorised user — and resolves their
-role — before any protected API call or trigger execution is dispatched. It supplements
-Layer 1 by catching deployment misconfiguration, denies non-members uniformly so the
-method surface cannot be probed, and audits every attempt.
+The `AuthService` application access gate checks that the caller is an authorised user —
+and resolves their role — before any protected API call or trigger execution is dispatched.
+Authorisation is provider-based: Google Group membership under the `googleGroups` provider
+or a stored user list under the `scriptProperties` provider, which reads its list fresh on
+every call (the Google Groups provider caches successful results). The gate supplements
+Layer 1 by catching deployment misconfiguration, denies unauthorised callers uniformly so
+the method surface cannot be probed, and audits every attempt.
 
 See [application-authentication.md](./application-authentication.md).
 
@@ -108,8 +113,10 @@ See [attack-surface-reduction.md](./attack-surface-reduction.md).
 
 ### Layer 4 — Data-handling discipline
 
-The frontend keeps no durable client-side storage, so a stolen or compromised device holds
-nothing worth recovering; server-side persistence is deliberately minimal and bounded.
+The frontend keeps no application-owned durable Web Storage (`localStorage`,
+`sessionStorage`, `indexedDB`, cookies), so a stolen device yields no persisted assessment
+data from those stores; in-memory state in a live browser session remains a residual risk.
+Server-side persistence is confined to a small set of stores with defined lifecycles.
 Logging policy forbids secrets in logs.
 
 See [data-handling.md](./data-handling.md).
@@ -118,8 +125,8 @@ See [data-handling.md](./data-handling.md).
 
 Security decisions involve trade-offs. The project records them openly — including the
 vendored `JsonDbApp` code in the bundle (isolated from `google.script.run` by its build-time
-IIFE), the bounded revocation latency of the auth cache, the bounded first-admin bootstrap
-claim, and the deferred role-based method filtering — with the justification for each in
+IIFE), the bounded revocation latency of the Google Groups auth cache, the bounded
+first-admin bootstrap claim, and the deferred role-based method filtering — with the justification for each in
 [accepted-risks.md](./accepted-risks.md).
 
 ## Related documentation
@@ -131,5 +138,5 @@ claim, and the deferred role-based method filtering — with the justification f
   [AuthCache](../data-shapes/auth-cache.md), [TriggerContext](../data-shapes/trigger-context.md),
   [AuthUsers](../data-shapes/auth-users.md), [BackendConfig](../data-shapes/backend-config.md) and the
   [transport envelope](../data-shapes/transport-envelope.md)
-- [src/backend/AGENTS.md](../../../src/backend/AGENTS.md) — §2 documents the private-by-default
-  convention, and §7 the `AuthService` singleton and the `webapp` deployment block
+- Backend agent guidance: [private-by-default convention](../../../src/backend/AGENTS.md#2-non-negotiables)
+  and [`AuthService` singleton and `webapp` deployment](../../../src/backend/AGENTS.md#7-authentication-and-deployment)

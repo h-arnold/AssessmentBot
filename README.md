@@ -39,7 +39,6 @@ This tool pulls Google Slides from Google Classroom assignments and evaluates th
   - Student scores (Completeness, Accuracy, SPaG)
   - Cell-level evidence: click any cell to see the AI reasoning and the student's original response
   - Performance averages across assignments
-- **Quality assurance**: A department-wide Quality Assurance view is in development.
 
 ---
 
@@ -114,7 +113,7 @@ Every heatmap cell is a button. Click it to inspect the AI's reasoning alongside
 
 ### Heatmaps builder
 
-Build a cross-assignment heatmap by picking a class, a topic, and the assignments to merge. The same per-cell evidence flow is available on the merged table.
+Build a cross-assignment heatmap by picking one or more classes, a topic, and the assignments to merge. The same per-cell evidence flow is available on the merged table.
 
 <img src="docs/howTos/view-results/images/view-results-heatmap-builder.png" alt="Heatmaps builder empty state" width="80%">
 
@@ -125,10 +124,10 @@ Build a cross-assignment heatmap by picking a class, a topic, and the assignment
 1. **Preparation**:
    - Create a **perfect reference** with all tasks completed correctly.
    - Provide a **blank template** for students to complete.
-2. **Marking Tasks**: Use Alt Text markers (e.g. `Task 1 – Do this thing`) to identify the parts to assess.
+2. **Marking Tasks**: Use Alt Text markers (e.g. `# Task 1 – Do this thing`, or `~ Task 1 – Do this thing` for an image) to identify the parts to assess.
 3. **Assessment**:  
-   The tool pulls student submissions from Google Classroom and uses Mistral's
-   `mistral-small-latest` model to:
+   The tool pulls student submissions from Google Classroom and sends them to the
+   configured [LLM service](https://github.com/h-arnold/AssessmentBot-LLM-Service) to:
    - Compare submissions to the reference
    - Score based on Completeness, Accuracy, and SPaG
    - Validate spreadsheet formulae and provide visual feedback
@@ -208,7 +207,6 @@ Some areas we’d particularly appreciate help with:
 
 - Improving setup simplicity
 - Expanding documentation
-- Refining the Quality Assurance view
 
 ---
 

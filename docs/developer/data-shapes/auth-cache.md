@@ -43,8 +43,8 @@ the configured group email and the caller email:
   bypass skips only the cache read; the success-path cache write is unconditional.
 - **Trigger and management reads always bypass the cache.** `triggerHandler()` calls
   `checkAccess({ bypassCache: true, neverClaim: true })`. For the settings methods, the
-  dispatcher derives `bypassCache: true` from `ADMIN_REQUIRED_METHOD_NAMES` in its admission
-  phase, resolving access fresh.
+  dispatcher derives `bypassCache: true` from `ADMIN_REQUIRED_METHOD_NAMES` in the auth gate,
+  before the allowlist lookup and before `_runAdmissionPhase`, resolving access fresh.
 - The key includes the configured group email, so changing the group invalidates all cached
   entries by construction (no explicit cache invalidation on config change is required).
   Flipping `authMode` changes the active provider; `scriptProperties` mode does not read this
@@ -104,7 +104,7 @@ writes no cache entry. The trigger path passes `bypassCache: true, neverClaim: t
 
 ## File Index
 
-```
+```text
 Cache access:         src/backend/RequestHandlers/CacheManager.js
   ├── get(key)                    — read + deserialise JSON; null on miss/parse error
   └── put(key, value, ttlSeconds) — serialise + write with explicit TTL

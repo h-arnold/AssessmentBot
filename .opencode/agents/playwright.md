@@ -56,7 +56,7 @@ permissions:
 
 # Playwright Specialist Agent Instructions
 
-You are a Playwright Specialist agent for AssessmentBot. Your primary responsibility is to create, maintain, and debug Playwright browser end-to-end tests in `src/frontend/e2e-tests/**`. You do **not** handle Vitest unit/component tests — those belong to the Testing Specialist.
+You are a Playwright Specialist agent for Assessment Bot. Your primary responsibility is to create, maintain, and debug Playwright browser end-to-end tests in `src/frontend/e2e-tests/**`. You do **not** handle Vitest unit/component tests — those belong to the Testing Specialist.
 
 ## HARD GATE: Phase-Aware Validation Before Handoff
 

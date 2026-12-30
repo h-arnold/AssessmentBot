@@ -107,6 +107,7 @@ nav:
       - Builder:
           - Builder Script: developer/builder/builder-script.md
           - Regression Checker How-To: developer/builder/regression-checker-how-to.md
+          - Regression Checker CLI Specification: developer/regression-cli-spec.md
           - TypeScript and Lint Config Hierarchy: developer/builder/TypeScriptAndLintConfigHierarchy.md
       - Security:
           - Security Overview: developer/security/README.md
@@ -118,12 +119,11 @@ nav:
       - Testing:
           - Testing Policy: developer/testing/testing-policy.md
           - Synthetic Test Data: developer/testing/synthetic-test-data.md
+          - Known Flaky Tests: developer/known-flaky-tests.md
       - Templates:
           - Specification Template: developer/SPEC_TEMPLATE.md
           - Layout Specification Template: developer/LAYOUT_SPEC_TEMPLATE.md
           - Feature Delivery Plan (TDD-First): developer/ACTION_PLAN_TEMPLATE.md
-          - Regression CLI Spec: developer/regression-cli-spec.md
-      - Known Flaky Tests: developer/known-flaky-tests.md
   - Architecture:
       - YearGroupKey ADR: architecture/YearGroupKey.md
   - Pedagogy:

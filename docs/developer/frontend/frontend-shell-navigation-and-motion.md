@@ -1,7 +1,5 @@
 # Frontend Shell Navigation and Motion Conventions
 
-## Purpose
-
 This document defines the canonical conventions for frontend shell navigation, motion behaviour, and related test selectors used in:
 
 - `src/frontend/src/AppShell.tsx`
@@ -13,9 +11,9 @@ Use these rules when extending shell behaviour so future changes stay consistent
 
 For surface loading, fail-closed degraded-data behaviour, and page or panel width ownership, also read `docs/developer/frontend/frontend-loading-and-width-standards.md`.
 
-## 1. Navigation model and rendering contract
+## Navigation model and rendering contract
 
-### 1.1 Keep navigation metadata and page rendering centralised
+### Keep navigation metadata and page rendering centralised
 
 Navigation keys, labels, icons, and the page-render contract must be defined in `src/frontend/src/navigation/appNavigation.tsx` and consumed from there.
 
@@ -23,7 +21,7 @@ Navigation keys, labels, icons, and the page-render contract must be defined in 
 - `AppShell` must consume that contract rather than keeping a second page-selection switch.
 - Do not duplicate page labels in multiple feature files.
 
-### 1.2 Keep menu item identity stable
+### Keep menu item identity stable
 
 `AppShell` must pass memoised Ant Design `Menu` items to avoid rebuilding equivalent object graphs on every render.
 
@@ -35,13 +33,13 @@ Current pattern:
 
 Menu item transformation stays memoised over the smallest required dependency set.
 
-### 1.3 Key validation must be explicit and constant-time
+### Key validation must be explicit and constant-time
 
 When handling menu clicks, validate unknown keys before updating state.
 
 Use a module-level `Set<AppNavigationKey>` for membership checks (`isAppNavigationKey`) rather than repeated array scans.
 
-### 1.4 Breadcrumb extension for class detail
+### Breadcrumb extension for class detail
 
 The shell renders the `Breadcrumb` itself via `getBreadcrumbItems(key, className, onNavigateToClasses)` in `appNavigation.tsx`. The trail does not include a separate root/`AssessmentBot Frontend` segment; `components/PageHeader` does not render a breadcrumb, and `appBreadcrumbBaseLabel` is used for the application title rather than as a breadcrumb item.
 
@@ -53,9 +51,9 @@ The shell renders the `Breadcrumb` itself via `getBreadcrumbItems(key, className
 
 If a future page needs breadcrumb segments beyond this contract, extend `getBreadcrumbItems` rather than adding an in-page breadcrumb.
 
-## 2. Accessibility and selector conventions for navigation icons
+## Accessibility and selector conventions for navigation icons
 
-### 2.1 Decorative icon wrappers
+### Decorative icon wrappers
 
 Navigation icon wrappers are decorative only and must stay hidden from assistive technology:
 
@@ -64,7 +62,7 @@ Navigation icon wrappers are decorative only and must stay hidden from assistive
 
 Do not reintroduce unnamed `role="img"` wrappers.
 
-### 2.2 Stable selector strategy in tests
+### Stable selector strategy in tests
 
 For collapsed-menu icon assertions, prefer stable structural selectors over inferred accessibility roles:
 
@@ -73,9 +71,9 @@ For collapsed-menu icon assertions, prefer stable structural selectors over infe
 
 This avoids brittle tests tied to incidental DOM role output.
 
-## 3. Motion behaviour (theme-first, token-aligned)
+## Motion behaviour (theme-first, token-aligned)
 
-### 3.1 Global reduced-motion source of truth
+### Global reduced-motion source of truth
 
 `AppThemeShell` is the shell-level source of truth for OS reduced-motion preference:
 
@@ -84,7 +82,7 @@ This avoids brittle tests tied to incidental DOM role output.
 
 When reduced motion is enabled by the OS, Ant Design motion should be disabled by default (`token.motion = false`).
 
-### 3.2 Token-aligned CSS transitions
+### Token-aligned CSS transitions
 
 Shell CSS transitions must consume values provided from Ant tokens (via CSS custom properties) rather than hard-coded easing/duration values.
 
@@ -93,7 +91,7 @@ Current variables:
 - `--app-motion-duration-mid` ← `token.motionDurationMid`
 - `--app-motion-ease-in-out` ← `token.motionEaseInOut`
 
-### 3.3 CSS reduced-motion fallback
+### CSS reduced-motion fallback
 
 Keep a CSS-level fallback for reduced motion:
 
@@ -101,9 +99,9 @@ Keep a CSS-level fallback for reduced motion:
 
 This protects behaviour even when JavaScript media-query handling is unavailable or delayed.
 
-## 4. Shell invariants
+## Shell invariants
 
-- `App.tsx` stays thin and composition-only.
+- `src/frontend/src/App/App.tsx` stays thin and composition-only.
 - Navigation labels and keys come from `appNavigation.tsx`.
 - Menu item transformation stays memoised.
 - `isAppNavigationKey` stays fail-fast and constant-time.

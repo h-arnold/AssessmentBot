@@ -43,12 +43,15 @@ model.
 The identity model has one hard prerequisite: **`access: DOMAIN` is only valid within a
 Google Workspace domain**. A deployment on a personal (Gmail) identity cannot use `DOMAIN`
 access; in that case the appropriate `access` value must be confirmed with the deploying
-administrator before rollout (an explicit assumption also recorded in
-`src/backend/AGENTS.md` §7).
+administrator before rollout (an explicit assumption also recorded in the
+[backend authentication and deployment guidance](../../../src/backend/AGENTS.md#7-authentication-and-deployment)).
 
-The builder's manifest merge uses `src/backend/appsscript.json` as its base, so the
-`webapp` block (and the OAuth scopes below) flow unchanged into the deployed
-`build/gas/appsscript.json` (see [builder-script.md](../builder/builder-script.md), Stage 8).
+The builder's manifest merge uses `src/backend/appsscript.json` as its base: the `webapp`
+settings come from that base, while OAuth scopes and advanced services are merged with the
+vendored JsonDbApp manifest, de-duplicated and deterministically sorted before the deployed
+`build/gas/appsscript.json` is written. The algorithm is owned by
+[builder-script.md § Stage 8: Merge manifest](../builder/builder-script.md#stage-8-merge-manifest)
+(`scripts/builder/src/steps/merge-manifest.ts`).
 
 > **Recommended operational practice.** After deploying, verify the deployment's _Execute
 > as_ and _Who has access_ settings in the Apps Script deployment UI. These can be changed
@@ -60,20 +63,10 @@ The builder's manifest merge uses `src/backend/appsscript.json` as its base, so 
 ## OAuth scope minimisation
 
 `src/backend/appsscript.json` is the canonical source for the script's OAuth scopes; the
-scope-management process is documented in
-[oauth-scopes.md](../backend/oauth-scopes.md) and is not duplicated here. The current
-`oauthScopes` array (see the manifest) follows a minimisation policy:
-
-- **Classroom access uses readonly variants** (`classroom.courses.readonly`,
-  `classroom.rosters.readonly`, `classroom.coursework.students.readonly`,
-  `classroom.topics.readonly`, `classroom.profile.emails`, `classroom.profile.photos`).
-  These were tightened in v0.7.7, which switched the Classroom scopes from their
-  read-write variants to match the read-only permissions the hosted script actually
-  needs (see [v0.7.7 release notes](../../releaseNotes/v0.7.7_release_notes.md)).
-- The `groups` scope (Google Groups membership lookups) and `userinfo.email` scope
-  (active-user email resolution) were added for the auth service (Layer 2).
-- The advanced services enabled are limited to what the application uses: Sheets (v4),
-  Classroom (v1), Slides (v1) and Drive (v3).
+scope inventory and the change procedure are owned by
+[oauth-scopes.md](../backend/oauth-scopes.md) and are not duplicated here. The minimisation
+rule: add a scope only when the code genuinely requires it, and prefer readonly variants
+wherever possible.
 
 Scope minimisation is enforced in two places:
 
@@ -95,9 +88,7 @@ authorisation surface explicit and fails the trigger creation if the user has no
 it.
 
 **Users must re-authorise the app when scopes change.** Google requires a fresh consent
-for newly added scopes; until then the affected services are unavailable. The auth-service
-rollout required exactly this: redeploying after the `groups` and `userinfo.email` scopes
-were added, with users re-authorising on next access.
+for newly added scopes; until then the affected services are unavailable.
 
 > **Recommended operational practice.** Keep scope additions minimal and justified — add a
 > scope only when the code genuinely requires it, and prefer readonly variants wherever
@@ -108,18 +99,22 @@ were added, with users re-authorising on next access.
 
 Assessment records live in Google Sheets/Drive and student work lives in Drive, so the
 permissions on those Drive objects are the platform-layer control protecting the data.
-The `GoogleDriveManager` facade (`src/backend/GoogleDriveManager/DriveManager/index.js`) is
-the entrypoint for those objects; its methods delegate to focused subclasses in the same
-directory. Its sharing model is deliberately narrow:
+The `DriveManager` facade (`src/backend/GoogleDriveManager/DriveManager/index.js`) is the
+entrypoint for those objects; its methods delegate to focused subclasses in the same
+directory (`DriveManagerFolderValidator`, `DriveManagerFileOperations`,
+`DriveManagerFolderOperations`). Its sharing model is deliberately narrow:
 
 - **`shareFolder(destinationFolderId, emails)`** shares a destination folder with named
   individuals by calling `destinationFolder.addEditor(email)` for each address. There is
   no code path that grants "anyone with the link" access — no `addViewer`/link-sharing
   variant exists anywhere in the module.
-- **`_validateFolderExists(folderId)`** verifies a folder exists and is accessible via
-  the Advanced Drive API (`Drive.Files.get(folderId, { supportsAllDrives: true, fields:
-'id' })`) and throws a user-facing error otherwise. Every folder operation that moves
-  or copies data validates its destination first (fail fast).
+- **`_validateFolderExists(folderId)`** delegates to
+  `DriveManagerFolderValidator.validateFolderExists`
+  (`src/backend/GoogleDriveManager/DriveManager/01_DriveManagerFolderValidator.js`), which
+  verifies via the Advanced Drive API that the resource is accessible and is a folder
+  (MIME type `application/vnd.google-apps.folder`), and throws a user-facing error
+  otherwise. Every folder operation that moves or copies data validates its destination
+  first (fail fast).
 - **`copyTemplateSheet(...)`** and the move operations use the Advanced Drive API with
   `supportsAllDrives: true`, because — as the code comment at `copyTemplateSheet` notes —
   `DriveApp.getFolderById` and folder iterators **can fail in Shared Drive contexts**.
@@ -162,25 +157,26 @@ Two mechanisms tie trigger execution back to the rest of the security model:
   performs validate-then-dispatch and owns all cleanup: for a resolved `triggerUid` it
   clears the stored context (`TriggerController.clearTriggerContext`) and deletes the
   fired trigger (`TriggerController.deleteTriggerById`) even when the handler throws. Its
-  fail-closed authorisation behaviour (cache bypass, group required) is the subject of
-  Layer 2's [application-authentication.md](./application-authentication.md); this layer
-  only needs to record that every scheduled execution crosses the same auth gate as the
-  API and that fired triggers are deleted so they cannot accumulate or be replayed.
+  fail-closed authorisation behaviour (Google Groups cache bypass on trigger execution;
+  the Script Properties provider reads its list fresh) is the subject of Layer 2's
+  [application-authentication.md](./application-authentication.md); this layer only needs to
+  record that every scheduled execution crosses the same auth gate as the API and that
+  fired triggers are deleted so they cannot accumulate or be replayed.
 
-> **Recommended operational practice.** When the trigger handler model changes, drain and
-> replace old triggers before deploying: triggers installed by previous versions point at
-> the old entrypoint (`triggerProcessSelectedAssignment`) and will fail or run stale code
-> once it is removed. Because triggers inherit their creator's identity, an operator who
-> leaves the organisation should have their scheduled triggers reviewed and re-created under
-> a remaining authorised user.
+> **Recommended operational practice.** Drain and replace installed triggers whenever the
+> trigger handler model changes so each trigger points at the current `triggerHandler`
+> entrypoint. Because triggers inherit their creator's identity, an operator who leaves the
+> organisation should have their scheduled triggers reviewed and re-created under a remaining
+> authorised user.
 
 ## Related documentation
 
 - [Security Approach — overview](./README.md) — the layering model and threat model this
   document sits within.
-- [Application-level authentication](./application-authentication.md) — Layer 2: the
-  `AuthService` group-membership gate that re-authorises every API call and trigger
-  execution.
+- [Application-level authentication](./application-authentication.md#the-api-auth-gate) —
+  Layer 2: the `AuthService` application access gate (Google Groups membership or Script
+  Properties user list) that re-authorises every protected API call. Trigger execution is
+  authorised separately through `triggerHandler`.
 - [Accepted risks and trade-offs](./accepted-risks.md) — risks accepted at the platform
   layer (e.g. revocation latency, the bounded first-admin bootstrap claim) and the reasoning
   behind them.
@@ -190,4 +186,4 @@ Two mechanisms tie trigger execution back to the rest of the security model:
   [TriggerContext](../data-shapes/trigger-context.md) (the Script Properties trigger
   store) and [AuthCache](../data-shapes/auth-cache.md).
 - [Builder script](../builder/builder-script.md) — Stage 8 covers the manifest merge that
-  carries the `webapp` block and `oauthScopes` into the deployed bundle.
+  produces the deployed `appsscript.json`.

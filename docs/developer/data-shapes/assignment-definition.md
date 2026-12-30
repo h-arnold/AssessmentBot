@@ -1,7 +1,7 @@
 # Contract: AssignmentDefinition
 
 Reusable assignment/lesson definition with reference and template documents.
-Supports two hydration levels: **full** (keyed task objects with all artifacts) and
+Supports two hydration levels: **full** (keyed task objects with all artefacts) and
 **partial** (tasks as an array of lightweight summaries, stored in the registry).
 Can be shared across classes and year groups.
 
@@ -11,12 +11,13 @@ API handlers: `src/backend/z_Api/assignmentDefinitionTransport.js`; transport-bo
 Response mapper: `src/backend/y_controllers/AssignmentDefinition/AssignmentDefinitionResponseMapper.js`
 Frontend service: `src/frontend/src/services/assignmentDefinition/assignmentDefinitionService.ts`, `src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartialsService.ts`
 Frontend Zod: `src/frontend/src/services/assignmentDefinition/assignmentDefinition.zod.ts`, `src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartials.zod.ts`, `src/frontend/src/services/assignmentDefinition/taskPartial.zod.ts`
+Frontend Zod (cross-referenced only; owned by [Contract: Assignment](assignment.md)): `src/frontend/src/services/assignmentAssessment/assignmentAssessment.zod.ts`
 
 Sibling contracts:
 
 - [Contract: ABClass](abclass.md) — ABClass embeds assignment partials that reference this contract's `definitionKey`.
 - [Contract: Assignment](assignment.md) — Assignment embeds a full or partial `AssignmentDefinition` (copy-on-construct).
-- [Component Shape: BaseTaskArtifact](base-task-artifact.md) — the artifact shape embedded in `TaskDefinition.artifacts.{reference,template}`; this contract is its origin.
+- [Component Shape: BaseTaskArtifact](base-task-artifact.md) — the artefact shape embedded in `TaskDefinition.artifacts.{reference,template}`; this contract is its origin.
 - [Contract: Reference Data](reference-data.md) — `primaryTopicKey` references AssignmentTopics; `yearGroupKey` references YearGroups.
 - [Transport envelope](transport-envelope.md) — definition API payloads use the shared `apiHandler` envelope, which leaves the backend as a JSON string; this contract documents only the inner payload.
 
@@ -67,25 +68,25 @@ Key notes:
 
 Stored via `AssignmentDefinition.toJSON()`. Keyed by `definitionKey` as a dedicated collection.
 
-| #   | Field                   | Type                             | Persistence | Transport       | Frontend Zod                                                                                                          | Notes                                                                                                                                                                                   |
-| --- | ----------------------- | -------------------------------- | ----------- | --------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `primaryTitle`          | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.primaryTitle: TrimmedNonEmptyStringSchema`                                                |                                                                                                                                                                                         |
-| 2   | `primaryTopic`          | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.primaryTopic: TrimmedNonEmptyStringSchema`                                                |                                                                                                                                                                                         |
-| 3   | `primaryTopicKey`       | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.primaryTopicKey: TrimmedNonEmptyStringSchema`                                             |                                                                                                                                                                                         |
-| 4   | `yearGroupKey`          | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.yearGroupKey: TrimmedNonEmptyStringSchema`                                                |                                                                                                                                                                                         |
-| 5   | `yearGroupLabel`        | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.yearGroupLabel: TrimmedNonEmptyStringSchema`                                              | Non-null resolved display label. The model constructor defaults to `null`, but the controller resolves a value before persistence and the response mapper throws when resolution fails. |
-| 6   | `alternateTitles`       | `string[]`                       | included    | unchanged       | `AssignmentDefinitionSchema.alternateTitles: z.array(TrimmedNonEmptyStringSchema)`                                    |                                                                                                                                                                                         |
-| 7   | `alternateTopics`       | `string[]`                       | included    | unchanged       | `AssignmentDefinitionSchema.alternateTopics: z.array(TrimmedNonEmptyStringSchema)`                                    |                                                                                                                                                                                         |
-| 8   | `documentType`          | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.documentType: DocumentTypeSchema` (`z.enum(['SLIDES', 'SHEETS'])`)                        |                                                                                                                                                                                         |
-| 9   | `referenceDocumentId`   | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.referenceDocumentId: TrimmedNonEmptyStringSchema`                                         | Required on full definitions (validated by `_validateFull()`).                                                                                                                          |
-| 10  | `templateDocumentId`    | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.templateDocumentId: TrimmedNonEmptyStringSchema`                                          | Required on full definitions.                                                                                                                                                           |
-| 11  | `referenceLastModified` | `string\|null`                   | included    | **omitted**     | —                                                                                                                     | Stored in full cache for lazy-refresh decisions. Not included in transport response.                                                                                                    |
-| 12  | `templateLastModified`  | `string\|null`                   | included    | **omitted**     | —                                                                                                                     | Same as above.                                                                                                                                                                          |
-| 13  | `assignmentWeighting`   | `number`                         | included    | unchanged       | `AssignmentDefinitionSchema.assignmentWeighting: WeightingSchema.nullable()` (`z.number().min(0).max(10).nullable()`) | Defaults to 1 in constructor.                                                                                                                                                           |
-| 14  | `definitionKey`         | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.definitionKey: TrimmedNonEmptyStringSchema`                                               |                                                                                                                                                                                         |
-| 15  | `tasks`                 | `Record<string, TaskDefinition>` | included    | **transformed** | `AssignmentDefinitionSchema.tasks: z.array(AssignmentDefinitionTaskSchema)`                                           | Persisted as keyed object. Transport transforms to lightweight array via response mapper.                                                                                               |
-| 16  | `createdAt`             | `string\|null`                   | included    | unchanged       | `AssignmentDefinitionSchema.createdAt: NullableIsoDateTimeWithTimezoneSchema`                                         |                                                                                                                                                                                         |
-| 17  | `updatedAt`             | `string\|null`                   | included    | unchanged       | `AssignmentDefinitionSchema.updatedAt: NullableIsoDateTimeWithTimezoneSchema`                                         |                                                                                                                                                                                         |
+| #   | Field                   | Type                             | Persistence | Transport       | Frontend Zod                                                                                                                           | Notes                                                                                                                                                                                   |
+| --- | ----------------------- | -------------------------------- | ----------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `primaryTitle`          | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.primaryTitle: TrimmedNonEmptyStringSchema` (`AssignmentDefinitionSchema` in `assignmentDefinition.zod.ts`) |                                                                                                                                                                                         |
+| 2   | `primaryTopic`          | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.primaryTopic: TrimmedNonEmptyStringSchema`                                                                 |                                                                                                                                                                                         |
+| 3   | `primaryTopicKey`       | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.primaryTopicKey: TrimmedNonEmptyStringSchema`                                                              |                                                                                                                                                                                         |
+| 4   | `yearGroupKey`          | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.yearGroupKey: TrimmedNonEmptyStringSchema`                                                                 |                                                                                                                                                                                         |
+| 5   | `yearGroupLabel`        | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.yearGroupLabel: TrimmedNonEmptyStringSchema`                                                               | Non-null resolved display label. The model constructor defaults to `null`, but the controller resolves a value before persistence and the response mapper throws when resolution fails. |
+| 6   | `alternateTitles`       | `string[]`                       | included    | unchanged       | `AssignmentDefinitionSchema.alternateTitles: z.array(TrimmedNonEmptyStringSchema)`                                                     |                                                                                                                                                                                         |
+| 7   | `alternateTopics`       | `string[]`                       | included    | unchanged       | `AssignmentDefinitionSchema.alternateTopics: z.array(TrimmedNonEmptyStringSchema)`                                                     |                                                                                                                                                                                         |
+| 8   | `documentType`          | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.documentType: DocumentTypeSchema` (`z.enum(['SLIDES', 'SHEETS'])`)                                         |                                                                                                                                                                                         |
+| 9   | `referenceDocumentId`   | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.referenceDocumentId: TrimmedNonEmptyStringSchema`                                                          | Required on full definitions (validated by `_validateFull()`).                                                                                                                          |
+| 10  | `templateDocumentId`    | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.templateDocumentId: TrimmedNonEmptyStringSchema`                                                           | Required on full definitions.                                                                                                                                                           |
+| 11  | `referenceLastModified` | `string\|null`                   | included    | **omitted**     | —                                                                                                                                      | Stored in full cache for lazy-refresh decisions. Not included in transport response.                                                                                                    |
+| 12  | `templateLastModified`  | `string\|null`                   | included    | **omitted**     | —                                                                                                                                      | Same as above.                                                                                                                                                                          |
+| 13  | `assignmentWeighting`   | `number`                         | included    | unchanged       | `AssignmentDefinitionSchema.assignmentWeighting: WeightingSchema.nullable()` (`z.number().min(0).max(10).nullable()`)                  | Defaults to 1 in constructor.                                                                                                                                                           |
+| 14  | `definitionKey`         | `string`                         | included    | unchanged       | `AssignmentDefinitionSchema.definitionKey: TrimmedNonEmptyStringSchema`                                                                |                                                                                                                                                                                         |
+| 15  | `tasks`                 | `Record<string, TaskDefinition>` | included    | **transformed** | `AssignmentDefinitionSchema.tasks: z.array(AssignmentDefinitionTaskSchema)`                                                            | Persisted as keyed object. Transport transforms to lightweight array via response mapper.                                                                                               |
+| 16  | `createdAt`             | `string\|null`                   | included    | unchanged       | `AssignmentDefinitionSchema.createdAt: NullableIsoDateTimeWithTimezoneSchema`                                                          |                                                                                                                                                                                         |
+| 17  | `updatedAt`             | `string\|null`                   | included    | unchanged       | `AssignmentDefinitionSchema.updatedAt: NullableIsoDateTimeWithTimezoneSchema`                                                          |                                                                                                                                                                                         |
 
 Key notes:
 
@@ -105,8 +106,10 @@ Key notes:
   contract's embedded full definition: `AssignmentDefinition.toJSON()` includes both fields,
   `AssignmentSerialisation.toJSON()` (`00_AssignmentSerialisation.js`) embeds that serialised
   definition object under the assignment root's `assignmentDefinition` key, and the frontend
-  `AssignmentDefinitionSchema` (`assignmentAssessment.zod.ts`) requires both as
-  `z.string().nullable()`. See [Contract: Assignment](assignment.md).
+  `AssignmentDefinitionSchema` in `src/frontend/src/services/assignmentAssessment/assignmentAssessment.zod.ts`
+  requires both as `z.string().nullable()`, while the definition-endpoint
+  `AssignmentDefinitionSchema` in `src/frontend/src/services/assignmentDefinition/assignmentDefinition.zod.ts`
+  declares no field for them. See [Contract: Assignment](assignment.md).
 - `toJSON()` throws `TypeError` if called on a partial instance (where `tasks` is an array).
 - Full-definition eligibility is a single predicate: keyed (non-array) `tasks` **and** non-null
   `referenceDocumentId`/`templateDocumentId`. The synthetic transport projection
@@ -118,10 +121,10 @@ Key notes:
   through `toPartialJSON()`; a `null` there is deliberate redaction, never evidence of extraction
   failure. The full cache may legitimately retain a **pending `IMAGE`** reference/template
   artefact with `content: null` and `contentHash: null` before an assessment run — the only
-  permitted pre-run null artefact. New definition writes enforce the availability invariant
-  described under [Component Shape: BaseTaskArtifact § Availability by parent store](base-task-artifact.md#availability-by-parent-store);
-  pre-existing stored definitions are not retroactively rewritten and are revalidated only on
-  their next definition write.
+  permitted pre-run null artefact. New definition writes enforce the availability rule
+  described under [Component Shape: BaseTaskArtifact § Availability by parent store](base-task-artifact.md#availability-by-parent-store).
+  Validation runs at definition-write time: each write revalidates the stored shape, and a
+  definition stored by an earlier write is revalidated on its next write.
 
 ---
 
@@ -137,9 +140,9 @@ No parameters required.
 
 | Aspect           | Detail                                                                                                                                                                             |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backend handler  | `src/backend/z_Api/assignmentDefinitionTransport.js` → `getAssignmentDefinitionPartials_()`                                                                                        |
+| Backend handler  | `src/backend/z_Api/assignmentDefinitionTransport.js` → `getAssignmentDefinitionPartials_()`, with per-row serialisation by `toTransportPartialRow_()` (same file)                  |
 | Controller       | `AssignmentDefinitionController.getAllPartialDefinitions()`                                                                                                                        |
-| Response mapper  | `toTransportPartialRow_()` (per-row serialisation)                                                                                                                                 |
+| Response mapper  | —                                                                                                                                                                                  |
 | Frontend Zod     | `src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartials.zod.ts` → `AssignmentDefinitionPartialsResponseSchema` (`z.array(AssignmentDefinitionPartialSchema)`) |
 | Frontend service | `src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartialsService.ts` → `getAssignmentDefinitionPartials()`                                                      |
 
@@ -227,18 +230,17 @@ on the raw persisted shape:
    `tasks` as a `Record<string, TaskDefinition>`.
 2. Resolves `yearGroupLabel` from reference data by looking up `yearGroupKey`.
 3. Transforms `tasks` from keyed object to lightweight array:
-   ```
+   ```js
    tasks: Object.entries(source.tasks)
      .filter(([, task]) => task?.taskWeighting !== null && task?.taskWeighting !== undefined)
      .map(([taskId, task]) => ({
        taskId,
        taskTitle: task.taskTitle,
        taskWeighting: task.taskWeighting,
-     }))
+     }));
    ```
-4. Filters out tasks where `taskWeighting` is null or undefined.
-5. **Omits** `referenceLastModified` and `templateLastModified` (persisted but not transported).
-6. Validates all required fields are non-undefined; throws on missing fields.
+4. **Omits** `referenceLastModified` and `templateLastModified` (persisted but not transported).
+5. Validates all required fields are non-undefined; throws on missing fields.
 
 Key contract notes:
 
@@ -268,7 +270,7 @@ and **ID-shape** (link flow: `referenceDocumentId` + `templateDocumentId` + `doc
 
 | Field                  | Type                             | Required  | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------------- | -------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `definitionKey`        | `string`                         | no        | Absent/null on create. Must be already trimmed on update.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `definitionKey`        | `string`                         | no        | Absent on create; the backend also tolerates an explicit null but the frontend schema rejects null. Must be already trimmed on update.                                                                                                                                                                                                                                                                                                                                                                                        |
 | `primaryTitle`         | `string`                         | yes       |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `primaryTopicKey`      | `string`                         | yes       | Must be non-empty, already trimmed, no unsafe characters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `yearGroupKey`         | `string`                         | yes       | Must be non-null, non-empty, already trimmed, no unsafe characters.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -284,8 +286,7 @@ and **ID-shape** (link flow: `referenceDocumentId` + `templateDocumentId` + `doc
 | `forceReparse`         | `boolean`                        | no        | Optional. `true` is accepted **only with an existing `definitionKey`**; it forces document parsing regardless of timestamps. Omission or `false` retains existing upsert behaviour; a forced create and invalid types are rejected. Transport/control information — never persisted or returned. `forceReparse: true` must be **rejected when combined with `taskWeightings`** to avoid ambiguous patch precedence (explicit forced requests omit weighting patches).                                                         |
 | `updatedAt`            | `string` (ISO)                   | no        | Optional request-side optimistic-concurrency token: the frontend sends the reviewed definition's response `updatedAt` from the latest load/reparse, and only when that value is non-null. When supplied non-null it must be a strict ISO datetime string with timezone info; a mismatch with the stored `updatedAt` returns `DEFINITION_STALE` before any writes. Omission or explicit `null` means no stale-baseline check. Distinct from the persisted/response `AssignmentDefinition.updatedAt` field, which is unchanged. |
 
-**Forbidden request fields:** None — the request schema is flexible and controller-owned
-validation handles business rules (duplicate detection, document-ID mismatch, unknown task IDs).
+**Forbidden request fields:** Frontend: `UpsertAssignmentDefinitionRequestSchema` is `.strict()` — unknown fields are rejected before the backend is reached. Backend: `validateUpsertParameters_` validates required fields and known shapes only; unknown fields pass through. Controller-owned validation handles business rules (duplicate detection, document-ID mismatch, unknown task IDs).
 
 **Response:** `AssignmentDefinitionSchema` — the same full-definition shape
 returned by `getAssignmentDefinition`. Includes resolved `primaryTopic`, stable `definitionKey`,
@@ -296,8 +297,8 @@ Key contract notes:
 - URL-to-ID translation: the backend handler calls `extractSupportedDocumentDescriptor_()`
   to parse `referenceDocumentUrl`/`templateDocumentUrl`, producing `documentId` and `documentType`.
   The two URLs must point to different documents of the same type.
-- The frontend `UpsertAssignmentDefinitionRequestSchema` is `.strict()` and enforces a
-  `superRefine` mutual-exclusion rule between URL-shape and ID-shape fields. Payloads that include
+- The frontend `UpsertAssignmentDefinitionRequestSchema` enforces a `superRefine`
+  mutual-exclusion rule between URL-shape and ID-shape fields. Payloads that include
   neither, only partial URL fields, or only partial ID fields are rejected before reaching the
   backend. A second schema-level `superRefine` rule rejects `forceReparse: true` combined with
   `taskWeightings`. The recovery fields are accepted alongside the URL-shape/ID-shape contract.
@@ -331,7 +332,7 @@ Key contract notes:
 | Mismatched document types   | `INVALID_REQUEST` | Both URLs must resolve to same type                                                    |
 | Duplicate business tuple    | `INVALID_REQUEST` | Controller detects duplicate `(primaryTitle, primaryTopicKey, yearGroupKey)` on create |
 
-#### Equivalence, parsing and recovery corrections
+#### Equivalence, parsing and recovery semantics
 
 1. **Artefact equivalence compares serialised content, not runtime state.**
    `compareTaskEquivalence_` serialises model instances through
@@ -366,7 +367,7 @@ Key contract notes:
    `parseTasksOrThrow_` wraps an unclassified native `Error` (name `'Error'`) with that
    code. Authorisation, rate-limit (`ApiRateLimitError`) and persistence (`PersistError`)
    errors are rethrown with their original type, which drives the envelope mapping (see
-   [`transport-envelope.md`](transport-envelope.md#recovery-classification-semantics)).
+   [`transport-envelope.md`](transport-envelope.md#error-code-definition_parse_failed)).
 
 #### Reparse, freshness and weighting semantics
 
@@ -386,6 +387,13 @@ Key contract notes:
   freshness (`referenceLastModified`/`templateLastModified`) continues to drive
   timestamp-triggered reparses; requests omitting the token retain ordinary
   upsert behaviour for existing non-wizard callers.
+- The `DEFINITION_STALE` error `details` block carries `referenceStale` and
+  `isTemplateStale`. `isTemplateStale` is `true` when the template document
+  modification timestamp is newer than the definition timestamp. The freshness check
+  short-circuits: the template is only evaluated when `referenceStale` is `false`, so
+  `isTemplateStale: false` reported alongside a stale reference does not prove the
+  template was verified as fresh. `referenceStale` is unchanged. The envelope shape is
+  documented in [transport-envelope.md](transport-envelope.md#error-details-block).
 
 #### Parse-failure semantics
 
@@ -476,7 +484,7 @@ Key notes:
   is numeric: the `TaskDefinition` constructor defaults it to `1` and hydration keeps that default
   when a stored value is null, so `toPartialJSON()` emits a number for hydrated full definitions.
   A legacy partial-wire-format row that persisted `null` would still fail the frontend parse —
-  tracked as Known discrepancy 1 below.
+  tracked under [Known discrepancies — legacy null taskWeighting partial rows](#legacy-null-taskweighting-partial-rows).
 - `pageId` is required at the model boundary. The `TaskDefinition` constructor throws
   `TaskDefinition requires pageId` when the value is absent or falsy, matching the frontend
   `TaskDefinitionSchema.pageId: z.string()` (`assignmentAssessment.zod.ts`), which has always
@@ -492,12 +500,12 @@ Key notes:
 ### Sub-entity: BaseTaskArtifact
 
 See [Component Shape: BaseTaskArtifact](base-task-artifact.md). That file owns the
-artifact field table, the concrete artifact types, the partial redaction rules and the
+artefact field table, the concrete artefact types, the partial redaction rules and the
 availability split between the definition store and a completed assignment. This
-contract's `TaskDefinition.artifacts.{reference,template}` use that shape; the artifact
+contract's `TaskDefinition.artifacts.{reference,template}` use that shape; the artefact
 model originates there.
 
-The definition-write availability invariant is owned by
+The definition-write availability rule is owned by
 `AssignmentDefinitionValidation.validateSharedArtifacts()` and is documented under
 [Component Shape: BaseTaskArtifact § Availability by parent store](base-task-artifact.md#availability-by-parent-store).
 
@@ -565,9 +573,11 @@ The definition-write availability invariant is owned by
 - The response mapper throws if any required field is `undefined` in the response.
 - `deleteAssignmentDefinition` is idempotent: repeated deletes for the same key still succeed.
 - The `_validateFull()` method in the model enforces `referenceDocumentId` and `templateDocumentId` are truthy for full definitions (create path). Partial definitions do not require doc IDs.
-- New definition writes validate shared artefacts on the final resolved tasks before constructing or persisting the definition: non-`IMAGE` reference/template artefacts require non-null `content` and a string `contentHash`; a pending `IMAGE` is permitted; a `SPREADSHEET` reference must contain at least one assessable formula. Blank `TEXT`/array templates remain valid. The validator requires the resolved task and its `artifacts.reference`/`artifacts.template` arrays, so a malformed task fails loudly instead of being skipped. `AssignmentDefinitionValidation.validateSharedArtifacts()` owns this check; `AssignmentDefinitionUpsertOrchestrator` invokes it before persistence. Existing error propagation and rollback are retained, and there is no run-time eligibility preflight. See [Component Shape: BaseTaskArtifact § Availability by parent store](base-task-artifact.md#availability-by-parent-store).
+- New definition writes validate shared artefacts on the final resolved tasks before constructing or persisting the definition: non-`IMAGE` reference/template artefacts require non-null `content` and a string `contentHash`; a pending `IMAGE` is permitted; a `SPREADSHEET` reference must contain at least one assessable formula. Blank `TEXT`/array templates remain valid. The validator requires the resolved task and its `artifacts.reference`/`artifacts.template` arrays, so a malformed task fails loudly instead of being skipped. `AssignmentDefinitionValidation.validateSharedArtifacts()` owns this check; `AssignmentDefinitionUpsertOrchestrator` invokes it before persistence. Error propagation and rollback follow the standard write path. See [Component Shape: BaseTaskArtifact § Availability by parent store](base-task-artifact.md#availability-by-parent-store).
 
 ### Known discrepancies between backend and frontend
+
+<a id="legacy-null-taskweighting-partial-rows"></a>
 
 1. **`toPartialJSON()` may emit `taskWeighting: null` but `TaskPartialSchema` expects `z.number()`.**
    Backend `AssignmentDefinition._computePartialTasks()` returns `taskWeighting: task.taskWeighting`
@@ -618,11 +628,21 @@ The definition-write availability invariant is owned by
 6. **`AssignmentDefinitionPartialSchema` uses `z.array(z.string())` for `alternateTitles`/`alternateTopics` while full schema uses `z.array(TrimmedNonEmptyStringSchema)`.**
    Same pattern as above: partial is more permissive.
 
+7. **`definitionKey` null handling differs between the upsert boundaries.**
+   The backend `validateUpsertOptionalDefinitionKey_()` (called from `validateUpsertParameters_()`)
+   skips validation when the value is `null`, so an explicit `null` passes the transport boundary.
+   The frontend `UpsertAssignmentDefinitionRequestSchema` declares
+   `definitionKey: TrimmedNonEmptyStringSchema.optional()` with no `.nullable()`, so the frontend
+   rejects `null` before the request is sent.
+   **Classification:** Aligned — the frontend is stricter than the backend, so frontend-originated
+   requests never exercise the backend's null tolerance; a direct API caller sending `null` is
+   accepted by the backend on create upserts.
+
 ---
 
 ## File Index
 
-```
+```text
 Persistence model:         src/backend/Models/AssignmentDefinition.js
   └── AssignmentDefinition.toJSON()          — full definition shape (tasks as keyed object)
   └── AssignmentDefinition.toPartialJSON()   — partial registry shape (tasks as array)
@@ -631,14 +651,14 @@ Persistence model:         src/backend/Models/AssignmentDefinition.js
   └── AssignmentDefinition._computePartialTasks() — partial tasks array computation
 
 TaskDefinition model:      src/backend/Models/TaskDefinition.js
-  └── TaskDefinition.toJSON()               — full task shape with artifacts
-  └── TaskDefinition.toPartialJSON()        — partial task shape with redacted artifacts
+  └── TaskDefinition.toJSON()               — full task shape with artefacts
+  └── TaskDefinition.toPartialJSON()        — partial task shape with redacted artefacts
   └── TaskDefinition.fromJSON()             — deserialisation
-  └── TaskDefinition.createArtifact()       — artifact creation delegating to ArtifactFactory
+  └── TaskDefinition.createArtifact()       — artefact creation delegating to ArtifactFactory
 
 BaseTaskArtifact model:    src/backend/Models/Artifacts/0_BaseTaskArtifact.js
-  └── BaseTaskArtifact.toJSON()             — full artifact shape with content
-  └── BaseTaskArtifact.toPartialJSON()      — partial artifact shape (content/contentHash = null)
+  └── BaseTaskArtifact.toJSON()             — full artefact shape with content
+  └── BaseTaskArtifact.toPartialJSON()      — partial artefact shape (content/contentHash = null)
   └── BaseTaskArtifact.baseFromJSON()       — deserialisation
 
 TextTaskArtifact model:    src/backend/Models/Artifacts/1_TextTaskArtifact.js
@@ -664,7 +684,7 @@ API handlers:              src/backend/z_Api/
   │                                             getAssignmentDefinition_(),
   │                                             upsertAssignmentDefinition_(),
   │                                             deleteAssignmentDefinition_(),
-  │                                             toTransportPartialRow_()   (remains flat; normalises createdAt/updatedAt to ISO)
+  │                                             toTransportPartialRow_()   (flat row; normalises createdAt/updatedAt to ISO)
   └── assignmentDefinition/
         ├── assignmentDefinitionValidation.js            — validateReadParameters_(),
         │                                                  validateDeleteParameters_()
@@ -678,10 +698,11 @@ Transport envelope:        src/backend/z_Api/z_apiHandler.js
 
 Frontend:
   ├── src/frontend/src/services/assignmentDefinition/assignmentDefinition.zod.ts
-  │     → AssignmentDefinitionSchema, AssignmentDefinitionTaskSchema,
-  │       TaskWeightingInputSchema, UpsertAssignmentDefinitionRequestSchema,
+  │     → AssignmentDefinitionSchema, UpsertAssignmentDefinitionRequestSchema,
   │       UpsertAssignmentDefinitionResponseSchema, GetAssignmentDefinitionRequestSchema,
   │       GetAssignmentDefinitionResponseSchema
+  │     module-private: AssignmentDefinitionTaskSchema (used by AssignmentDefinitionSchema.tasks),
+  │       TaskWeightingInputSchema (used by UpsertAssignmentDefinitionRequestSchema.taskWeightings)
   ├── src/frontend/src/services/assignmentDefinition/assignmentDefinitionService.ts
   │     → getAssignmentDefinition(), upsertAssignmentDefinition()
   ├── src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartials.zod.ts
@@ -692,6 +713,9 @@ Frontend:
   │     → getAssignmentDefinitionPartials(), deleteAssignmentDefinition()
   ├── src/frontend/src/services/assignmentDefinition/taskPartial.zod.ts
   │     → TaskPartialSchema
-  └── src/frontend/src/services/assignmentDefinition/assignmentTopics.zod.ts
-        → AssignmentTopicSchema, AssignmentTopicsResponseSchema
+  ├── src/frontend/src/services/assignmentDefinition/assignmentTopics.zod.ts
+  │     → AssignmentTopicSchema, AssignmentTopicsResponseSchema
+  └── Cross-referenced only — owned by the Assignment contract (see assignment.md):
+      src/frontend/src/services/assignmentAssessment/assignmentAssessment.zod.ts
+        → AssignmentDefinitionSchema, TaskDefinitionSchema (Assignment-embedded full definition)
 ```

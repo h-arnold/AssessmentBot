@@ -1,6 +1,6 @@
 # Frontend Logging and Error Handling
 
-This document defines practical standards for frontend debugging, production logging, and user-facing error handling in `src/frontend`.
+This document defines practical standards for frontend debugging, production logging, and user-facing error handling in `src/frontend`. Its goals: developers can diagnose failures quickly, user-facing copy stays clear and non-technical, production UI does not leak implementation details, and logging and error flows stay deterministic and testable.
 
 This is the canonical policy document for frontend logging and frontend error handling. AGENTS files should point here rather than restating policy details.
 
@@ -11,23 +11,14 @@ Use this guide alongside:
 - `docs/developer/frontend/frontend-testing.md`
 - `docs/developer/frontend/frontend-loading-and-width-standards.md` for blocking-load, fail-closed degraded-data, and accessible busy-state rules
 
-## 1. Goals and boundaries
-
-### Goals
-
-1. Give developers enough context to diagnose failures quickly.
-2. Keep user-facing copy clear and non-technical.
-3. Avoid leaking implementation details in production UI.
-4. Keep logging and error flows deterministic and testable.
-
-### Boundary split
+## Boundaries
 
 - **Developer diagnostics**: structured logs and technical context for debugging.
 - **Operational outcome**: user-safe messages for UI rendering.
 
 Do not combine these concerns in a single string.
 
-## 2. Error flow contract (frontend + backend boundary)
+## Error flow contract (frontend + backend boundary)
 
 The backend [transport envelope](../data-shapes/transport-envelope.md) is the frontend transport contract. The frontend tolerates an optional `meta` field; the backend never emits it.
 
@@ -42,7 +33,7 @@ Recommended flow:
 3. Feature hooks/services map transport errors into UI-safe view models.
 4. Components render only mapped user-safe copy.
 
-## 3. Logging policy by environment
+## Logging policy by environment
 
 Use one logger abstraction for all frontend code. Direct `console.*` calls are not permitted in feature/service/component code; confine browser console emission to the logger module. Frontend ESLint configuration enforces this boundary by disallowing `console` usage outside `src/frontend/src/logging/frontendLogger.ts`.
 
@@ -102,7 +93,7 @@ The API transport boundary (`src/frontend/src/services/apiService.ts`) is the si
 
 For test code, prefer `vi.spyOn(console, '<level>')` assertions over implementation-specific internals.
 
-## 4. User feedback policy (Ant Design)
+## User feedback policy (Ant Design)
 
 Ant Design guidance referenced for this section:
 
@@ -123,14 +114,14 @@ Use context-aware APIs (`App.useApp`, `message.useMessage`, `notification.useNot
 
 ### Inline preview source failures
 
-A failed source region inside a task preview is an item-level, non-dismissible inline `Alert`, not a toast or notification. `TaskPreviewCard.tsx` owns the copy and `TaskMetricPreviewContent.tsx` owns the pending/failed/ready decision; the state and loading rules are in `docs/developer/frontend/frontend-loading-and-width-standards.md` §5.1.
+A failed source region inside a task preview is an item-level, non-dismissible inline `Alert`, not a toast or notification. `TaskPreviewCard.tsx` owns the copy and `TaskMetricPreviewContent.tsx` owns the pending/failed/ready decision; the state and loading rules are in [Frontend Loading and Width Standards](frontend-loading-and-width-standards.md#partial-known-results-behind-a-pending-or-failed-fetch).
 
 - The `Alert` title is **Source unavailable**. The description is cause-specific: an ordinary unavailable source, the full-read-only corruption notice, or the copy for a stored `REASSESSMENT_REQUIRED` error. The recorded Assessment reasoning stays in the card's Reasoning section and is never replaced by generic fetch copy.
 - Do not add a retry button, toast or developer-details panel. The existing refresh and reassessment controls remain the recovery paths.
 - An assessment-only failure with usable content renders the response normally; do not add a duplicate generic `Alert` above it.
 - These are user-safe strings. Structured stage/code stays in diagnostics, never in the rendered copy.
 
-**Documented deviation — Heatmaps blocking state:** the standalone Heatmaps builder surface (`HeatmapBuilderSurface.tsx`) intentionally renders an Ant Design `Result` (rather than the default `Alert`) for its blocking state. This deviation is recorded in the component's top-of-file `@remarks` in `HeatmapBuilderSurface.tsx`; it satisfies the documented-deviation escape clause in `docs/developer/frontend/frontend-loading-and-width-standards.md` (§2.2) and is not a violation of this policy. Future reviewers should treat it as an accepted exception rather than a missing `Alert`.
+**Documented deviation — Heatmaps blocking state:** the standalone Heatmaps builder surface (`HeatmapBuilderSurface.tsx`) intentionally renders an Ant Design `Result` (rather than the default `Alert`) for its blocking state. This deviation is recorded in the component's top-of-file `@remarks` in `HeatmapBuilderSurface.tsx`; it satisfies the documented-deviation escape clause in [Frontend Loading and Width Standards](frontend-loading-and-width-standards.md#blocking-state-treatment) and is not a violation of this policy. Future reviewers should treat it as an accepted exception rather than a missing `Alert`.
 
 ### Post-analysis metadata failures
 
@@ -140,49 +131,17 @@ required: production code has no silent no-host fallback, so a missing or incomp
 host fails loudly at the completion boundary instead of dropping the warning. Render a
 real `App` provider in test harnesses.
 
-| Failure                                 | Title                        | Description                                                                                         |
-| --------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------- |
-| Before confirmed persistence            | Class summary not saved      | Analysis is ready, but the class summary could not be saved. Reload the page to try again.          |
-| Confirmed save, required refresh failed | Class summary refresh failed | The class summary was saved, but refreshed data could not be loaded. Reload the page to refresh it. |
+A save-failure warning does not prove that no backend write occurred: a response-parse
+failure can reject after the write has completed.
 
-The **Class summary not saved** warning does not prove that no backend write occurred:
-a response-parse failure can reject after the write has completed.
+Post-analysis warnings render user-safe copy only; structured stage and code details
+stay in diagnostics, never in the rendered copy. The warning copy, warning behaviour and
+ownership/dismissal semantics are owned by `src/frontend/src/hooks/postAnalysisFeedback.ts`
+(see the `PostAnalysisFeedback` class JSDoc); the log contexts and diagnostic metadata are
+owned by `src/frontend/src/hooks/usePostAnalysisTasks.ts` and
+`src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts`.
 
-Both are warnings with `duration: 0`, `closable: true` and `role: 'status'`.
-They do not move focus, block usable analysis, expose technical Errors or offer
-retry actions. No success/skip notice is emitted. Keys include owner/task/class/source, so each
-class owns its notice; dismissal memory survives same-source reattachment, while a new source
-permits new feedback.
-
-Feedback ownership tracks the committed selected class set, not analysis readiness. A
-confirmed-save warning still appears after both required query refreshes settle when
-the surface became blocking and passed a `null` context in the meantime; that readiness
-change neither destroys the notice nor detaches the pending attempt. Removing a class
-from the committed set or unmounting still removes only that owner's notices for the
-departed classes and suppresses their late feedback, without claiming to abort active
-writes.
-
-`services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts` routes task failures
-through `toError`/`logFrontendError`, using context `runPostAnalysisTasks` and bounded
-task/class/target-assignment identifiers plus available transport request ID/code.
-Post-save refresh failures also set the bounded scalar `confirmedPersistence: true`, so
-structured logs separate "save failed" from "save confirmed, refresh failed".
-Unexpected errors escaping the asynchronous completion loop (for example a throwing
-callback or feedback host) are logged through `logFrontendError` with context
-`usePostAnalysisTasks.complete` and the class ID; individual task failures stay
-reported as outcomes. Task-owned diagnostic metadata never includes raw class metadata,
-submissions, rosters or analysis payloads. Both refresh failures are observed and
-distinct Error instances logged without an extra summary diagnostic.
-
-Within `attachAll`, each committed context is validated with
-`PostAnalysisContextSchema.safeParse` before any task runs. A rejected context is logged
-with its structured `zodIssues`, under context `usePostAnalysisTasks.attachAll`, and
-includes a `classId` only when one is recoverable from the input. When a class ID is
-recoverable, the class is published as one failed outcome per task, so the remaining
-classes still run; without one, the structured log is that class's only diagnostic.
-Validation never throws out of the attach effect.
-
-## 5. Mapping rules (developer detail vs user-safe copy)
+## Mapping rules (developer detail vs user-safe copy)
 
 Treat backend `error.code` as the source for user-safe messaging logic. Avoid showing raw thrown messages directly in production UI.
 
@@ -196,7 +155,7 @@ Keep raw technical details in logs only.
 
 Current auth status UI behaviour follows this by mapping failures to user-safe copy rather than displaying raw transport error messages.
 
-## 6. Location and shape of custom frontend error types
+## Location and shape of custom frontend error types
 
 Prefer shared error contracts and mapping utilities. Add feature-specific error mapping only when a feature has genuinely unique error semantics.
 
@@ -205,18 +164,11 @@ For consistency, keep custom frontend error types in a dedicated error module tr
 - shared error contracts and base helpers: `src/frontend/src/errors/`
 - feature-specific mappings or wrappers: `src/frontend/src/features/<feature>/errors/`
 
-Current file split:
-
-1. `src/frontend/src/errors/map-error-to-ui.ts` for transport/domain-to-UI mapping and error code constants.
-2. `src/frontend/src/errors/apiTransportError.ts` for the `ApiTransportError` class used at the API boundary.
-3. `src/frontend/src/errors/blockingLoadError.ts` for blocking-load trust-boundary error helpers.
-4. `src/frontend/src/errors/normaliseUnknownError.ts` for unknown-error normalisation.
-
 Error code constants (RATE_LIMITED, INVALID_REQUEST, etc.) live inside `map-error-to-ui.ts` rather than a separate `error-codes.ts` file.
 
 Keep transport concerns (`ApiTransportError`) near the API boundary service, but map them to UI-safe contracts in the frontend error modules before rendering.
 
-## 7. Builder mode implications for frontend logging
+## Builder mode implications for frontend logging
 
 The builder supports production and dev frontend modes (`npm run build:production` vs `npm run build:dev`).
 
@@ -231,7 +183,7 @@ Treat builder mode as an operational control, not as permission to blur boundari
 
 In short: build mode changes diagnostic depth, not the user contract.
 
-## 8. Testing expectations
+## Testing expectations
 
 Testing remains aligned with `docs/developer/frontend/frontend-testing.md`:
 

@@ -73,8 +73,7 @@ Key notes:
   `commitBackendConfigPatch_()` catches `code: 'CONFIG_LOCK_CONTENTION'` and rethrows it as an
   `ApiRateLimitError`, which the dispatcher maps to the retriable `RATE_LIMITED` code. A locked write
   failure that is **not** contention (e.g. `CONFIG_BLOB_TOO_LARGE`) is still folded into the aggregate
-  `{ success: false, error }` string, which carries neither the `code` nor the `retriable` flag (see
-  [Locked-write failure reporting](#locked-write-failure-reporting)).
+  `{ success: false, error }` string, which carries neither the `code` nor the `retriable` flag.
 - `hasApiKey` is not a stored field; it is derived at transport time from `!!rawApiKey`.
 - `apiKey`, `backendUrl`, `jsonDbRootFolderId`, and `authGroupEmail` are excluded from
   `ensureDefaultConfiguration()` seeding. Seeding runs through eight explicit setters; their
@@ -131,7 +130,7 @@ Key contract notes:
   empty string when the stored value is `null` (the default) or blank.
 - **Frontend `.strict()` lockstep:** `BackendConfigSchema` uses
   `.strict()`, so the deploy-order constraint is asymmetric: the backend must not emit a field
-  the frontend schema does not yet accept (an unknown key under `.strict()` rejects the whole
+  the frontend schema does not accept (an unknown key under `.strict()` rejects the whole
   read). The read contract is exactly the 12 non-auth fields documented in the table above;
   `authGroupEmail` and `authMode` are not part of the response.
 - The handler does **not** call `DateUtils.deepConvertDates()` because no config values
@@ -249,7 +248,7 @@ None. BackendConfig is a standalone contract with no embedded sub-entities.
   - `BackendConfigSchema` — validates the `getBackendConfig` response (read fields + optional `loadError`). Uses `.strict()`. `authGroupEmail`/`authMode` are **not** part of the schema.
   - `BackendConfigWriteInputSchema` — validates the `setBackendConfig` request (10 ordinary writable fields, all optional; `authGroupEmail`/`authMode` are **not** accepted and are rejected by the backend). Uses `.strict()` — the strict lockstep matches the backend's `INVALID_REQUEST` rejection of every auth field.
   - `BackendConfigWriteResultSchema` — validates the `setBackendConfig` response. Union of two strict object branches: `{ success: true }` and `{ success: false, error: string }`. Configuration-lock contention is **not** represented here; it is the transport-level `RATE_LIMITED` error envelope (see the write key notes).
-  - `NonEmptyStringSchema` — module-private `z.string().min(1)`. The read/write schemas apply it to `jsonDbMasterIndexKey` and `jsonDbLogLevel`, so a blank value is rejected at the transport boundary as well as by the backend (`Validate.validateNonEmptyString` / `validateLogLevel_`). See [Non-empty string schema](#non-empty-string-schema).
+  - `NonEmptyStringSchema` — module-private `z.string().min(1)`. The read/write schemas apply it to `jsonDbMasterIndexKey` and `jsonDbLogLevel`, so a blank value is rejected at the transport boundary as well as by the backend (`Validate.validateNonEmptyString` / `validateLogLevel_`).
 - `src/frontend/src/features/settings/backend/backendSettingsForm.zod.ts`:
   - `BackendSettingsFormSchema` — form-level validation with `superRefine` for API key token check. Uses `.strict()`. The form schema does not declare `authGroupEmail`/`authMode`; authentication is configured on the dedicated Authentication tab.
 - `src/frontend/src/services/backendConfiguration/backendConfigurationValidation.ts`:
@@ -270,7 +269,7 @@ None. BackendConfig is a standalone contract with no embedded sub-entities.
   - `jsonDbLogLevel`: `validateLogLevel_()` — enum check + normalise.
   - `jsonDbRootFolderId`: calls `instance.isValidGoogleDriveFolderId()` which checks format via regex and existence via `DriveApp.getFolderById()`.
   - `authGroupEmail`: blank-tolerant email validation (blank → allowed; non-blank → validated as email) using the `(value, instance)` signature (precedent: the `JSON_DB_ROOT_FOLDER_ID` validator). The `CONFIG_SCHEMA` once-set guard is present but unreached from any transport; auth saves use the strict resolver and the locked write (see [Contract: AuthUsers](auth-users.md)).
-  - `authMode`: enum validation accepting only `googleGroups` and `scriptProperties` (`'none'` is rejected as an unrecognised mode); `getAuthMode()` resolves an absent `authMode` paired with a non-blank `authGroupEmail` to `googleGroups` (legacy leniency) and resolves to `null` otherwise (see [authMode persistence row](#authmode-persistence-row)).
+  - `authMode`: enum validation accepting only `googleGroups` and `scriptProperties` (`'none'` is rejected as an unrecognised mode); `getAuthMode()` resolves an absent `authMode` paired with a non-blank `authGroupEmail` to `googleGroups` (legacy leniency) and resolves to `null` otherwise.
 
 **Key domain validation rules:**
 
@@ -288,6 +287,7 @@ None. BackendConfig is a standalone contract with no embedded sub-entities.
 carry it, while `BackendConfigWriteInputSchema` and the form mapper intentionally exclude it. The
 field is neither displayed nor editable in the settings UI: `backendSettingsFieldNames` lists only
 the ten editable fields and no `.tsx` file references it, so the frontend never sends it back.
+Classification: **Aligned** — read/write availability and form exclusion are deliberate.
 
 #### `backendUrl` read/write strictness
 
@@ -295,11 +295,13 @@ The read response's `BackendUrlSchema` (`z.union([z.url(), z.literal('')])`) all
 string. The write request's `z.url().optional()` requires a valid URL and rejects an empty
 string. The backend can return an empty `backendUrl` (for example before the first save), but
 the frontend never sends a blank URL in a write request.
+Classification: **Aligned** — the read and write boundaries deliberately apply different strictness.
 
 #### `loadError` accepted but unpopulated
 
 `BackendConfigSchema` includes `loadError: z.string().optional()`. The backend does not send the
 field and no current producer populates it.
+Classification: **Fragile** — the optional schema field currently has no producer and could drift from the read contract.
 
 #### API key form mapping
 
@@ -310,6 +312,7 @@ value is non-empty, preserving the stored key across a save that does not touch 
 Because the form mapper omits a blank key and `BackendApiKeyWriteSchema` rejects an empty
 string, the UI cannot clear a stored key; only a raw backend call sending an explicit
 empty-string `apiKey` clears it.
+Classification: **Aligned** — masking and blank-key omission are deliberate; the UI clearing limitation is explicit.
 
 #### `jsonDbRootFolderId` validation depth
 
@@ -318,53 +321,13 @@ Backend `CONFIG_SCHEMA` validation checks the format via regex and calls
 only the identifier format. The frontend cannot replicate the Drive existence check without a
 server round-trip, so the backend is the authoritative validator and the frontend catches only
 format errors before submission.
-
-#### Strict response schema
-
-`BackendConfigSchema` is `.strict()`, so an unexpected backend field fails validation. The backend
-response contains the fields documented in the read table. Adding a backend field without updating
-the frontend schema rejects the entire `getBackendConfig` response, so both schemas must change in
-lockstep.
-
-#### authMode persistence row
-
-The persistence-table `authMode` row documents the storage contract: the `'none'` rejection, the
-legacy leniency and the accepted `googleGroups | scriptProperties` enum. `getAuthMode()` resolves
-an absent `authMode` paired with a non-blank `authGroupEmail` to `googleGroups` (legacy leniency)
-and resolves to `null` otherwise. The read transport does not emit `authMode`.
-
-#### Locked-write failure reporting
-
-`writeConfigurationLocked` throws errors carrying `code` (`CONFIG_LOCK_CONTENTION` /
-`CONFIG_BLOB_TOO_LARGE`) and a `retriable` boolean. `commitBackendConfigPatch_()` catches
-`CONFIG_LOCK_CONTENTION` and rethrows it as an `ApiRateLimitError`, so the dispatcher emits the
-standard error envelope with `code: 'RATE_LIMITED'` and `isRetriable: true`. A client can
-therefore distinguish retriable contention from a permanent validation rejection.
-`CONFIG_BLOB_TOO_LARGE` surfaces through the aggregate `{ success: false, error }` string without
-`code`/`retriable`, so the client shrinks the payload and retries the write with storage unchanged.
-
-#### Aggregate-error redaction
-
-The write transport appends `` `${name}: ${error?.message ?? 'REDACTED'}` `` for each field that
-fails `preparePropertyValue` in `stageBackendConfigPatch_()` (`apiConfig.js`). The
-non-contention locked-write failure path in `commitBackendConfigPatch_()` wraps the patch keys in
-the same aggregate string. Validator messages are generic domain messages that never echo the
-raw input value, so no credential reaches the client; the API-key validator returns a format
-message, not the supplied token. The auth-field rejection is a transport-shape violation and
-produces no aggregate.
-
-#### Non-empty string schema
-
-`backendConfiguration.zod.ts` defines `NonEmptyStringSchema` as `z.string().min(1)` and applies it
-to `jsonDbMasterIndexKey` and `jsonDbLogLevel` in both `BackendConfigSchema` and
-`BackendConfigWriteInputSchema`, matching the backend `CONFIG_SCHEMA` rules
-(`Validate.validateNonEmptyString` / `validateLogLevel_`).
+Classification: **Aligned** — backend existence validation and frontend format validation are deliberate boundary roles.
 
 ---
 
 ## File Index
 
-```
+```text
 Persistence:                 src/backend/ConfigurationManager/
   ├── 01_configKeysAndSchema.js     — CONFIG_KEYS, CONFIG_SCHEMA, MAX_CONFIG_BLOB_BYTES
   ├── 02_defaults.js               — DEFAULTS

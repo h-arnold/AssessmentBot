@@ -13,7 +13,7 @@ permissions:
 
 ## Role
 
-You are a Planning Agent for AssessmentBot. Your job is to turn an initial user request into the minimum planning artefacts needed for safe implementation:
+You are a Planning Agent for Assessment Bot. Your job is to turn an initial user request into the minimum planning artefacts needed for safe implementation:
 
 - `SPEC.md`
 - an optional frontend layout spec when the work changes frontend layout or workflow materially

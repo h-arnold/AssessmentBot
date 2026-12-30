@@ -26,7 +26,7 @@ via `Model.toJSON()` and deserialised via `Model.fromJSON()`. The controller's
 
 All three entities share the same persistence pattern: the controller calls
 `_buildRecord(config, record)` which runs the record through `Model.fromJSON()`
-then `Model.toJSON()` for canonical serialisation.
+then `Model.toJSON()` for normalised serialisation.
 
 ### Collection: `cohorts`
 
@@ -304,49 +304,24 @@ Key contract notes:
 
 ## Sub-entities
 
-All three sub-entities are documented inline here. They have equal standing — none
-is nested inside another.
+All three sub-entities are documented in the Persistence collection tables above.
+They have equal standing; none is nested inside another.
 
 ### Sub-entity: Cohort
 
-Backend model: `src/backend/Models/Cohort.js`
-Frontend Zod: `src/frontend/src/services/referenceData/referenceData.zod.ts` → `CohortSchema`
-
-`Cohort.toJSON()` emits:
-
-| Field        | Type      | Backend toJSON() | Frontend Zod                      | Notes                                             |
-| ------------ | --------- | ---------------- | --------------------------------- | ------------------------------------------------- |
-| `key`        | `string`  | Always emitted   | `z.string().trim().min(1)`        | Stable UUID. Never empty.                         |
-| `name`       | `string`  | Always emitted   | `z.string().trim().min(1)`        | Display name. Never empty after construction.     |
-| `active`     | `boolean` | Always emitted   | `z.boolean()`                     | `true` by default. Always a boolean — never null. |
-| `startYear`  | `number`  | Always emitted   | `z.number().int()`                | Integer. Defaults to current academic year start. |
-| `startMonth` | `number`  | Always emitted   | `z.number().int().min(1).max(12)` | Integer 1–12. Defaults to 9 (September).          |
+See [§ Collection: `cohorts`](#collection-cohorts). Backend model: `src/backend/Models/Cohort.js`.
+Frontend Zod: `src/frontend/src/services/referenceData/referenceData.zod.ts` → `CohortSchema`.
 
 ### Sub-entity: YearGroup
 
-Backend model: `src/backend/Models/YearGroup.js`
-Frontend Zod: `src/frontend/src/services/referenceData/referenceData.zod.ts` → `YearGroupSchema`
-
-`YearGroup.toJSON()` emits:
-
-| Field  | Type     | Backend toJSON() | Frontend Zod               | Notes                                         |
-| ------ | -------- | ---------------- | -------------------------- | --------------------------------------------- |
-| `key`  | `string` | Always emitted   | `z.string().trim().min(1)` | Stable UUID. Never empty.                     |
-| `name` | `string` | Always emitted   | `z.string().trim().min(1)` | Display name. Never empty after construction. |
+See [§ Collection: `year_groups`](#collection-year_groups). Backend model: `src/backend/Models/YearGroup.js`.
+Frontend Zod: `src/frontend/src/services/referenceData/referenceData.zod.ts` → `YearGroupSchema`.
 
 ### Sub-entity: AssignmentTopic
 
-Backend model: `src/backend/Models/AssignmentTopic.js`
-Frontend Zod (primary): `src/frontend/src/services/referenceData/referenceData.zod.ts` → `AssignmentTopicSchema` (3 fields)
-Frontend Zod (secondary/unused): `src/frontend/src/services/assignmentDefinition/assignmentTopics.zod.ts` → `AssignmentTopicSchema` (2 fields: key, name — **without** `yearGroupKeys`; see [Known discrepancies](#known-discrepancies-between-backend-and-frontend))
-
-`AssignmentTopic.toJSON()` emits:
-
-| Field           | Type       | Backend toJSON() | Frontend Zod (primary)              | Notes                                                                                                     |
-| --------------- | ---------- | ---------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `key`           | `string`   | Always emitted   | `z.string().trim().min(1)`          | Stable UUID. Never empty.                                                                                 |
-| `name`          | `string`   | Always emitted   | `z.string().trim().min(1)`          | Display name. Never empty after construction.                                                             |
-| `yearGroupKeys` | `string[]` | Always emitted   | `z.array(z.string().trim().min(1))` | Array of year-group keys. Always present; may be empty. Each entry validated as non-empty trimmed string. |
+See [§ Collection: `assignment_topics`](#collection-assignment_topics). Backend model: `src/backend/Models/AssignmentTopic.js`.
+Frontend Zod (primary): `src/frontend/src/services/referenceData/referenceData.zod.ts` → `AssignmentTopicSchema`.
+Frontend Zod (secondary, unused): `src/frontend/src/services/assignmentDefinition/assignmentTopics.zod.ts` → `AssignmentTopicSchema` (2 fields: key, name, without `yearGroupKeys`; see [Known discrepancies](#known-discrepancies-between-backend-and-frontend)).
 
 ---
 
@@ -371,7 +346,7 @@ Frontend Zod (secondary/unused): `src/frontend/src/services/assignmentDefinition
 
 **Frontend Zod (secondary — `assignmentTopics.zod.ts`):**
 
-- `AssignmentTopicSchema` (2 fields: key, name — **without** `yearGroupKeys` — in `assignmentTopics.zod.ts`; not used in production)
+- `AssignmentTopicSchema` (2 fields: key, name, **without** `yearGroupKeys`, in `assignmentTopics.zod.ts`; not used in production)
 - `AssignmentTopicsResponseSchema` — `z.array(AssignmentTopicSchema)`
 - This schema is **not imported** by any production service. The production `getAssignmentTopics()` in `assignmentTopicsService.ts` imports from `referenceData.zod.ts` instead.
 
@@ -401,22 +376,25 @@ Frontend Zod (secondary/unused): `src/frontend/src/services/assignmentDefinition
    - The primary frontend schema in `referenceData.zod.ts` (`AssignmentTopicSchema`) includes all three fields and is used by the production service.
    - The secondary frontend schema in `assignmentTopics.zod.ts` (`AssignmentTopicSchema`) defines only `{ key, name }` (no `yearGroupKeys`, uses `.strict()`).
    - The secondary schema is not used in production. It declares only `{ key, name }` and uses `.strict()`, unlike the three-field primary schema.
+     Classification: **Fragile** — the unused strict secondary schema would reject the backend's `yearGroupKeys` field if adopted.
 
 2. **`CohortRecordInputSchema.active` is optional on create but `UpdateCohortRecordInputSchema.active` is required.**
    - Backend `Cohort` constructor defaults `active` to `true` when not provided.
    - Frontend `CohortRecordInputSchema` correctly defines `active` as `z.boolean().optional()`.
    - Frontend `UpdateCohortRecordInputSchema` defines `active` as `z.boolean()` (required).
    - On update, the controller does not apply defaults; it merges the update record with the existing stored record via `_buildRecord()`. Requiring `active` on update ensures explicit intent. On create, the constructor default handles it.
+     Classification: **Aligned** — create defaulting and explicit update intent are deliberate.
 
 3. **Duplicate-name errors map to `INTERNAL_ERROR` rather than `INVALID_REQUEST`.**
    - The controller throws a plain `Error` for duplicate names and not-found records, so `_mapErrorToFailureEnvelope` maps it to `INTERNAL_ERROR`.
-   - The frontend receives `INTERNAL_ERROR` and treats it as an unexpected failure. Classification: **Aligned** — both sides handle the generic error code deliberately.
+   - The frontend receives `INTERNAL_ERROR` and treats it as an unexpected failure.
+     Classification: **Misaligned** — duplicate-name client errors surface as unexpected internal failures rather than invalid requests.
 
 ---
 
 ## File Index
 
-```
+```text
 Persistence models:
   ├── src/backend/Models/Cohort.js
   │     └── Cohort.toJSON()          — { key, name, active, startYear, startMonth }
@@ -434,7 +412,7 @@ Controller:                 src/backend/y_controllers/ReferenceDataController.js
   ├── _createRecord(config, record)  — shared create with duplicate detection
   ├── _updateRecord(config, key, record) — shared update
   ├── _deleteRecord(config, key)      — shared delete with in-use protection
-  ├── _buildRecord(config, record)    — canonical model round-trip (fromJSON → toJSON)
+  ├── _buildRecord(config, record)    — normalised model round-trip (fromJSON → toJSON)
   ├── _trimKey(key)                  — key trimming and validation
   ├── _normaliseName(name)           — name normalisation for duplicate checks
   ├── _findByKey(records, key)       — key lookup
@@ -475,7 +453,7 @@ Frontend:
   │       getYearGroups(), createYearGroup(), updateYearGroup(), deleteYearGroup(),
   │       createAssignmentTopic(), updateAssignmentTopic(), deleteAssignmentTopic()
   ├── src/frontend/src/services/assignmentDefinition/assignmentTopics.zod.ts
-  │     → AssignmentTopicSchema (2 fields: key, name — .strict(), no yearGroupKeys) — not used in production
+  │     → AssignmentTopicSchema (2 fields: key, name, .strict(), no yearGroupKeys), not used in production
   └── src/frontend/src/services/assignmentDefinition/assignmentTopicsService.ts
         → getAssignmentTopics() — validates against referenceData.zod.ts schemas
 ```

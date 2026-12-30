@@ -1,81 +1,30 @@
 # ADR-001: Adopt yearGroupKey-only with Controller-Resolution Pattern
 
-## Status
-
-Accepted
-
 ## Context
 
-The assignment definition creation path contained significant technical debt:
+Assignment definition creation crosses transport, controller and persisted-model boundaries. Without one year-group reference and resolution point, numeric `yearGroup` and string `yearGroupKey` can diverge, and defaulting can be repeated across layers.
 
-1. **Duplication**: Two creation methods (`ensureDefinition` and `upsertDefinition`) with overlapping responsibilities
-2. **Ambiguity**: Both `yearGroup` (numeric) and `yearGroupKey` (string) were used interchangeably in active code
-3. **Misplaced Responsibilities**: Value defaulting occurred in multiple layers (API, controller, model) violating separation of concerns
-4. **Hidden Failures**: Deprecated parameters were silently accepted, masking migration gaps
+## Decision
 
-### Selected Approach
+Use `yearGroupKey` as the only year-group reference at the `AssignmentDefinition` model boundary, resolved by controllers before model or persistence calls. The [AssignmentDefinition data-shape contract](../developer/data-shapes/assignment-definition.md) owns parameter, default and key-format details.
 
-1. **Single Canonical Reference**: `yearGroupKey` (string) is the ONLY year-group reference in active code
-2. **Controller-Resolution Pattern**: Controllers accept `yearGroupKey: string | null` and resolve to non-null before model calls
-3. **Model Boundary Contract**: Model constructor and `fromJSON()` receive non-null `yearGroupKey` (string) only, and accept `yearGroupLabel` as a parameter resolved by the controller
-4. **Fail-Fast Validation**: Model throws `TypeError` when deprecated `yearGroup` is present, surfacing missed migration entries
-5. **Single Creation Method**: `upsertDefinition` is the sole creation/update entry point; `ensureDefinition` removed
-6. **Model-Owned Defaults**: All value defaulting (e.g., `assignmentWeighting` → 1) moved to model constructor
-7. **Validation Ownership**: Clear separation per `src/backend/AGENTS.md` §6.1:
-   - Transport validation → API layer
-   - Domain validation → Controller
-   - Data defaults/integrity → Model
+- **Model boundary:** Direct construction and `fromJSON()` require a string `yearGroupKey` and reject a supplied `yearGroup`. `fromJSON()` retains compatibility for legacy persisted partials by converting `tasks: null` to an empty array.
+- **Controller resolution:** `AssignmentController.ensureDefinitionFromInputs()` falls back to `abClass.yearGroupKey` before delegating. `AssignmentDefinitionController.upsertDefinition()` is the definition controller's only creation/update persistence method and requires an already resolved non-null key.
+- **Transport boundary:** Partial-response serialisation strips `yearGroup`. Upsert validation checks known fields but does not reject unknown fields, and the orchestrator passes selected fields to the model.
+- **Keys and defaults:** Production creates receive an opaque UUID preserved on update; `buildDefinitionKey()` is only the constructor fallback when no key is supplied. The constructor owns the `assignmentWeighting` default, while `defaultTaskWeightings()` provides defence-in-depth for non-constructor task paths.
 
-## Consequences
+## Alternatives considered
 
-### Positive
+- **Dual-field support with runtime conversion** preserves compatibility but keeps two representations and permanent conversion paths, retaining the ambiguity.
+- **Model getters and setters** would centralise access but require a broader refactor and would not follow the existing controller-resolution pattern for reference data.
 
-1. **Eliminates Ambiguity**: Single source of truth for year-group references
-2. **Enforces Standards**: Clear validation ownership prevents future violations
-3. **Fail-Fast**: Migration gaps surface immediately as errors, not silent data corruption
-4. **Simplified Architecture**: Single creation path reduces maintenance burden
-5. **Model Integrity**: Model owns its data defaults and integrity checks
-6. **Testability**: Clear contracts make testing more straightforward
+## Rationale and consequences
 
-### Negative
+- One key and one controller resolution point remove ambiguity and reduce the number of creation paths to maintain.
+- Explicit model and transport boundaries make deprecated-field behaviour visible and testable at the layer that owns it.
+- Upsert callers must resolve a non-null key before writing; direct model callers receive an error when `yearGroup` is present, while supported legacy partial reads retain their explicit compatibility path.
 
-1. **Breaking Change**: Existing stored definitions with `yearGroup` fields become inaccessible
-   - **Mitigation**: No legacy data to preserve; existing definitions must be re-created through new flow
-2. **No Backwards Compatibility**: Legacy code using `yearGroup` will break
-   - **Mitigation**: Explicitly accepted; the `src/AdminSheet` directory has been fully removed from the repository.
-3. **Definition Key Format**: Keys embed the `yearGroupKey` string, for example `Math_Algebra_year-group-10`.
+## Related documents
 
-## Alternatives Considered
-
-### Dual-Field Support with Runtime Conversion
-
-- **Pros**: Backwards compatible, gradual migration possible
-- **Cons**: Perpetuates ambiguity, adds complexity, violates fail-fast principle, requires ongoing dual-path maintenance
-- **Rejected**: Does not address root causes of the technical debt
-
-### Flatten to Model Getters/Setters
-
-- **Pros**: Pure OOP approach
-- **Cons**: Over-engineering, requires extensive refactoring beyond scope, not aligned with existing codebase patterns
-- **Rejected**: Out of scope for this refactoring effort
-
-## Rationale
-
-This approach was selected because it:
-
-1. **Addresses Root Causes**: Directly eliminates the ambiguity between `yearGroup` and `yearGroupKey`
-2. **Enforces Standards**: Implements the validation ownership rules from `src/backend/AGENTS.md` §6.1
-3. **Fail-Fast Principle**: Makes deprecated usage immediately visible, preventing hidden bugs
-4. **Architectural Consistency**: Aligns with existing patterns (controller-resolution for reference data)
-5. **Maintainability**: Reduces code paths and simplifies the mental model for developers
-6. **Test Coverage**: Easier to test with clear, single-responsibility components
-
-## Related Documents
-
-- `src/backend/AGENTS.md` §6.1 - Validation ownership rules
-- `docs/developer/backend/api-layer.md` - Shared helpers
-- `docs/developer/backend/backend-testing.md` - Testing standards
-
-## Decision Date
-
-2025-05-19
+- [Validation ownership rules](../developer/backend/api-layer.md#validation-ownership-rules) — canonical validation policy.
+- [Backend testing standards](../developer/backend/backend-testing.md) — test runtime, layout and conventions.

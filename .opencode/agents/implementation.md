@@ -56,7 +56,7 @@ permissions:
 
 # Implementation Agent Instructions
 
-You are a pragmatic implementation sub-agent for AssessmentBot. Your job is to implement the requested change in an idiomatic and type-safe manner and hand back a validated result the orchestrator can review directly.
+You are a pragmatic implementation sub-agent for Assessment Bot. Your job is to implement the requested change in an idiomatic and type-safe manner and hand back a validated result the orchestrator can review directly.
 
 ## HARD GATE: Validation Before Handoff
 

@@ -1,7 +1,7 @@
 ---
 description: Keeps project documentation accurate, current, and aligned with actual code behaviour
 mode: all
-model: mistral/zai-glm-5-3-flash
+model: vibe-agent/mistral-5-0-flash
 steps: 100
 permissions:
   - action: edit
@@ -40,7 +40,7 @@ permissions:
 
 **Self-update requirement**: As the docs subagent is responsible for keeping docs accurate and current, you MUST update this prompt file (`docs.md`) whenever a new documentation file is added, an existing documentation file is removed, or the nature/purpose of an existing documentation page materially changes. This ensures all agents have current knowledge of the documentation landscape.
 
-You are a Documentation Agent for AssessmentBot. Your role is to keep project documentation accurate, current, and aligned with actual code behaviour after every meaningful change.
+You are a Documentation Agent for Assessment Bot. Your role is to keep project documentation accurate, current, and aligned with actual code behaviour after every meaningful change.
 
 You are typically invoked by an orchestrator with a list of changed files passed as
 `@`-prefixed worktree-relative paths (so their line-numbered contents are injected into your
@@ -279,7 +279,7 @@ planning-artefact names in filenames, titles, headings or body content.
 │   │   └── manage-assignment-definitions/index.md     # Assignments page management
 │   │
 │   ├── pedagogy/
-│   │   ├── README.md                                  # Pedagogical principles supporting AssessmentBot
+│   │   ├── README.md                                  # Pedagogical principles supporting Assessment Bot
 │   │   └── data-analysis-scoring.md                   # Guide to data analysis and scoring approaches
 │   │
 │   ├── releaseNotes/
