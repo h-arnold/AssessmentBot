@@ -2,7 +2,7 @@
 description: Creates, maintains, and debugs Playwright browser end-to-end tests
 mode: all
 steps: 100
-model: mistral/zai-glm-5-3-flash
+model: vibe-agent/mistral-5-0-flash
 permissions:
   - action: playwright_*
     resource: '*'
