@@ -1,4 +1,4 @@
-# Assessment Flow Documentation
+# Assessment Flow
 
 > **Canonical document.** This page is the single source for the assessment workflow and data flow; paths and method names describe the current `src/backend/` codebase.
 
@@ -46,7 +46,7 @@ JsonDbApp revives stored ISO strings as `Date` objects, so stored-read gates con
 before domain validation. See [api-layer.md § Response envelope](api-layer.md#response-envelope) and
 [rehydration.md § Stored-read Date revival](rehydration.md#stored-read-date-revival).
 
-## Detailed Flow Documentation
+## Assessment run flow
 
 ### Assessment initiation
 
@@ -180,17 +180,9 @@ Document metadata is accessed through the embedded `assignmentDefinition` object
 
 ### Assignment processing pipeline
 
-#### Run assignment pipeline
+`AssignmentController.runAssignmentPipeline()` (`src/backend/y_controllers/AssignmentController.js`) executes all stages in sequence; see its JSDoc for parameters (`assignment`, `students`, `options.includeImages`).
 
-**Method**: `AssignmentController.runAssignmentPipeline()`
-
-- **Location**: `src/backend/y_controllers/AssignmentController.js`
-- **Parameters**: see the `runAssignmentPipeline()` JSDoc (`assignment`, `students`, `options.includeImages`)
-- **Purpose**: Executes all stages of assignment processing in sequence
-
-**Pipeline Stages**:
-
-##### Add students
+### Add students
 
 - **Progress**: "Adding students from class record."
 - **Process**: Iterates through students array and calls `assignment.addStudent(student)` for each
@@ -217,14 +209,14 @@ Document metadata is accessed through the embedded `assignmentDefinition` object
   );
   ```
 
-##### Check definition freshness
+### Check definition freshness
 
 - **Purpose**: revalidate that the stored definition still matches the source documents at trigger time.
 - **Process**: `AssignmentController._validateDefinitionFreshness()` reads the reference and template modified times via `DriveManager.getFileModifiedTime()` and compares them with `DateUtils.isNewer()`. If either document changed, it throws `DefinitionStaleError` (caught at the trigger boundary and surfaced via `ProgressTracker.logAndThrowError`).
 - The pipeline then reports `Tasks are up to date; skipping parse.` before fetching submissions.
 - The run reads the stored definition without re-parsing it. Definitions are parsed or refreshed on upsert — see [Contract: AssignmentDefinition](../data-shapes/assignment-definition.md).
 
-##### Fetch submitted documents
+### Fetch submitted documents
 
 - **Progress**: "Fetching submitted documents from students."
 - **Process**: Calls `assignment.fetchSubmittedDocuments()`
@@ -253,14 +245,14 @@ Document metadata is accessed through the embedded `assignmentDefinition` object
 
 - **Location**: `src/backend/AssignmentProcessor/Assignment/04_AssignmentSubmissions.js`
 - **Process**:
-  1.  Extracts driveFileId from attachment; non-Drive/missing-ID attachments are logged and ignored without recording a failure
-  2.  Reads the MIME type through the immediate native `DriveApp.getFileById(id).getMimeType()` call; an ordinary native `Error` records `SOURCE_UNREADABLE`, while an actually thrown `TypeError`, `ReferenceError` or non-`Error` value propagates
-  3.  Validates the MIME type; a mismatched supported-Drive attachment records `UNSUPPORTED_DOCUMENT`
-  4.  On a valid type, finds the matching StudentSubmission, sets its `documentId` (the last supported attachment wins) and marks the student as supported
-  5.  Updates the submission timestamp via `touchUpdated()`
+  1. Extracts driveFileId from attachment; non-Drive/missing-ID attachments are logged and ignored without recording a failure
+  2. Reads the MIME type through the immediate native `DriveApp.getFileById(id).getMimeType()` call; an ordinary native `Error` records `SOURCE_UNREADABLE`, while an actually thrown `TypeError`, `ReferenceError` or non-`Error` value propagates
+  3. Validates the MIME type; a mismatched supported-Drive attachment records `UNSUPPORTED_DOCUMENT`
+  4. On a valid type, finds the matching StudentSubmission, sets its `documentId` (the last supported attachment wins) and marks the student as supported
+  5. Updates the submission timestamp via `touchUpdated()`
 - **Result**: Each admitted StudentSubmission has a `documentId`. A student whose supported-admission candidates all fail receives acquisition `E` items for every known task, using the first recorded failure. A student with no supported source and no recorded acquisition failure has `documentId: null` and an empty item map (genuine no-submission); this state arises only when attachments are absent or non-Drive/missing-ID candidates are ignored. A recorded failure remains even when ignored candidates are present.
 
-##### Extract student work
+### Extract student work
 
 - **Progress**: "Extracting student work from documents."
 - **Process**: Calls `assignment.processAllSubmissions()`
@@ -283,8 +275,8 @@ Document metadata is accessed through the embedded `assignmentDefinition` object
 - **Location**: `src/backend/AssignmentProcessor/Assignment/05_AssignmentAssessmentBase.js`, reached from both runners through the `Assignment._applyExtractedArtifacts` forwarder
 - **Process**:
   1. If the parser returns its failed-open null sentinel, creates one item per known task with `setError('acquisition', 'SOURCE_UNREADABLE')`
-  2. Otherwise upserts each returned artifact through `submission.upsertItemFromExtraction(taskDef, extractionData)`, warning and ignoring unknown task IDs via the `onUnknownTask` handler
-  3. Materialises extraction `SOURCE_CONTENT_UNAVAILABLE` for known tasks with no extraction outcome, and for returned artifacts whose content is null unless the `isPendingArtifact` handler reports the artifact as legitimately pending. Slides treats a matched IMAGE with a student `pageId` and `metadata.sourceUrl` as pending; Sheets treats every IMAGE artifact as pending
+  2. Otherwise upserts each returned artefact through `submission.upsertItemFromExtraction(taskDef, extractionData)`, warning and ignoring unknown task IDs via the `onUnknownTask` handler
+  3. Materialises extraction `SOURCE_CONTENT_UNAVAILABLE` for known tasks with no extraction outcome, and for returned artefacts whose content is null unless the `isPendingArtifact` handler reports the artefact as legitimately pending. Slides treats a matched IMAGE with a student `pageId` and `metadata.sourceUrl` as pending; Sheets treats every IMAGE artefact as pending
 
 **Method**: `SlidesParser.extractSubmissionArtifacts(documentId, taskDefs)`
 
@@ -298,23 +290,23 @@ Document metadata is accessed through the embedded `assignmentDefinition` object
      - Extracts text, table, or tagged image artefacts based on the definition type
      - Preserves the matched student `pageId` and submission `documentId` on the extraction
      - Emits a canonical placeholder with null `pageId`/`content` for a missing match
-  4. Returns an array of artifacts; `null` is reserved for a failed document open
+  4. Returns an array of artefacts; `null` is reserved for a failed document open
 
 **Method**: `StudentSubmission.upsertItemFromExtraction(taskDef, extractionData)`
 
 - **Location**: `src/backend/Models/StudentSubmission/index.js`
 - **Process**:
   1. Gets or creates StudentSubmissionItem for taskId
-  2. Creates new artifact from extraction data
-  3. Sets artifact properties (pageId, content, metadata, documentId); an explicit `pageId: null` is preserved when the parent submission document is known, while an omitted/`undefined` page ID falls back to the task definition page
-  4. Stores artifact in item
+  2. Creates new artefact from extraction data
+  3. Sets artefact properties (pageId, content, metadata, documentId); an explicit `pageId: null` is preserved when the parent submission document is known, while an omitted/`undefined` page ID falls back to the task definition page
+  4. Stores artefact in item
   5. Updates item timestamp
 
 **Item model**: `src/backend/Models/StudentSubmission/00_StudentSubmissionItem.js` (the `StudentSubmission` entry is `src/backend/Models/StudentSubmission/index.js`). See [Component Shape: Student Submission](../data-shapes/student-submission.md) for the item shape.
 
 After this stage, a submission is either genuinely no-submission (`documentId: null`, empty item map), a set of terminal acquisition/extraction `E` items, or in-flight items awaiting assessment (with matched Slides IMAGEs still pending).
 
-##### Process images (Slides only)
+### Process images (Slides only)
 
 - **Condition**: Only runs if `includeImages` is true (Slides assignments)
 - **Progress**: "Processing Images."
@@ -341,7 +333,7 @@ After this stage, a submission is either genuinely no-submission (`documentId: n
   - `fetchImagesAsBlobs(entries)`: Downloads images in document round-robin order through the shared sender, using the configured Slides-fetch batch size, accepted `[200]` and no stop statuses. Empty input returns an empty array before reading the batch-size configuration, so empty input does not acquire configuration or trigger its failures. Final 200 blobs are read before the next batch; final non-200/network outcomes are routed by scope (student task `E` or a run-blocking throw), and blob-read faults propagate unchanged.
   - `writeBackBlobs(assignment, blobs)`: Applies fetched blobs by UID, requiring the model writer before classifying returned data and reading native bytes once. Unusable returned content converts by scope; changed non-null content clears stale assessments/feedback, unchanged content preserves them; thrown faults escape by original identity.
 
-##### Assess responses
+### Assess responses
 
 - **Progress**: "Assessing student responses."
 - **Process**: Calls `assignment.assessResponses()`
@@ -361,7 +353,7 @@ After this stage, a submission is either genuinely no-submission (`documentId: n
 
 - Uses `SheetsAssessor` for formula-based assessment instead of LLM
 
-#### LLM assessment process (Slides, text and images)
+### LLM assessment process (Slides, text and images)
 
 **Class**: `LLMRequestManager` (extends `BaseRequestManager`)
 
@@ -375,7 +367,7 @@ After this stage, a submission is either genuinely no-submission (`documentId: n
   1. Initialises counters and the generated UID route index
   2. Gets backend URL and API key from configuration
   3. For each submission's items:
-     - Gets task definition and artifact type
+     - Gets task definition and artefact type
      - Skips SPREADSHEET types (handled by SheetsAssessor)
      - Preserves a prior all-three `E` result verbatim without dispatch
      - Requires usable non-empty string hashes on the reference, template and student artefacts; a null/empty hash throws before lookup or dispatch
@@ -417,7 +409,7 @@ After this stage, a submission is either genuinely no-submission (`documentId: n
   4. **Remainder round**: when a remainder exists and the seed round did not stop, restores the progress base message captured before the seed round and dispatches the remainder with `batchSize = getBackendAssessorBatchSize()`. Both rounds use accepted statuses `[200, 201]` and stop statuses `[401, 403, 404]`. An empty remainder or a stop in the seed round skips this round entirely.
   5. Both rounds use the single `LLMSeedPhase.createBatchConsumer()`: it latches the shared `runStopped` on a stop status, rejects unknown/duplicate outcome UIDs, routes accepted responses before non-success outcomes by retained UID, passes each outcome's attempt count to `_processSingleResponse()` as provenance, and returns exactly `false` to stop later batches while completed same-batch successes are retained.
   6. After the sender returns, if `runStopped`, terminalises every eligible item whose UID was not routed as `LLM_RUN_STOPPED` with no further HTTP.
-- **Added latency**: the seed round is one extra LLM round-trip, completed before the remainder is dispatched.
+- **Latency**: the seed round is one extra LLM round-trip, completed before the remainder is dispatched.
 
 **Method**: `_processSingleResponse(response, request, attempts)`
 
@@ -449,7 +441,7 @@ After this stage, a submission is either genuinely no-submission (`documentId: n
 
 Assessments are `Assessment` instances (`src/backend/Models/Assessment.js`); see [Component Shape: Assessment](../data-shapes/assessment.md) for the `E` error model and the partial-reasoning rule.
 
-#### Sheets assessment process (spreadsheets)
+### Sheets assessment process (spreadsheets)
 
 **Method**: `SheetsAssignment.assessResponses()` (overridden)
 
@@ -497,20 +489,20 @@ Assessments are `Assessment` instances (`src/backend/Models/Assessment.js`); see
   }
   ```
 
-`formulaComparisonResults` is transient. The assessor writes the three assessments and the `cellReference` feedback to the submission item. See [Component Shape: BaseTaskArtifact § Concrete artifact types](../data-shapes/base-task-artifact.md#concrete-artifact-types).
+`formulaComparisonResults` is transient. The assessor writes the three assessments and the `cellReference` feedback to the submission item. See [Component Shape: BaseTaskArtifact § Concrete artefact types](../data-shapes/base-task-artifact.md#concrete-artifact-types).
 
 ---
 
 ### Data persistence
 
-#### Update timestamp
+### Update timestamp
 
 **Method**: `Assignment.touchUpdated()`
 
 - **Location**: `src/backend/AssignmentProcessor/Assignment/03_AssignmentTimestamps.js`
 - **Purpose**: Sets updatedAt to current timestamp
 
-#### Persist assignment run
+### Persist assignment run
 
 **Method**: `ABClassController.persistAssignmentRun(abClass, assignment)`
 
@@ -528,7 +520,7 @@ Assessments are `Assessment` instances (`src/backend/Models/Assessment.js`); see
      - These are plain serialiser outputs plus a detached metadata copy
   4. Writes the full assignment to its dedicated collection
      - Collection key: `assign_full_{courseId}_{assignmentId}`
-     - Contains complete data with all artifacts, content and the marker
+     - Contains complete data with all artefacts, content and the marker
   5. Writes the prepared full-class and class-partials payloads
      - Full class: per-class collection named by `classId` (see [Contract: ABClass](../data-shapes/abclass.md)); partials registry: `abclass_partials`
      - Both writes consume the exact prepared payloads
@@ -536,7 +528,7 @@ Assessments are `Assessment` instances (`src/backend/Models/Assessment.js`); see
 
 Persisted shapes: [Contract: Assignment](../data-shapes/assignment.md) (full record and partial variant) and [Component Shape: Assessment](../data-shapes/assessment.md) (result marker).
 
-#### Progress completion
+### Progress completion
 
 **Method**: `ProgressTracker.complete()` — `src/backend/Utils/ProgressTracker.js`
 
@@ -553,17 +545,14 @@ The persisted and transported shapes are specified in the canonical data-shape d
 - [Contract: AssignmentDefinition](../data-shapes/assignment-definition.md) — definition, registry and full-store payloads, TaskDefinition, BaseTaskArtifact
 - [Contract: Assignment](../data-shapes/assignment.md) — full and partial assignment records
 - [Component Shape: Student Submission](../data-shapes/student-submission.md) — StudentSubmission and StudentSubmissionItem
-- [Component Shape: BaseTaskArtifact](../data-shapes/base-task-artifact.md) — artifact types and content/hash semantics
+- [Component Shape: BaseTaskArtifact](../data-shapes/base-task-artifact.md) — artefact types and content/hash semantics
 - [Component Shape: Assessment](../data-shapes/assessment.md) — Assessment results, including the `E` error entries
 
 Partial summaries strip `reasoning` from numeric and `'N'` results; an `'E'` result keeps `{ score: 'E', reasoning, error }` so an embedded failure retains its explanation.
 
 ## Error handling and logging
 
-See [backend-logging-and-error-handling.md](backend-logging-and-error-handling.md) for policy. In short:
-
-- User-facing progress and errors go through `ProgressTracker`; developer diagnostics go through `ABLogger`.
-- Critical top-level failures may use both channels with distinct, purpose-specific detail; logging goes through `ABLogger`, not `console.*`.
+See [backend-logging-and-error-handling.md](backend-logging-and-error-handling.md) for policy.
 
 ## Caching
 
@@ -576,7 +565,7 @@ Details: [Component Shape: Assessment](../data-shapes/assessment.md) and [Contra
 
 `BaseRequestManager` (`src/backend/RequestHandlers/BaseRequestManager.js`) is the sole HTTP dispatch and retry owner for `LLMRequestManager` and `ImageManager`:
 
-- At most three total dispatches per request, including the initial `fetchAll` batch attempt; wait 5,000 ms before attempt two and 7,500 ms before attempt three.
+- Retry count and backoff delays are owned by `BaseRequestManager` constants (`DEFAULT_MAX_ATTEMPTS`, `INITIAL_RETRY_DELAY_MS`, `RETRY_DELAY_MULTIPLIER`); the initial `fetchAll` batch attempt counts towards the total.
 - Only network exceptions, HTTP 429 and HTTP 500–599 retry; retries are sequential per-member `UrlFetchApp.fetch` calls, never re-batched.
 - Callers read accepted/stop statuses per batch; the batch callback returning exactly `false` stops later retries and batches in that invocation.
 
@@ -586,7 +575,7 @@ Details: [Component Shape: Assessment](../data-shapes/assessment.md) and [Contra
 
 To add a new document type (e.g., Google Docs):
 
-1. Create new subclass in `AssignmentProcessor/Assignment/` (e.g., `DocsAssignment.js`)
+1. Create new subclass in `src/backend/AssignmentProcessor/` alongside `SlidesAssignment.js` and `SheetsAssignment.js` (e.g., `DocsAssignment.js`)
 2. Extend `Assignment` base class
 3. Implement the abstract methods the pipeline calls:
    - `fetchSubmittedDocuments()`: Get student submissions

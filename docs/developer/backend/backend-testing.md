@@ -106,43 +106,26 @@ The backend floor and per-file critical thresholds are configured in `vitest.con
 
 ## Test Layout
 
-| Path                               | Covers                                                                      |
-| ---------------------------------- | --------------------------------------------------------------------------- |
-| `tests/models/`                    | Domain models: serialisation, validation, hashing, business logic           |
-| `tests/controllers/`               | Controller orchestration, persistence workflows, rehydration                |
-| `tests/api/`                       | `z_Api` transport wrappers and dispatcher behaviour                         |
-| `tests/api/apiHandler/`            | Allowlist, dispatcher routing, auth, envelopes, real-path dispatcher suites |
-| `tests/backend-api/`               | Backend API units: mutation, validation and definition helpers              |
-| `tests/requestHandlers/`           | LLM request handling, caching and image hydration                           |
-| `tests/assignment/`                | Assignment state, factory creation, serialisation and persistence           |
-| `tests/assessors/`                 | Spreadsheet and Sheets assessment logic                                     |
-| `tests/parsers/`                   | Slides and Sheets document extraction and artifact creation                 |
-| `tests/singletons/`                | Singleton lifecycle, idempotency and global-pollution guards                |
-| `tests/configurationManager/`      | Configuration loading, saving and property serialisation                    |
-| `tests/triggers/`                  | Trigger controller, handlers and required scopes                            |
-| `tests/dbManager/`                 | Database manager and collection behaviour                                   |
-| `tests/googleClassroom/`           | Classroom API client                                                        |
-| `tests/googleDriveManager/`        | Drive facade, file and folder operations                                    |
-| `tests/feedbackPopulators/`        | Sheets feedback population                                                  |
-| `tests/y_controllers/`             | Assignment-definition controller task parsing and equivalence               |
-| `tests/utils/`                     | Shared utilities, logging and validation                                    |
-| `tests/synthetic-analysis/`        | Synthetic corpus generation, validation and round trips (TypeScript)        |
-| `tests/synthetic-analysis-stress/` | Opt-in large-graph stress suites, excluded from normal runs                 |
-| `tests/helpers/`                   | Shared harnesses, factories and mocks                                       |
-| `tests/__mocks__/`, `tests/mocks/` | Committed mock data and domain mocks                                        |
-| `tests/setupGlobals.js`            | Global environment installed before every backend and synthetic suite       |
+Test directories mirror the source tree; the following mappings are not obvious from the path alone:
+
+| Path                                    | Covers                                                                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/api/` vs `tests/api/apiHandler/` | `tests/api/` holds thin `z_Api` transport-wrapper tests; `tests/api/apiHandler/` holds allowlist, dispatcher routing, auth, envelope and real-path dispatcher suites |
+| `tests/backend-api/`                    | Backend API units for mutation, validation and definition helpers (distinct from the transport wrappers in `tests/api/`)                                             |
+| `tests/y_controllers/`                  | Assignment-definition controller task parsing and equivalence (distinct from the facade tests in `tests/controllers/`)                                               |
+| `tests/synthetic-analysis-stress/`      | Opt-in large-graph stress suites, excluded from normal runs                                                                                                          |
+| `tests/__mocks__/` vs `tests/mocks/`    | `__mocks__/` holds committed mock data; `mocks/` holds domain mocks                                                                                                  |
+| `tests/setupGlobals.js`                 | Global environment installed before every backend and synthetic suite                                                                                                |
 
 ## Canonical Synthetic Fixtures
 
-When a test needs realistic analysis-domain data, use the deterministic synthetic corpus. All new or changed tests must use a canonical synthetic fixture when the corpus covers the scenario. For the directive, its exception path and the generator-extension process, see [Synthetic Test Data](../testing/synthetic-test-data.md#policy-canonical-fixtures-for-tests).
-
-New and newly touched tests must use corpus fixture data rather than hard-coded literals and derive expectations from the corpus; see [Writing tests against the regenerated corpus](../testing/synthetic-test-data.md#writing-tests-against-the-regenerated-corpus) and [canonical-fixture policy](../testing/synthetic-test-data.md#policy-canonical-fixtures-for-tests).
+The canonical-fixture directive, exceptions and regeneration rule live in [Synthetic Test Data](../testing/synthetic-test-data.md#policy-canonical-fixtures-for-tests). See [Writing tests against the regenerated corpus](../testing/synthetic-test-data.md#writing-tests-against-the-regenerated-corpus) for expectation derivation.
 
 Load a committed view with `loadSyntheticAnalysisProfile(profileName, viewName)` from `scripts/synthetic-test-data/loadSyntheticAnalysisProfile.js`. Views are deeply frozen; clone before adapting or mutating. For corpus topology, profile and view selection, mutation isolation and commands, see [Synthetic Test Data](../testing/synthetic-test-data.md).
 
 ### Backend model-input adapter
 
-`scripts/synthetic-test-data/toBackendModelInputs.js` is test-only infrastructure. Production backend source must never import it. It changes no production contract.
+`scripts/synthetic-test-data/toBackendModelInputs.js` is test-only infrastructure. Production backend source must never import it.
 
 - Export `loadBackendModelInputs(profileName)`. The profile name is required; use `'small'` by default and `'medium'` for wider variants.
 - Return `{ classPartials, classesById, assignmentsByKey }` as independently cloned outputs. The adapter resolves definition views internally and shares no mutable nodes between outputs.
@@ -183,24 +166,20 @@ Transport-level suite placement is pinned in [Frontend Testing § Test naming an
 
 ## Suite-Specific Notes
 
-Most suites are self-describing. The following splits are not obvious from filenames alone:
+Most suites are self-describing. The following ownership rules are not obvious from filenames alone:
 
-- **LLM terminal outcomes** are split by concern across `llmRequestManager.{eligibility,outcomes,failures,runStop,cache,cacheValidation,provenance}.test.js` plus `llmRequestManager.seedPhase.test.js`, `llmRequestManager.transportCallerPolicy.test.js`, `llmRequestManager.runStop.multiTask.test.js`, `llmRequestManager.transportCallerPolicy.scenarios.test.js` and `llmRunStopHarness.multiTaskCapability.test.js`. All share the real `BaseRequestManager`, `LLMRequestManager`, `Assessment` and item owners through `llmRequestManagerHarness.js`; run-stop scenarios additionally use `llmRunStopHarness.js`. `seedPhase` pins the two-phase partition and dispatch contract, `runStop.multiTask` covers same-batch survivors across two tasks, `transportCallerPolicy.scenarios` holds the hand-built dispatch rows and `multiTaskCapability` probes the opt-in selector; the split keeps each file within the 500-line backend ceiling.
-- **Image hydration** spans the `imageManager*.test.js` suites, which share setup through `imageManagerTestHelpers.js`. Most are hermetic manager/model/transport probes. `imageManager.integration.test.js` connects the real `SlidesAssignment.processImages()` caller and controller/store seam, and `imageManager.processAllSubmissions.test.js` connects `processAllSubmissions()` extraction orchestration. Neither is durable-persistence or live-GAS evidence.
-- **Reference-data controller** cases are split by responsibility into `referenceDataController.test.js` (cohorts) and the `yearGroups`, `assignmentTopics` and `transportResponses` companions, with setup helpers in `referenceDataTestSupport.js`.
-- **Assignment-definition partials** are split by concern across nine `assignmentDefinitionPartials.<concern>.test.js` suites (transport, URL parsing, source shape, string validation, error handling, read validation, year-group/timestamp, row validation and upsert validation). Shared fixtures and module-load helpers live in `tests/helpers/assignmentDefinitionPartialsTestHelpers.js`.
-- **DbManager** cases are split across `dbManager.test.js` (singleton and config access), `dbManager.database.test.js` (getDb, initialisation and collections) and `dbManager.operations.test.js` (read and write operations), with mocks and per-test lifecycle in `dbManagerTestHelpers.js`.
-- **BatchUpdateUtility** is split between `batchUpdateUtility.test.js` (executeBatchUpdate) and `batchUpdateUtility.multiple.test.js` (executeMultipleBatchUpdates and module exports); the console spy, Sheets and ProgressTracker mocks live in `batchUpdateUtilityTestHelpers.js`.
-- **Classroom API client** cases are split across `classroomApiClient.test.js` (read-only methods), `classroomApiClient.courseWork.test.js` and `classroomApiClient.courseUpdateTime.test.js`, with global save/restore setup in `classroomApiClientTestHelpers.js`.
-- **Backend configuration transport** is covered by `tests/api/backendConfigApi.test.js`. Keep broader dispatcher and allowlist coverage in `tests/api/apiHandler/`.
-- **Assignment persistence completion gate** is split across `tests/controllers/ABClassController/ABClassAssignmentOps.unit.test.js` and `ABClassAssignmentOps.completionGate.test.js`. The unit file owns the criterion-map, coverage and shared-artefact rejection rows plus the prepared write-projection and write-order cases. The completion-gate companion owns the marker-1 graph/source contradictions the gate must reject itself: task/submission identity mismatches, unknown-task items, an emptied task list, missing structure, null-content hash contradictions, artefact identity/role faults, null-parent placeholder metadata/feedback, and the pre-write class-save rejection. Its rows restore the `small` canonical assignment, mutate one local invariant, and assert no store operation, no marker stamp and no serializer call before the hard rejection, so a rejection cannot be satisfied by a later partial-construction or wiring fault.
-- **Completed-run failed-task counting** is covered by the `completed-run failed-item counting` block in `tests/controllers/assignmentController.hydration.test.js`. It restores the `medium` canonical assignment and pins once-per-item counting plus loud failures for missing submissions, items and assessments structures. The end-to-end completion feedback path, including the separate `N tasks failed.` progress detail, is covered by `tests/controllers/assignmentRunCompletion.test.js`.
+- **LLM request suites** share the real `BaseRequestManager`, `LLMRequestManager`, `Assessment` and item owners through `tests/helpers/llmRequestManagerHarness.js`; run-stop scenarios additionally use `tests/helpers/llmRunStopHarness.js`. The concern split across `llmRequestManager.*.test.js` files keeps each file within the backend file-size limit (see [backend-file-organisation.md](backend-file-organisation.md)).
+- **Image hydration** suites share setup through `tests/requestHandlers/imageManagerTestHelpers.js`. `imageManager.integration.test.js` connects the real `SlidesAssignment.processImages()` caller and controller/store seam; the other `imageManager*.test.js` suites are hermetic probes, not durable-persistence or live-GAS evidence.
+- **Assignment-definition partials** suites share fixtures and module-load helpers in `tests/helpers/assignmentDefinitionPartialsTestHelpers.js`.
+- **Backend configuration transport** is covered by `tests/api/backendConfigApi.test.js`; broader dispatcher and allowlist coverage belongs in `tests/api/apiHandler/`.
+- **Assignment persistence completion gate**: `tests/controllers/ABClassController/ABClassAssignmentOps.unit.test.js` owns criterion-map, coverage, shared-artefact rejection and write-projection cases; `ABClassAssignmentOps.completionGate.test.js` owns the marker-1 graph/source contradictions the gate must reject before any store operation.
+- **Completed-run failed-task counting** lives in the `completed-run failed-item counting` block in `tests/controllers/assignmentController.hydration.test.js`; the end-to-end completion feedback path is in `tests/controllers/assignmentRunCompletion.test.js`.
 
 ## Test Conventions
 
 - Name tests and helpers after the behaviour, domain or transport concept they verify. Do not name them after action-plan sections.
 - Assert on observable outcomes: returned values, persisted payloads, emitted logs and envelope contents.
-- Derive realistic class and assignment graphs from canonical fixtures. Do not invent them.
+- Follow the [canonical-fixture policy](../testing/synthetic-test-data.md#policy-canonical-fixtures-for-tests) when deriving realistic class and assignment graphs.
 - Keep the real domain models, shared transport and normaliser in the chain when a suite claims their contract; mock only external seams such as LLM HTTP, the script cache and Drive.
 - Treat hermetic stubs as boundary evidence only. They do not prove live GAS, network, cache-expiry, deployed-logging or durable-persistence behaviour.
 - Prefer the shared factories and harnesses over ad-hoc mocks.
@@ -227,7 +206,7 @@ Most suites are self-describing. The following splits are not obvious from filen
 | `assignmentControllerTriggerContextMocks.js` | Trigger-context and user-properties global mocks                         |
 | `assignmentControllerCollaboratorMocks.js`   | AssignmentController collaborator doubles                                |
 
-Remaining helpers are domain-specific and belong with their own suites: `assignmentDefinition*TestHelpers.js`, `backendConfigTestHelpers.js`, `controllerTestHelpers.js`, `driveManagerFacadeMocks.js`, `feedbackTestHelpers.js`, `imageManagerTestHelpers.js`, `slidesParserTestHarness.js` and `validationTestHelpers.js`.
+Remaining domain-specific helpers live in `tests/helpers/`: `assignmentDefinitionTestHelpers.js`, `assignmentDefinitionPartialsTestHelpers.js`, `backendConfigTestHelpers.js`, `controllerTestHelpers.js`, `driveManagerFacadeMocks.js`, `feedbackTestHelpers.js`, `slidesParserTestHarness.js`, `validationTestHelpers.js` and `abclassRosterPersistenceTestHelpers.js`. `imageManagerTestHelpers.js` lives alongside its suites in `tests/requestHandlers/`.
 
 `imageManagerTestHelpers.js` owns the shared setup for the `imageManager*.test.js` suites: the dummy and real `BaseRequestManager` global installers, `loadImageManager()`, `buildManager(overrides)`, the `imageArtifact`, `httpOutcome` and `networkOutcome` factories, the global-mock `beforeEach`/`afterEach` registrars, and the shared LLM-bypass expectation.
 
@@ -287,7 +266,7 @@ Treat these as regressions if they reappear.
 
 ### 1. Stale import paths
 
-Import backend owners from `src/backend/z_Api`. Configuration files keep their numeric prefixes (`03_validators.js`, `98_ConfigurationManagerClass.js`). Use `#backend/*` for backend owners in new and touched suites.
+Do not import backend owners via stale relative paths or through `z_Api`; use `#backend/*` (mapped to `src/backend/*` in `package.json`). Configuration files keep their numeric prefixes (`03_validators.js`, `98_ConfigurationManagerClass.js`).
 
 ### 2. Test fallbacks in production runtime code
 

@@ -11,7 +11,7 @@ risk, why it is accepted, and what would change the decision.
 
 ## Accepted risks
 
-### 1. Vendored `JsonDbApp` code is isolated from `google.script.run`
+### Vendored `JsonDbApp` code is isolated from `google.script.run`
 
 The builder wraps the vendored source in an IIFE and assigns only the returned namespace
 object to the top-level `JsonDbApp` constant. Functions such as `loadDatabase` and
@@ -22,24 +22,27 @@ The application uses `apiHandler` as its sole frontend-callable backend function
 the vendored API are made internally through the namespace object and consequently remain
 behind the application auth gate.
 
-### 2. Auth revocation latency is bounded by the six-hour cache TTL
+### Auth revocation latency is bounded by the six-hour cache TTL
 
-Only successful authorisations are cached, for six hours (see
-[Contract: AuthCache](../data-shapes/auth-cache.md)). A user whose group membership is
-revoked remains authorised for API calls until their cached entry expires — up to six
-hours.
+Under the **Google Groups provider**, only successful authorisations are cached, for six
+hours (see [Contract: AuthCache](../data-shapes/auth-cache.md)); the cache writer is
+`GoogleGroupsAuthService._resolveAccess`. A user whose group membership is revoked remains
+authorised for API calls until their cached entry expires — up to six hours. The
+**Script Properties provider** keeps no success cache: it reads the stored list fresh on
+every call, so revocation there takes effect on the next call.
 
 **Why accepted:** caching avoids a `GroupsApp` round-trip on every call and keeps the
 frontend responsive. The impact is deliberately bounded:
 
 - trigger execution bypasses the cache (`bypassCache: true`), so revoked users cannot
-  continue scheduled work;
+  continue scheduled work (Google Groups provider; the Script Properties provider reads
+  fresh regardless);
 - denials are never cached, so a user _added_ to the group is authorised immediately.
 
 **Change trigger:** if revocation latency becomes operationally unacceptable, the TTL can
 be shortened or the cache removed.
 
-### 3. First interactive caller claims admin on a fresh install
+### First interactive caller claims admin on a fresh install
 
 On a genuinely fresh install (no `__CONFIG_STORE_KEY__` blob present), the first eligible
 interactive caller — one whose server-resolved email is non-blank — is committed as the
@@ -52,15 +55,20 @@ configuration denies access fail-closed.
 **Why accepted:** without a first-admin bootstrap the application could not be configured
 at all on a new deployment. The claim is bounded: it fires only on a genuinely absent
 store, only for an interactive caller with a verifiable non-blank identity, and re-checks
-freshness inside the script lock so a concurrent writer wins and the loser retries
-fail-closed. Configuration that is present but invalid or incomplete never opens a claim
-window.
+freshness before and inside the script lock so a concurrent writer is never overwritten.
+When a concurrent writer wins the race, the protected `checkAccess` path denies fail-closed
+(a later request may retry the claim), while the gate-exempt `getApplicationAccess` path
+re-checks freshness and, if the competing writer has committed a valid configuration,
+resolves access from that new state instead of denying. Configuration that is present but
+invalid or incomplete never opens a claim window. The fail-closed rules around the claim
+are owned by
+[Layer 2 — application authentication](./application-authentication.md#bootstrap-claim-fresh-install).
 
 **Change trigger:** if the unauthenticated first-claim risk becomes unacceptable, a
 pre-shared bootstrap secret could gate the claim, or the claim could require an explicit
 out-of-band confirmation before granting admin.
 
-### 4. No self-membership verification when saving the auth group email
+### No self-membership verification when saving the auth group email
 
 An administrator can save an `authGroupEmail` for a group they are not themselves a
 member of, locking themselves (and everyone) out of the UI. The value is compulsory once
@@ -74,22 +82,23 @@ feature: it prevents accidental removal of the gate by a later misconfiguration.
 **Change trigger:** a guard that verifies the caller's own membership before persisting the
 group email would turn lockout from a recovery procedure into an impossibility.
 
-### 5. Most API methods are accessible to both `admin` and `user` roles
+### Most API methods are accessible to both `admin` and `user` roles
 
 The auth layer resolves a role (`admin` or `user`); `getAuthenticationSettings` and
 `setAuthenticationSettings` are admitted only for admins. Every other allowlisted method is
-available to any authenticated group member, with no role-based filtering.
+available to any authorised caller, with no role-based filtering.
 
 **Why accepted:** roles are resolved and audited on every call. The two authentication-management
 endpoints are admin-only; the remaining methods do not filter by role.
 
 **Change trigger:** see "Role-based method filtering" under Future direction below.
 
-### 6. The Script Properties provider relies on manual seeding
+### The Script Properties provider relies on manual seeding
 
 In `scriptProperties` mode the authorised user list lives entirely in Script Properties
 (`authUsers`, a JSON-encoded array) with no discovery mechanism such as a Google Group
-directory. The first admin is established either by the fresh-install bootstrap claim (risk 3)
+directory. The first admin is established either by the fresh-install bootstrap claim
+([First interactive caller claims admin on a fresh install](#first-interactive-caller-claims-admin-on-a-fresh-install))
 or by an administrator persisting a valid `authUsers` list through `setAuthenticationSettings`;
 when the UI is unreachable, the list can only be seeded or repaired by hand-editing Script
 Properties. A malformed seed — invalid JSON, a list that parses but contains zero admins, or a
@@ -106,51 +115,33 @@ or clear the config blob to re-bootstrap) is well defined.
 **Change trigger:** a guided admin-recovery UI (for example a verified out-of-band token or a
 script-property repair wizard) would remove the need to hand-edit Script Properties.
 
-### 7. The apiAuth transport and the dispatcher admission phase ship as one locked contract
+### The apiAuth transport and the dispatcher auth gate form one locked contract
 
-The `apiAuth.js` request/response shapes and the dispatcher's admin-status
-admission payload — which resolves access fresh from a `getApplicationAccess` call
-— form one locked contract: the transport handlers shape the response exactly as the frontend Zod
-schemas expect, and the admin-required gate consumes the fresh role. A partial deploy that updates
-one without the other breaks the transport contract — clients would send or receive mismatched
-shapes and the auth gate could admit or deny incorrectly.
+The `apiAuth.js` request/response shapes and the dispatcher's admin gate form one locked
+contract. Request validation and debug logging precede `AuthService.checkAccess`; the two
+admin-required methods bypass the provider cache, and the dispatcher checks the returned
+`admin` role before the allowlist lookup. `_runAdmissionPhase` then handles locking and
+request tracking. If either surface changes without the other, clients can send or receive
+mismatched shapes and the auth gate can admit or deny incorrectly.
 
-The backend-configuration `.strict()` lockstep is a separate, later deploy-order dependency:
-the `getBackendConfig` read transport and the frontend `BackendConfig` Zod schemas must drop the
-auth fields in the same release. Because both schemas use `.strict()`, the backend must never emit
-a field the frontend schema does not yet accept, so those two surfaces must ship together.
+The backend-configuration `.strict()` schemas are a second coupling: `getBackendConfig`
+emits no auth fields, and the frontend schemas accept only their declared fields. The read
+contract requires the backend and frontend to agree on the emitted shape.
 
-**Why accepted:** the builder emits one `build/gas` bundle containing the backend and frontend;
-the documented deployment pushes that bundle together, so the auth transport, the dispatcher
-admission phase, and the backend-configuration transport stay aligned with their matching
-frontend schemas. The documented workflow has no staged rollout.
+**Why accepted:** the builder emits one `build/gas` bundle containing the backend and
+frontend, so the documented deployment keeps the transport handlers, dispatcher auth gate
+and frontend schemas aligned.
 
-**Change trigger:** if the backend or frontend ever gains a staged or canary deploy path, the
-contract should be versioned (for example a negotiated schema version) so a half-deployed surface
-fails safe rather than silently mismatching.
-
-## Design decisions worth restating
-
-- **Defence in depth, not replacement.** The application auth gate supplements the
-  platform controls; it is not a substitute for correct deployment mode, minimal OAuth
-  scopes, or restricted Drive sharing. If the platform layer is misconfigured, the gate
-  is the second line of defence, not the first.
-- **The client is not trusted with data at rest.** The frontend deliberately avoids
-  durable client-side storage (see [data-handling.md](./data-handling.md)). This costs
-  performance (no offline cache, re-fetch on reload) in exchange for reducing the value
-  of a compromised device.
-- **Fail closed by default; bootstrap is a bounded claim, not a fail-open window.**
-  Errors in identity resolution, group lookup, role mapping and broken configuration deny
-  access. The only deviation from pure fail-closed is the first-admin bootstrap claim,
-  which fires solely on a genuinely absent configuration store for an interactive caller
-  with a non-blank identity — it grants, rather than failing open to all users.
+**Change trigger:** a staged or canary deployment path would require a negotiated schema
+version so mismatched surfaces fail safe.
 
 ## Future direction
 
 - **Role-based method filtering.** Methods in `ALLOWLISTED_METHOD_HANDLERS` will
   declare which roles may call them, using an allow-list approach: a method is closed to
   all roles unless explicitly granted. Denials reuse the `FORBIDDEN` error code.
-- **Self-membership verification guard.** Prevent the admin-lockout scenario in risk 4
+- **Self-membership verification guard.** Prevent the admin-lockout scenario in
+  [No self-membership verification when saving the auth group email](#no-self-membership-verification-when-saving-the-auth-group-email)
   by verifying the caller's own membership before persisting `authGroupEmail`.
 - **Admin UI for group membership.** Group membership management currently lives in the
   Google Groups admin console; a frontend management surface is possible once role-based

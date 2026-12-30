@@ -16,7 +16,7 @@ payload inside this envelope.
 ```
 
 - The envelope leaves `apiHandler()` as a JSON string, not an object; see the string
-  transport note under [Key contract notes](#key-contract-notes).
+  transport note under [String transport](#string-transport).
 - `data` is coerced from `undefined` to `null` via `data ?? null` as a
   defensive measure to prevent Zod parsing errors on the frontend.
 - `requestId` is a V4 UUID produced by `Utilities.getUuid()` (GAS native).
@@ -73,72 +73,36 @@ so the frontend maps user-safe copy from `error.code` rather than prose
 | `AUTH_SETTINGS_INVALID_CANDIDATE`   | The candidate list/mode shape is invalid (malformed entry, bad role, …). |
 | `AUTH_SETTINGS_SAVING_ADMIN_DENIED` | The saving admin is not an admin under the candidate configuration.      |
 
-A candidate Google Group lookup that fails at the external service is instead a
-retriable `RATE_LIMITED` envelope (distinct from a genuine saving-admin role
-denial); configuration-lock contention also maps to retriable `RATE_LIMITED`.
-Save-failure paths outside the table above — a broken stored configuration,
-`authUsers` supplied in `googleGroups` mode, an invalid/blank candidate group
-email, an over-cap blob, and the transport request-shape rejections (non-object
-payload or unknown field) — remain generic non-retriable `INVALID_REQUEST` codes.
-The envelope mapper uses `ApiValidationError.code` when present and otherwise falls
-back to the generic `INVALID_REQUEST` mapping.
+The full save-failure mapping (which paths carry stable codes, which map to
+retriable `RATE_LIMITED`, and which fall back to generic non-retriable
+`INVALID_REQUEST`) is owned by
+[Contract: AuthUsers](auth-users.md). The envelope mapper uses
+`ApiValidationError.code` when present and otherwise falls back to the generic
+`INVALID_REQUEST` mapping.
 
 ### Error code — `DEFINITION_PARSE_FAILED`
 
 Stable, non-retriable `ApiValidationError` code for recognised
 document/task parsing failures. `_mapErrorToFailureEnvelope` honours
-`ApiValidationError.code`, so the envelope surfaces this code, and the frontend error
-registry entry (`src/frontend/src/errors/map-error-to-ui.ts`) maps it to safe user copy: “The assignment documents
-could not be parsed. Check the reference and template documents, then try again.”
-Raw diagnostic details stay in logs, not user copy. An invalid task or a zero-task
-result must not persist a partial definition or start an assessment. Authorisation,
-rate-limit and persistence errors keep their distinct codes rather than being
-classified as parse failures.
-
-#### Recovery classification semantics
-
-The following rules describe the current behaviour.
-
-1. **Recovery invalid-request preconditions map to `INVALID_REQUEST`.**
-   A forced reparse without an existing `definitionKey`, and `forceReparse: true`
-   combined with `taskWeightings`, are documented request-contract violations.
-   `AssignmentDefinitionRecoveryRules.assertRecoveryPreconditions_` throws
-   `ApiValidationError` without a custom `code`, so `_mapErrorToFailureEnvelope` maps
-   it to `INVALID_REQUEST` (`ok: false`, `error.code === 'INVALID_REQUEST'`,
-   `isRetriable: false`).
-
-2. **Only recognised content failures map to `DEFINITION_PARSE_FAILED`.**
-   `AssignmentDefinitionRecoveryRules.parseTasksOrThrow_` classifies an unclassified
-   native `Error` (name `'Error'`) as a content failure and wraps it with
-   `DEFINITION_PARSE_FAILED`. Typed/named errors thrown during parsing —
-   authorisation, rate-limit (`ApiRateLimitError`), and persistence (`PersistError`) —
-   are rethrown unchanged, so their own error type drives the envelope mapping (for
-   example `RATE_LIMITED` for rate-limit) rather than being reclassified as
-   `DEFINITION_PARSE_FAILED`. `FORBIDDEN` remains an auth-gate code, not a
-   parser-error code.
-
-3. **An invalid task or zero-task result persists nothing.**
-   `AssignmentDefinitionTaskParser` marks invalid-task presence on the parsed task map
-   (non-enumerable `hasInvalidTasks`) rather than returning a partial valid remainder,
-   and `parseTasksOrThrow_` rejects a marked parse or a zero-task parse with
-   `DEFINITION_PARSE_FAILED` before the orchestrator reaches persistence. See
-   [Contract: AssignmentDefinition §Equivalence, parsing and recovery corrections](assignment-definition.md#equivalence-parsing-and-recovery-corrections).
+`ApiValidationError.code`, so the envelope surfaces this code with
+`isRetriable: false`, and the frontend error registry entry
+(`src/frontend/src/errors/map-error-to-ui.ts`) maps it to safe user copy: “The assignment
+documents could not be parsed. Check the reference and template documents, then try again.”
+Raw diagnostic details stay in logs, not user copy. The parse-classification rules
+(which errors map to this code, which keep their own codes, and the all-or-nothing
+persistence behaviour) are owned by
+[Contract: AssignmentDefinition § Equivalence, parsing and recovery semantics](assignment-definition.md#equivalence-parsing-and-recovery-semantics).
 
 `FORBIDDEN` is produced directly by the `ApiDispatcher` auth gate in
-`z_apiHandler.js` — it is not thrown by a dedicated exception type. It covers both
+`z_apiHandler.js`; it is not thrown by a dedicated exception type. It covers both
 authenticated callers who are not a group/list member and authenticated non-admins denied by
 the admin-required method set. Denied requests never reach the admission phase, so
 no lock is consumed and the request is not counted against rate limits.
 
 For `DEFINITION_STALE`, the error envelope includes a `details` block with
 `definitionKey`, `referenceStale`, `isTemplateStale`, `referenceLastModified`,
-and `templateLastModified`.
-
-`isTemplateStale` is `true` when the template document modification timestamp is
-newer than the definition timestamp. The freshness check short-circuits: the template
-is only evaluated when `referenceStale` is `false`, so `isTemplateStale: false` reported
-alongside a stale reference does not prove the template was verified as fresh.
-`referenceStale` is unchanged.
+and `templateLastModified`. The freshness-check semantics for these fields are owned by
+[Contract: AssignmentDefinition](assignment-definition.md).
 
 ## Envelope validation (frontend)
 
@@ -178,39 +142,44 @@ z.object({
 > `RATE_LIMITED`, and remaining attempt budget (`shouldRetry()` in `apiService.ts`);
 > the flag alone does not trigger another attempt.
 
-## Key contract notes
+## String transport
 
-- **`getProgress` endpoint:** uses this envelope unchanged, with `data: { tasks: ProgressRecord[] }`.
-  See [Contract: ProgressTracker § Transport](progress-tracker.md#transport).
+The global `apiHandler()` returns the envelope as a JSON string
+(`JSON.stringify(ApiDispatcher.getInstance().handle(request))`), not an object.
+`ApiDispatcher.handle()` still returns the envelope object; the entry point is the single
+serialisation point. The string is required because `google.script.run` can omit `null`
+properties from returned objects, which turns required nullable fields (for example ABClass
+`metadata: null`) into `undefined` on the frontend. `JSON.stringify` preserves explicit
+`null`, and the frontend `JSON.parse`s the string in `apiService.ts`
+(`deserialiseRawResponse`). Handlers must therefore emit explicit `null` for absent nullable
+fields; an `undefined` property is still dropped by `JSON.stringify`. See
+[api-layer.md § Response envelope](../backend/api-layer.md#response-envelope).
 
-- **String transport:** the global `apiHandler()` returns the envelope as a JSON string
-  (`JSON.stringify(ApiDispatcher.getInstance().handle(request))`), not an object.
-  `ApiDispatcher.handle()` still returns the envelope object; the entry point is the single
-  serialisation point. The string is required because `google.script.run` can omit `null`
-  properties from returned objects, which turns required nullable fields (for example ABClass
-  `metadata: null`) into `undefined` on the frontend. `JSON.stringify` preserves explicit
-  `null`, and the frontend `JSON.parse`s the string in `apiService.ts`
-  (`deserialiseRawResponse`). Handlers must therefore emit explicit `null` for absent nullable
-  fields; an `undefined` property is still dropped by `JSON.stringify`. See
-  [api-layer.md § Response envelope](../backend/api-layer.md#response-envelope).
-- **Date serialisation:** `google.script.run` prohibits `Date`, `Function` and DOM values in
-  parameters and return values. Because the entry point passes `google.script.run` a string,
-  `JSON.stringify` has already converted any live `Date` in the payload to its ISO 8601 string
-  (`Date.prototype.toJSON()`), so a `Date` in a handler payload cannot reach GAS as an object.
-  Handler-level conversion is the preferred shape, not the only mechanism: handlers convert their
-  known date fields themselves (for example `DateUtils.normaliseDateFields()` in the
-  assignment-definition handlers, and `DateUtils.deepConvertDates()` in `getABClass_()` and
-  `getAssignment_()`), which keeps the emitted shape explicit and independent of string
-  serialisation. The envelope itself performs no date conversion. See
-  [api-layer.md § Critical: prohibited types in `google.script.run` parameters and return values](../backend/api-layer.md#critical-prohibited-types-in-googlescriptrun-parameters-and-return-values)
-  for the conversion rules.
-- **Defensive null coercion:** `_success()` maps `undefined` to `null` to
-  prevent Zod `.nullable()` schema errors on the frontend.
-- **Handler failures** are caught by `apiHandler`, logged with the original
-  thrown error, then mapped to the frontend-safe envelope contract without
-  exposing raw exception details.
-- **Request validation** checks `request.method` is a non-empty string and
-  `request.params` is optional. Handlers validate their own parameters.
+## Date serialisation
+
+`google.script.run` prohibits `Date`, `Function` and DOM values in
+parameters and return values. Because the entry point passes `google.script.run` a string,
+`JSON.stringify` has already converted any live `Date` in the payload to its ISO 8601 string
+(`Date.prototype.toJSON()`), so a `Date` in a handler payload cannot reach GAS as an object.
+Handler-level conversion is the preferred shape, not the only mechanism: handlers convert their
+known date fields themselves (for example `DateUtils.normaliseDateFields()` in the
+assignment-definition handlers, and `DateUtils.deepConvertDates()` in `getABClass_()` and
+`getAssignment_()`), which keeps the emitted shape explicit and independent of string
+serialisation. The envelope itself performs no date conversion. See
+[api-layer.md § Critical: prohibited types in `google.script.run` parameters and return values](../backend/api-layer.md#critical-prohibited-types-in-googlescriptrun-parameters-and-return-values)
+for the conversion rules.
+
+## Request and handler boundaries
+
+- `_success()` maps `undefined` to `null` to prevent Zod `.nullable()` schema errors on
+  the frontend.
+- Handler failures are caught by `apiHandler`, logged with the original thrown error, then
+  mapped to the frontend-safe envelope contract without exposing raw exception details.
+- Request validation checks `request.method` is a non-empty string and `request.params` is
+  optional. Handlers validate their own parameters.
+- The `getProgress` endpoint uses this envelope unchanged, with
+  `data: { tasks: ProgressRecord[] }`; see
+  [Contract: ProgressTracker § Transport](progress-tracker.md#transport).
 
 ## Error `details` block
 
@@ -218,7 +187,7 @@ The backend error envelope may carry a structured `error.details` block: `_failu
 attaches it when non-null, and `_mapErrorToFailureEnvelope()` populates it for
 `DEFINITION_STALE` (`z_apiHandler.js`).
 
-Canonical frontend contract:
+Frontend contract:
 
 - `ApiErrorResponseSchema.error` declares `details` as an optional open record
   (`z.record(z.string(), z.unknown()).optional()`), so the backend block survives

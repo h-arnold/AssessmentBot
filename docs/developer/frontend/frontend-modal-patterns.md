@@ -10,7 +10,7 @@ Use it alongside:
 - `docs/developer/frontend/frontend-logging-and-error-handling.md`
 - `docs/developer/frontend/frontend-testing.md`
 
-## 1. Purpose and scope
+## Purpose and scope
 
 Use this document when deciding whether to:
 
@@ -21,12 +21,12 @@ Use this document when deciding whether to:
 
 It applies to production frontend source under `src/frontend/src/**`.
 
-## 2. Modal decision tree
+## Modal decision tree
 
 Before creating or refactoring a modal, follow this order:
 
 1. Identify the owned surface and modal type.
-2. Check the modal family registry in Section 3.
+2. Check the [modal family registry](#modal-family-registry).
 3. Reuse an existing family when the behaviour and lifecycle match.
 4. Extend an existing feature-local helper when the new case fits that helper's responsibility.
 5. Keep the modal local when the flow is genuinely one-off.
@@ -34,14 +34,14 @@ Before creating or refactoring a modal, follow this order:
 
 Do not create a new abstraction only because a modal file feels long.
 
-## 3. Modal family registry
+## Modal family registry
 
 Check these existing patterns before introducing a new modal style.
 
-### 3.1 One-off destructive confirmation modals
+### One-off destructive confirmation modals
 
 - Classes bulk delete: `src/frontend/src/features/classes/bulk/BulkDeleteModal.tsx`
-- Assignment definition delete: `src/frontend/src/pages/AssignmentsPage.tsx`
+- Assignment definition delete: `src/frontend/src/features/assignments/AssignmentsManagementSurface.tsx`
 
 Use this family when:
 
@@ -52,9 +52,9 @@ Use this family when:
 Default decision:
 
 - keep local unless two or more destructive confirmation modals need the same busy-state, footer, and copy structure
-- keep `src/frontend/src/features/classes/bulk/BulkDeleteModal.tsx` and `AssignmentsDeleteModal` in `src/frontend/src/pages/AssignmentsPage.tsx` local to their workflows
+- keep `src/frontend/src/features/classes/bulk/BulkDeleteModal.tsx` and `AssignmentsDeleteModal` in `src/frontend/src/features/assignments/AssignmentsManagementSurface.tsx` local to their workflows
 
-### 3.2 Classes bulk form modals
+### Classes bulk form modals
 
 - `src/frontend/src/features/classes/bulk/BulkSetSelectModal.tsx`
 - `src/frontend/src/features/classes/bulk/BulkSetCourseLengthModal.tsx`
@@ -82,7 +82,7 @@ Default decision:
 - extract helper behaviour only when repeated shell logic clearly outweighs the helper surface
 - `src/frontend/src/features/classes/bulk/BulkFormModalScaffold.tsx` is the feature-local shared shell for the three bulk form modals
 
-### 3.3 Reference-data workflow modals
+### Reference-data workflow modals
 
 - `src/frontend/src/features/referenceData/ManageCohortsModal/ManageCohortsModal.tsx`
 - `src/frontend/src/features/referenceData/ManageYearGroupsModal.tsx`
@@ -121,7 +121,7 @@ Default decision:
 - reuse `InlineDialog.tsx`, `manageReferenceDataDialogs.tsx`, and `manageReferenceDataHelpers.ts` for this family, and use `ReferenceDataManagementModalScaffold.tsx` for modal shell composition
 - the scaffold is the feature-scoped shared shell for the reference-data modal family; its callers include `ManageTopicsModal/ManageTopicsModal.tsx`
 
-### 3.4 Assignment definition create/update wizard modal
+### Assignment definition create/update wizard modal
 
 - Surface: assignment-definition create/update workflow launched from the Assignments page
 - Owner: a feature-local assignments workflow module under `src/frontend/src/features/`
@@ -155,9 +155,9 @@ Default decision:
   - shell: `AssignmentDefinitionWizardModalShell.tsx`
   - modal: `AssignmentDefinitionWizardModal.tsx` (thin presenter delegating to the shell)
   - review footer: `AssignmentDefinitionWizardReviewFooter.tsx` (owns the `Cancel` and primary-action rendering for both the chrome-free review content and the full-shell modal; re-exported from `AssignmentDefinitionWizardReviewContent.tsx`)
-- chrome-free **review-content component** at `src/frontend/src/features/assignmentWizard/AssignmentDefinitionWizardReviewContent.tsx`, split from `AssignmentDefinitionWizardModalShell` (body form and footer content separate from the shell's `Modal` chrome; covers both wizard stages via `hasParsedTasks` gating; shares `AssignmentDefinitionWizardReviewFooter`). The full-shell create/update wizard keeps its own `Modal` chrome and re-composes this component. Consumers: the Assignments-page shell, and the two in-modal surfaces inside `AssessTaskModal` — the create path (`AssessTaskCreateReview`, both stages) and the stale-recovery review surface (`AssessTaskRecoverySurface`, stage two only). The in-modal consumers render inside the single owning assessment modal and add no `Modal` chrome, preserving the one-modal rule. The companion assessment-orchestration module is `useAssessTaskFlow` (registry entry §9.24). Do not add a generic wizard-orchestrator hook or a generic recovery entry intent.
+- chrome-free **review-content component** at `src/frontend/src/features/assignmentWizard/AssignmentDefinitionWizardReviewContent.tsx`, split from `AssignmentDefinitionWizardModalShell` (body form and footer content separate from the shell's `Modal` chrome; covers both wizard stages via `hasParsedTasks` gating; shares `AssignmentDefinitionWizardReviewFooter`). The full-shell create/update wizard keeps its own `Modal` chrome and re-composes this component. Consumers: the Assignments-page shell, and the two in-modal surfaces inside `AssessTaskModal` — the create path (`AssessTaskCreateReview`, both stages) and the stale-recovery review surface (`AssessTaskRecoverySurface`, stage two only). The in-modal consumers render inside the single owning assessment modal and add no `Modal` chrome, preserving the one-modal rule. The companion assessment-orchestration module is `useAssessTaskFlow`; see the module JSDoc in `src/frontend/src/features/classes/AssessTaskModal/useAssessTaskFlow.ts`. Do not add a generic wizard-orchestrator hook or a generic recovery entry intent.
 
-### 3.5 In-modal discard-confirmation dialogs (assignment wizard / assess-task create and recovery)
+### In-modal discard-confirmation dialogs (assignment wizard / assess-task create and recovery)
 
 - Extracted component: one narrow feature-local discard-confirmation component shared by the assignment-definition wizard, the in-modal create review, and the stale-recovery review surface
 - Owning feature: `src/frontend/src/features/assignmentWizard/` (`AssignmentDiscardConfirm.tsx`)
@@ -178,14 +178,14 @@ Default decision:
 
 - extract one narrow feature-local component for these three approved callers only; do not widen it into a generic app-wide confirmation wrapper
 - `AssignmentDiscardConfirm.tsx` owns the shared nested confirmation copy, footer actions, dismissal wiring, and accessible-name anchoring for the three approved callers.
-- this is distinct from the one-off destructive confirmation family in Section 3.1, which stays local to its workflows.
+- this is distinct from the [one-off destructive confirmation family](#one-off-destructive-confirmation-modals), which stays local to its workflows.
 
 Owning-modal dismissal routing (assess-task modal):
 
 - `AssessTaskModal` registers the active in-modal surface's close intent (create review or recovery review) and routes its close affordance, mask click and capture-phase Escape through that handler before falling back to closing itself, so an owning-modal dismissal cannot bypass the dirty guard.
 - The in-modal create branch delegates to `shouldPromptForCreateWizardDismissal` in `assignmentWizardDismissal.ts`: dirty stage-one values and an edited stage-two review prompt for confirmation, while an unchanged review returns to the choice prompt without one.
 
-### 3.6 Assess Task modal re-run entry
+### Assess Task modal re-run entry
 
 - Owning surface: `src/frontend/src/features/classes/AssessTaskModal/AssessTaskModal.tsx`
 - Re-run body and footer: `src/frontend/src/features/classes/AssessTaskModal/AssessTaskReRunSurface.tsx`
@@ -199,28 +199,28 @@ Entry stage and matching:
 - On open the modal skips the assignment-selection and definition-matching stages and starts exactly one run once the assignment fetch is ready. The assignment selector is never rendered on this path.
 - The run targets the `assignmentDefinitionKey` persisted on the class's previously assessed assignment. The path never re-matches by title, topic, or year group, so a renamed Google Classroom assignment still re-runs its linked definition.
 - Only the definition registry is required; the persisted key is sufficient even when the class has no cached year group.
-- Without `reRunContext` the manual entry is unchanged: selection, matching, create, and link behaviour are untouched. `ClassPage` clears any retained context on close so a reopened manual entry never auto-starts, and `handleStartNewAssessment` clears it so the manual Start New Assessment entry never carries a re-run context.
+- With no `reRunContext`, the manual entry follows the selection, matching, create, and link flow. `ClassPage` clears retained context on close and `handleStartNewAssessment` clears it before manual entry, so each manual start begins from an explicit user action.
 
 Success, failure, and recovery:
 
-- A success response means the run has been queued in the background, not that results are ready. The run uses the owning modal's single success outcome (Section 3.8); results appear after background processing and are reloaded by the heatmap `Refresh` action.
+- A success response means the run has been queued in the background, not that results are ready. The run uses the owning modal's single success outcome ([Assess Task modal shared success outcome](#assess-task-modal-shared-success-outcome)); results appear after background processing and are reloaded by the heatmap `Refresh` action.
 - A missing assignment, a null definition key, an unreadable definition registry, or a key absent from the registry fails closed with an in-modal `Alert`. The modal never starts a run against a different definition.
 - Failures that a retry could clear expose `Retry`; permanently blocked input failures expose only `Cancel`, so the footer never offers an action that cannot succeed.
-- A `DEFINITION_STALE` rejection routes to the existing stale-definition recovery surface (Section 3.4/3.5); the re-run footer is suppressed while recovery owns the body.
+- A `DEFINITION_STALE` rejection routes to the existing stale-definition recovery surface in the [assignment-definition wizard](#assignment-definition-createupdate-wizard-modal) and in-modal discard-confirmation families; the re-run footer is suppressed while recovery owns the body.
 - A processed-context guard keyed on the modal session, assignment, and definition key prevents duplicate runs under React StrictMode and ignores late completions after close/reopen.
 
 Default decision:
 
 - reuse `AssessTaskModal` for the explicit re-run entry; do not add a confirmation step, a parallel modal, or a second assessment surface
 
-### 3.7 Assess Task definition-link availability action
+### Assess Task definition-link availability action
 
 - Owning surface: `src/frontend/src/features/classes/AssessTaskModal/AssessTaskModal.tsx`
 - Availability leaf: `LinkExistingDefinitionButton` in the existing feature-local `LinkableDefinitionList.tsx`
 
 The modal keeps orchestration and the `linkableDefinitions.length > 0` gate; the existing picker module owns the availability presentation — either the enabled link action or the disabled action with its explanation. The leaf is a module-level named component taking the availability boolean and the existing `handleLinkExistingDefinition` binding. It adds no hooks, state, refs or DOM wrapper.
 
-### 3.8 Assess Task modal shared success outcome
+### Assess Task modal shared success outcome
 
 - Owning surface: `src/frontend/src/features/classes/AssessTaskModal/AssessTaskModal.tsx`
 
@@ -234,13 +234,13 @@ Rendering contract:
 Semantics:
 
 - Success means the background run was accepted, not completed. Results arrive after processing and are reloaded by the heatmap `Refresh` action.
-- Loading, error, retry, definition-matching, and close/reopen behaviour are unchanged by this contract.
+- The owning modal owns loading, error, retry, definition-matching, and close/reopen behaviour.
 
 Default decision:
 
-- Keep the single success outcome in the owning modal. Do not reintroduce per-path success rendering, and do not extract a reusable success component or helper for it; the implementation retains none.
+- The owning modal renders the single success outcome for every entry path; success rendering belongs to that modal.
 
-## 4. Keep-local rules
+## Keep-local rules
 
 Keep a modal implementation local to one file when any of these are true:
 
@@ -252,7 +252,7 @@ Keep a modal implementation local to one file when any of these are true:
 
 Local duplication is preferred over speculative abstraction.
 
-## 5. Reuse and extension rules
+## Reuse and extension rules
 
 Reuse or extend an existing modal family when:
 
@@ -266,7 +266,7 @@ Do not reuse a family only because it also uses Ant Design `Modal`.
 
 Shared component choice alone is not a sufficient reuse signal.
 
-## 6. Extraction rules
+## Extraction rules
 
 Create or extend modal helpers only when they own a clear contract, such as:
 
@@ -280,7 +280,7 @@ Avoid helpers that only centralise arbitrary prop forwarding.
 
 Prefer small composable helpers over one generic modal wrapper with many configuration flags.
 
-## 7. Loading, busy, and error rules for modals
+## Loading, busy, and error rules for modals
 
 - Follow `docs/developer/frontend/frontend-loading-and-width-standards.md` for modal loading ownership.
 - Short-running modal mutations should continue to use the modal confirm-loading pattern by default.
@@ -288,83 +288,40 @@ Prefer small composable helpers over one generic modal wrapper with many configu
 - Keep blocking and submission errors visible inside the owned modal surface unless a stronger documented UX case exists.
 - Expose accessible busy or status semantics whenever modal content is refreshing or blocked.
 
-### Modal Error Handling Pattern
+### Modal error handling pattern
 
-**Preferred Pattern:** Keep modal open on failure and display error inside modal.
-
-For destructive confirmation modals (e.g., delete confirmation), errors should stay local to the modal and not close it. Validation failures stay local to the modal and do not close it.
-
-**Implementation Pattern:**
+Keep the modal open on failure and display the error inside the modal so the user can retry or cancel.
 
 ```typescript
-// ✅ CORRECT: Modal stays open, error displayed inside
+// Correct: failure keeps the target set and renders the error inside the modal
 function AssignmentsDeleteModal(
   properties: Readonly<{
     deleteTarget: AssignmentDefinitionPartial | null;
-    isDeleteSubmitting: boolean;
     isDeleteMutationPending: boolean;
     onCancel: () => void;
     onConfirm: () => void;
-    error: string | null;  // ← Error state passed to modal
+    error: string | null;
   }>
 ) {
-  const isDeleteBusy = properties.isDeleteSubmitting || properties.isDeleteMutationPending;
+  const isDeleteBusy = properties.isDeleteMutationPending;
 
   return (
-    <Modal ...>
-      <Space orientation="vertical" size="small">
-        {properties.error ? (
-          <Alert description={properties.error} showIcon style={{ marginBottom: 16 }} type="error" />
-        ) : null}
-        {/* ... modal content ... */}
-      </Space>
+    <Modal
+      centered
+      destroyOnHidden
+      onCancel={properties.onCancel}
+      open={properties.deleteTarget !== null}
+    >
+      {properties.error ? (
+        <Alert description={properties.error} showIcon type="error" />
+      ) : null}
+      {/* Modal content and footer actions use isDeleteBusy. */}
     </Modal>
   );
 }
 ```
 
-**Handler Pattern (keep modal open on failure):**
-
-```typescript
-// ✅ CORRECT: Don't close modal on failure
-async function handleConfirmDelete(): Promise<void> {
-  setDeleteOutcome(null);
-  setIsDeleteSubmitting(true);
-
-  try {
-    await deleteMutation.mutateAsync({ definitionKey: deleteTarget.definitionKey });
-    setDeleteTarget(null); // Close modal on success
-    await refetchAssignmentDefinitions();
-    setDeleteOutcome({ type: 'success', message: DELETE_SUCCESS_MESSAGE });
-  } catch (error: unknown) {
-    // Don't close modal - let error display inside
-    setDeleteError(DELETE_FAILURE_MESSAGE);
-    // Modal stays open, user can retry or cancel
-  } finally {
-    setIsDeleteSubmitting(false);
-  }
-}
-```
-
-**Anti-Pattern:** Closing modal on failure prevents user from retrying without re-opening the modal.
-
-```typescript
-// ❌ AVOID: Closes modal on failure
-catch (error: unknown) {
-  setDeleteTarget(null);  // ← Closes modal
-  setDeleteOutcome({ type: 'error', message: DELETE_FAILURE_MESSAGE });
-}
-```
-
-**Modal Error Display Checklist:**
-
-- [ ] Error state is passed to modal component (not just set in parent)
-- [ ] Error Alert/Result is rendered inside modal body
-- [ ] Modal remains open (`deleteTarget` stays set) on failure
-- [ ] Primary action remains available for retry (not disabled on error)
-- [ ] Cancel action still works to dismiss modal
-
-## 8. Accessibility and testability rules
+## Accessibility and testability rules
 
 - Modal abstractions must preserve clear accessible names and action labels.
 - For text-plus-icon modal action buttons, the visible text label remains the primary accessible name and decorative icons should not become competing announced labels.
@@ -373,7 +330,7 @@ catch (error: unknown) {
 - Prefer feature-local inline dialog sections when nested portal modals would make tests brittle and the UX still remains correct.
 - If a helper changes modal structure, verify that role, name, busy, and disabled semantics remain testable.
 
-## 9. Relationship to shared-helper policy
+## Relationship to shared-helper policy
 
 This document is modal-specific.
 
@@ -384,7 +341,7 @@ When the two documents overlap:
 - this document decides whether a modal should stay local, reuse a family, or extract a modal-specific helper
 - the shared-helper document decides where a justified helper belongs and whether it should remain feature-local or become cross-feature
 
-## 10. Review checklist
+## Review checklist
 
 For frontend changes that add or refactor modals, verify:
 

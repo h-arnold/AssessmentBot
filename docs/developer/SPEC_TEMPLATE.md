@@ -12,22 +12,19 @@ Keep the spec focused on intended behaviour, contracts, constraints, and scope b
 - Prefer stable domain terms and field names over temporary implementation wording.
 - Record what is out of scope so later work does not drift.
 - Do not prescribe file structure or implementation sequencing unless a hard ownership boundary is itself part of the agreed contract.
-- Use British English in all prose.
+- Follow the [documentation style guide](./documentation-style-guide.md) for writing style.
 
 ## Suggested companion documents
 
 - `ACTION_PLAN.md` or a workstream plan derived from this spec
 - feature-specific UI/layout notes where interaction detail would distract from the core contract
-- canonical backend or frontend docs when shared contracts are affected
+- `docs/developer/data-shapes/INDEX.md` for persistence, transport and validation contracts
+- `docs/developer/backend/` for backend policy and architecture
+- `docs/developer/frontend/` for frontend policy and architecture
 
 ---
 
 ## [Feature name] Specification
-
-## Status
-
-- Draft v1.0
-- Replace this section with the current status and, if useful, a short note on why the document was updated
 
 ## Purpose
 
@@ -249,19 +246,19 @@ Also define any deterministic tie-break rules needed for testing.
 
 Create one subsection for each important user or system workflow.
 
-## [Workflow name]
+### [Workflow name]
 
-### Eligible inputs or preconditions
+#### Eligible inputs or preconditions
 
 - [eligibility rule]
 - [ineligible state]
 
-### Inputs, fields, or confirmation copy
+#### Inputs, fields, or confirmation copy
 
 - [field]
 - [field]
 
-### Behaviour
+#### Behaviour
 
 - [execution rule]
 - [success rule]
@@ -342,17 +339,10 @@ Use this section only for constraints that the later action plan must respect.
 - [core capability]
 - [required validation or contract hardening]
 
-### Deferred
+## Authorised deferrals
 
-- [non-essential enhancement]
-- [future refinement]
-- [separate workflow]
+Resolve every open question before finalising the spec. Record only deliberate deferrals explicitly authorised by the user via the question tool, with the user's decision.
 
-## Open questions
+- [authorised deferral and user decision]
 
-Use this section only for unresolved questions that materially affect the design.
-
-1. [open question]
-2. [open question]
-
-If there are no open questions, delete this section before finalising the spec.
+If there are no authorised deferrals, delete this section before finalising the spec.

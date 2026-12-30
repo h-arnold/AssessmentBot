@@ -79,16 +79,16 @@ A definition hydrates into a full assignment only when it is a full definition: 
 
 Each profile name and its fixed integer seed identify a corpus exactly. Seeds are distinct per profile so a seed change is observable as changed synthetic values while all invariants still hold.
 
-| Profile                |  Seed | Classes | Students per class | Assignments per class | Tasks per definition | Year groups | Committed               |
-| ---------------------- | ----: | ------: | -----------------: | --------------------: | -------------------: | ----------: | ----------------------- |
-| `small`                | 17031 |       3 |                  6 |                     4 |                    4 |           3 | Yes                     |
-| `medium`               | 28042 |       4 |                 12 |                     6 |                    6 |           4 | Yes                     |
-| `large-representative` | 39053 |       4 |                  6 |                     5 |                   10 |           4 | Yes                     |
-| `large-full`           | 41064 |      48 |                 30 |                    50 |                   15 |           8 | No; generated on demand |
+| Profile                | Committed               |
+| ---------------------- | ----------------------- |
+| `small`                | Yes                     |
+| `medium`               | Yes                     |
+| `large-representative` | Yes                     |
+| `large-full`           | No; generated on demand |
 
-"Tasks per definition" is the task count of each full assignment definition. The artefact-type allocation and its task-count-dependent TEXT guarantee are described in [Generated content](#generated-content-artefacts-contract-marker-and-outcomes).
+Profile seeds and entity counts are defined in `scripts/synthetic-test-data/profileDefinitions.js`; tasks per definition are defined in `scripts/synthetic-test-data/generateAssignmentDefinitions.js`. The artefact-type allocation and its task-count-dependent TEXT guarantee are described in [Generated content](#generated-content-artefacts-contract-marker-and-outcomes).
 
-The `large-full` profile uses the parameters in `profileDefinitions.js`: 48 classes of 30 students across Year Groups 7–14 (six classes per year group), with 50 assignments per class. Each class applies the documented 6%/10%/70/14 completion bands (3/5/35/7 assignments per class) with completion ranges 20–49%, 50–79%, 80–95% and 96–100%, derived from the class roster and generated submissions rather than stored as a persistence or transport field.
+The `large-full` profile uses the parameters in `profileDefinitions.js`: 48 classes of 30 students across Year Groups 7–14 (six classes per year group), with 50 assignments per class. Each class applies the [`LARGE_FULL_BANDS`](../../../scripts/synthetic-test-data/profileDefinitions.js) completion bands, derived from the class roster and generated submissions rather than stored as a persistence or transport field.
 
 The `large-representative` projection is deliberately small. Its manifest declares its own entity counts **and** the canonical full-large parameters, so it must never be treated as a substitute for the full stress graph.
 
@@ -142,8 +142,8 @@ Regeneration with `npm run fixtures:synthetic` rewrites the dependent `classesBy
 This is **fixture realism only**, not a production nullable-contract change:
 
 - `updatedAt` stays a nullable transport field. `AssignmentFullSchema.updatedAt` and `AssignmentPartialSchema.updatedAt` still accept `string | null`; production schemas and backend behaviour are untouched.
-- Nullable transport acceptance is covered by local null-boundary probes in `tests/synthetic-analysis/syntheticCorpusConventions.test.ts` and `tests/synthetic-analysis/syntheticGraphShapeCoverage.test.ts`.
-- The Class page rejects a null or unparseable `updatedAt`, asserted with local invalid probes in `src/frontend/src/features/classPage/classPageAdapter.trustValidation.spec.ts`. Do not use canonical rows to assert that rejection.
+- Nullable transport acceptance is covered by local null-boundary probes.
+- The Class page rejects a null or unparseable `updatedAt` in local invalid probes. Do not use canonical rows to assert that rejection.
 
 ## Generated content: artefacts, contract marker and outcomes
 
@@ -196,8 +196,8 @@ The bullets below describe the generated version-1 corpus that the derivation re
   `content` and `contentHash` are null; artefact `metadata` and item `feedback` are empty;
   artefact `role` is `submission` and `type` is `base`. Every declared task carries `acquisition`
   / `SOURCE_UNREADABLE` E on all three criteria, and student and task identities, item count and
-  deterministic IDs/UIDs are preserved. The former empty-assessment variant is removed, so a
-  version-1 item never carries an empty map.
+  deterministic IDs/UIDs are preserved. A version-1 item always carries a non-empty assessment
+  map.
 - **Projection redaction.** `projectSubmissionViews.js` retains `reasoning` and `error` on partial
   E entries while numeric and `N` partial entries stay score-only. Partial artefact `content` and
   `contentHash` remain redacted to null for every item; the full view retains them.
@@ -252,13 +252,12 @@ and [api-layer.md § ABClass metadata helpers](../backend/api-layer.md#abclass-m
 Cross-reference: [Backend Testing](../backend/backend-testing.md) §Backend model-input
 adapter.
 
-**New-field coverage** — every non-null generated snapshot carries `baselineAverages`,
-`allTaskStandings` and `baselineStandings` as deterministic supplied snapshots. The raw
-validator accepts the legacy two-field and current five-field shapes and applies the backend
-and frontend rules to the new nested fields. The three compact profiles were regenerated
-through the CLI; the documented deterministic matrix, legacy `null` cases and byte
-reproducibility still hold. Generation stays within the existing profiles, views and stages at
-their recorded scale.
+**Five-field coverage** — every non-null generated snapshot carries `classAverages`,
+`recentAssignments`, `baselineAverages`, `allTaskStandings` and `baselineStandings` as
+deterministic supplied snapshots. The raw validator accepts the legacy two-field and current
+five-field shapes and applies the backend and frontend rules to the nested fields. The
+deterministic matrix covers the compact profile class indices, the legacy `null` cases are
+valid inputs, and generation reproduces every committed byte.
 
 ### `generateClassMetadata.js` stage
 
@@ -387,11 +386,9 @@ fixtures pass.
 
 ### Regeneration and scope
 
-- The metadata stage changes only `classPartials.json` and `classesById.json` for each compact
-  profile. Regenerating with `npm run fixtures:synthetic` rewrote exactly those six committed
-  files (`small`, `medium` and `large-representative`); the other four views per profile were
-  rewritten byte-identically. Other generator changes, such as task counts, rewrite those
-  views too.
+- Regenerating with `npm run fixtures:synthetic` rewrites only `classPartials.json` and
+  `classesById.json` for each compact profile; the other four views per profile are rewritten
+  byte-identically. Other generator changes, such as task counts, rewrite those views too.
 - Regenerate through the existing CLI only; never hand-edit JSON. The same stage covers the
   full graph, and full-stress output is never committed.
 - The metadata stage works within the existing profiles and views.
@@ -412,7 +409,7 @@ fixtures pass.
 - **Async staging, synchronous replacement.** `stageProfileFixtures`, `writeProfileFixtures`, `generateCommittedProfiles`, `generateFullProfile`, `runCli` and `executeCli` return Promises. Await staging/serialisation before committing. `commitStagedProfiles` is synchronous: its swap, backup, rollback and cleanup operations use synchronous filesystem calls, and its errors propagate directly to its caller.
 - **Stage before swap.** Compact regeneration awaits every profile's serialisation and staging before `commitStagedProfiles` starts replacing directories. The swap, backup, rollback and final cleanup steps are synchronous filesystem operations, and `discardStagedProfile` stays synchronous cleanup.
 - **Loader contract.** `loadSyntheticAnalysisProfile` stays synchronous and returns deep-frozen views to tests loading the committed corpus.
-- **Evidence.** Committed bytes stay reproducible and staging rolls back on failure; see `syntheticCommittedFixtureRegeneration.test.ts` and `syntheticFixtureWriteSafety.test.ts`.
+- Committed bytes stay reproducible and staging rolls back on failure.
 
 ## Commands
 
@@ -426,7 +423,7 @@ fixtures pass.
 | `npm run lint:synthetic`          | Lint the synthetic scripts and specs with `--fix`.                                                   |
 | `npm run lint:synthetic:check`    | Lint the synthetic scripts and specs with a zero-warning budget.                                     |
 
-The synthetic suites run the full `sonarjs.configs.recommended` set, matching SonarCloud. Three narrow per-file exclusions apply, each commented in `eslint.config.js`; see [Synthetic test scope](../builder/TypeScriptAndLintConfigHierarchy.md#5-synthetic-test-scope).
+The synthetic suites run the full `sonarjs.configs.recommended` set, matching SonarCloud. Three exclusion blocks covering five files apply, each commented in `eslint.config.js`. See [Synthetic test scope](../builder/TypeScriptAndLintConfigHierarchy.md#5-synthetic-test-scope).
 
 The synthetic checks are wired into the aggregate commands: `lint` and `lint:check` include the synthetic lint scopes, `test` includes `test:synthetic`, and `test:coverage` includes `test:synthetic:coverage`.
 
@@ -440,7 +437,7 @@ The synthetic checks are wired into the aggregate commands: `lint` and `lint:che
 
 The bridge composes existing test seams rather than reimplementing envelope behaviour:
 
-1. It clones and loads the committed `classesById`, `classPartials`, `assignmentDefinitionPartials`, and `editableDefinitions` views. Cloning happens before any mutation so the frozen loader views are never altered.
+1. It clones the committed `classesById` and `classPartials` class views before any mutation. It reads `assignmentDefinitionPartials` and `editableDefinitions` from the frozen loader without mutating them.
 2. Per call, it installs isolated `apiHandlerTestUtils` controller/transport seams that supply those transport views, including `getAssignmentDefinition_` backed by `editableDefinitions`, class-partial reads through the controller seam, and metadata `upsertABClass_`/`updateABClass_` seams.
 3. A mutation seam replaces metadata on the bridge instance's isolated records and returns a detached class partial. Omitted metadata leaves the value unchanged; `null` clears it.
 4. It dispatches once through the real `apiHandler`.
@@ -472,7 +469,7 @@ The test path exercises the complete production transport chain — `callApi`, s
 - **Realism gap.** The corpus lacks a realistic scenario the product encounters. A local realistic fixture is permitted only when no canonical profile or view covers the scenario and the owning feature work records a generator or corpus plan before or alongside the test, naming the profile, view or generator stage to add or the existing profile to rescale. Prefer rescaling an existing profile (for example tasks per definition) and regenerating through the CLI where it can carry the required realism; add a new profile only for a distinct corpus shape. Anchor the plan to measurements: generate the largest affected profile under `--expose-gc`, observe generation time and `process.memoryUsage()`, and record the stress-project timeout and heap or RAM implications. Regeneration rewrites committed fixture bytes, so put the options and measured costs to the user before committing.
 - **Algorithmic boundary.** A minimal local input is needed to isolate a branch the corpus should not be forced to contain, such as a pool-minimum or tie-break boundary. Include an inline comment justifying why the corpus cannot express the condition. Invalid-data, boundary and narrowly targeted cases stay local under this exception with the same inline justification.
 
-**Regeneration is the intended response to legitimate corpus change.** When a generator or profile change deliberately alters fixture bytes, re-run `npm run fixtures:synthetic` (or the full CLI where applicable) and commit the changed files; `syntheticCommittedFixtureRegeneration.test.ts` re-pins the committed bytes mechanically. Failures surfaced elsewhere afterwards are signal, to be triaged as potential defects. Do not weaken generator output, relax invariant or type-matching gates in shared harnesses, re-anchor assertions to the old bytes to make them pass, hand-edit JSON, or design a competing realistic builder to avoid the regeneration.
+**Regeneration is the intended response to legitimate corpus change.** When a generator or profile change deliberately alters fixture bytes, re-run `npm run fixtures:synthetic` (or the full CLI where applicable) and commit the changed files; `syntheticCommittedFixtureRegeneration.test.ts` compares regenerated bytes with the committed bytes and fails on any mismatch. Failures surfaced elsewhere afterwards are signal, to be triaged as potential defects. Do not weaken generator output, relax invariant or type-matching gates in shared harnesses, re-anchor assertions to the old bytes to make them pass, hand-edit JSON, or design a competing realistic builder to avoid the regeneration.
 
 ## Writing tests against the regenerated corpus
 
@@ -480,7 +477,7 @@ Fixture data must come from the corpus, as described in [Policy: canonical fixtu
 
 The corpus exists to stay current with data shapes. A regenerated fixture should change values freely and fail a test only when production code needs updating to handle a new shape; a failure on regeneration is signal to be triaged as a potential defect, not noise to suppress.
 
-A test that consumes regenerated synthetic data must therefore derive its expectations from the data shape, or from a small controlled input whose values are known by construction. Do not pin corpus-derived literals — specific task-key lists, counts, or fixture preconditions asserting exact regenerated keys. Such pins are vacuous: they break on every regeneration without signalling a production defect.
+A test that consumes regenerated synthetic data must derive its expectations from an independent oracle over the raw corpus data, or from a small controlled input whose values are known by construction; the oracle must not call the production code under test. Do not pin corpus-derived literals — specific task-key lists, counts, or fixture preconditions asserting exact regenerated keys. Such pins are brittle and regeneration-coupled: they break on regeneration without signalling a production defect.
 
 ### Reusable helpers
 
@@ -520,29 +517,20 @@ A fixture precondition must assert a structural guard (for example "at least two
 
 ## CI and stress policy
 
-- CI runs the compact synthetic project through the aggregate lint, test, and coverage commands.
-- `npm run run-all-checks` and `npm run test:coverage` stop at the first failing scope. If an earlier scope fails, run `npm run test:synthetic:coverage` explicitly and report its actual result; never claim a skipped synthetic scope passed.
+- CI runs `typecheck:all` (including the synthetic TypeScript project), frontend lint, tests, coverage and E2E, backend lint and tests, and builder lint, coverage and build (`.github/workflows/ci.yml`). It does not run `lint:synthetic`, `test:synthetic` or `test:synthetic:coverage`.
+- The aggregate `lint`, `lint:check`, `test`, `test:coverage` and `run-all-checks` commands are local gates only and stop at the first failing scope. If an earlier scope fails, run `npm run test:synthetic:coverage` explicitly and report its actual result; never claim a skipped synthetic scope passed.
 - An initial parallel coverage invocation can fail to acquire the shared coverage report directory. Rerun sequentially; treat that lock failure as infrastructure, not as a synthetic-suite or coverage defect.
 - The full-large stress suite is opt-in via `test:synthetic:stress` and is not part of `test`, `test:coverage`, or `run-all-checks`.
-- The stress project's `testTimeout` is 120,000 ms per file. The rescaled graph (48 classes × 50 assignments × 30 students, 15 tasks per definition) generates roughly 900k–1.08 million items and takes around 187 s for the full suite; `assignmentsByKey.json` alone is about 1.36 GB.
-- `test:synthetic:stress` sets `NODE_OPTIONS="--max-old-space-size=8192 --expose-gc"`: Node's default heap is too small, and the full graph needs roughly 10 GiB of available RAM.
+- The stress suite requires extended heap and timeout settings: `test:synthetic:stress` in `package.json` sets the Node heap and exposes garbage collection, and `testTimeout` in `vitest.config.js` sets the per-file timeout.
 - Committed fixture regeneration must stay byte-for-byte reproducible: a mismatch fails the committed-fixture comparison spec.
 
-## Safe change and removal
+## Safe change
 
 To add or change a profile or view:
 
 1. Update `profileDefinitions.js` (profile parameters and seed) and, for a new persisted view, `PROFILE_VIEW_FILE_NAMES` in `fixtureWriter.js`.
 2. Regenerate committed fixtures with `npm run fixtures:synthetic` and commit the changed files.
 3. Update this guide and any affected invariant documentation in the same change.
-
-To remove the system:
-
-1. Remove the `scripts/synthetic-test-data/` and `tests/synthetic-analysis/` trees, the committed fixtures, and the `tests/synthetic-analysis-stress/` suite.
-2. Remove the synthetic lint scopes and Vitest projects from `eslint.config.js` and `vitest.config.js`.
-3. Remove the synthetic commands from `package.json` and the ignored full-output path from `.gitignore`.
-4. Remove `src/frontend/src/test/syntheticApiRoundTripAdapter.ts` and confirm no remaining test imports it.
-5. Remove this guide and the backend/frontend links to it.
 
 ## Related documentation
 

@@ -35,7 +35,7 @@ Before writing or executing this plan:
 - Fail fast on invalid inputs and persistence failures.
 - Avoid defensive guards that hide wiring issues.
 - Keep changes minimal, localised, and consistent with repository conventions.
-- Use British English in comments and documentation.
+- Follow the [documentation style guide](./documentation-style-guide.md) for writing style.
 
 ### TDD workflow (mandatory per section)
 
@@ -45,8 +45,8 @@ For each section below:
 2. **Green**: implement the smallest change needed to pass.
 3. **Refactor**: tidy implementation with all tests still green.
 4. Run section-level verification commands.
-5. **Docs sync (optional)**: when the section changes documented behaviour, public APIs, module or developer documentation, data shapes or commands, run the docs sync pass before the section regression gate. Record the outcome (files updated or pages created), or why it was skipped.
-6. **Plan compaction**: after the section is verified and before the regression gate, compact the completed section to a summary that retains contracts, decisions, constraints and follow-ups relevant to future sections. Preserve other sections, the deferred-findings ledger and the `Implementation notes / deviations / follow-up` subsection. Runs in parallel with step 5; see Section Compaction in `action-plan-implementer.md` for the full retention and removal rules.
+5. **Docs sync**: when the section changes documented behaviour, public APIs, module or developer documentation, data shapes or commands, carry the documentation update in the same change before the section regression gate, as required by [AGENTS.md §7.2](../../AGENTS.md). Record the files updated or pages created.
+6. **Plan compaction**: after the section is verified and before the regression gate, compact the completed section to a summary that retains contracts, decisions, constraints and follow-ups relevant to future sections. Preserve other sections, the deferred-findings ledger and the `Implementation notes / deviations / follow-up` subsection. Runs in parallel with step 5; see Section Compaction in `.opencode/agents/action-plan-implementer.md` for the full retention and removal rules.
 
 ### Delegation mandatory reads (mandatory for sub-agent execution)
 
@@ -55,7 +55,7 @@ When a section is delegated to sub-agents, the plan must define the mandatory do
 For each delegated phase (`Testing Specialist`, `Implementation`, `Code Reviewer`, `Docs`, `De-Sloppification`, or planning agents when used):
 
 1. list required documentation file paths under that phase before delegation, written as
-   `@`-prefixed paths (e.g. `@SPEC.md`, `@src/backend/Services/AssessmentService.js`).
+   `@`-prefixed paths (e.g. `@SPEC.md`, `@src/backend/Models/Assessment.js`).
    The `.opencode/plugins/at-mention-inject/` plugin attaches each `@path` token's contents
    to the sub-agent prompt — never paste file contents into the prompt body
 
@@ -72,12 +72,7 @@ When a section is likely to introduce helper reuse, helper extension, or new sha
 
 ### Validation commands hierarchy
 
-- Backend lint: `npm run lint:backend`
-- Frontend lint: `npm run lint:frontend`
-- Builder lint (if touched): `npm run lint:builder`
-- Backend tests: `npm run test:backend -- <target>`
-- Frontend unit tests: `npm run test:frontend -- <target>`
-- Frontend e2e tests (if UX changes): `npm run test:frontend:e2e -- <target>`
+Use [AGENTS.md §6.1](../../AGENTS.md) and [`package.json`](../../package.json) as the command inventory. `npm run typecheck:all` is the type gate; `npm run run-all-checks` is the full local gate.
 
 ---
 
@@ -85,7 +80,7 @@ When a section is likely to introduce helper reuse, helper extension, or new sha
 
 ### Objective
 
-- State the high‑level goal of this section.
+- State the high-level goal of this section.
 
 ### Constraints
 
@@ -151,10 +146,9 @@ Frontend tests:
 ### Section checks
 
 - `npm run test:<scope> -- <target>` (see [validation commands hierarchy](#validation-commands-hierarchy))
-- Mandatory-read evidence gate passed for all delegated handoffs in this section.
 - Shared-helper planning entries are present when helper changes are expected.
 - Planned helper entries were added to relevant canonical docs with status `Not implemented` before implementation starts.
-- Docs sync outcome or skip reason recorded in the section's `Implementation notes`.
+- Docs sync outcome recorded in the section's `Implementation notes`.
 - Completed section compacted; future-relevant detail retained in the section's **Retained for later sections** block.
 
 ### Optional `@remarks` JSDoc follow-through

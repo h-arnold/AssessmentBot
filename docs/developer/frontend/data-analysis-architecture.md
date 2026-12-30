@@ -1,597 +1,568 @@
 # Data Analysis Architecture
 
-## Purpose
-
-The data-analysis domain must preserve two independent facts about an assessed
+The data-analysis domain preserves two independent facts about an assessed
 observation:
 
-1. its **display evidence** (the score a teacher should see); and
-2. its **average contribution** (whether and how it changes an aggregate).
+1. its **display evidence** — the score a teacher sees; and
+2. its **average contribution** — whether and how the observation changes an
+   aggregate.
 
-A zero effective weight changes the second fact only; it does not turn an
-assessed numeric score into `N` or `E`.
-
-The attempt-baseline behaviour is specified in
-[Attempt-baseline mode (post-accumulation)](#attempt-baseline-mode-post-accumulation).
-The canonical contract is
-[`frontend-data-analysis-response.md`](../data-shapes/frontend-data-analysis-response.md).
+A zero effective weight changes only the second fact; it does not turn an
+assessed numeric score into `N` or `E`. The canonical analysis shapes are in
+[Frontend Data Analysis Response](../data-shapes/frontend-data-analysis-response.md).
+See [Attempt-baseline mode (post-accumulation)](#attempt-baseline-mode-post-accumulation)
+for the mode boundary.
 
 ## Boundaries and ownership
 
-| Layer                                                                                                                                                                                       | Owned responsibility                                                                                                                                                       | Must not own                                                                                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Assignment-definition partials                                                                                                                                                              | Authoritative live assignment and task weightings                                                                                                                          | Analysis display state                                                                                                                      |
-| `resolveAssignmentDefinition.ts`                                                                                                                                                            | Active production resolver for live assignment/task weighting inputs                                                                                                       | UI metadata or metric-state presentation                                                                                                    |
-| `averagingAnalyser.accumulation.ts` (orchestration facade) plus the extracted `accumulatorRegistry`, `criterionAccumulation`, `metricResolution`, `taskProjection`, and `composite` modules | Resolve definitions via `resolveAssignmentDefinitionData`, build each `TaskWeightingIndex`, and accumulate positive-weight contributions separately                        | React, Ant Design, persistence, or transport                                                                                                |
-| `averagingAnalyser.rows.ts` / `rollupMetric.ts`                                                                                                                                             | Build task, student, and class rows; apply aggregate-state precedence                                                                                                      | Re-resolving assignment-definition data                                                                                                     |
-| `attemptBaselineSelection.ts`                                                                                                                                                               | Derive each class's baseline pool and task set from the accumulated per-(student, task) evidence, and expose the shared attempt predicate                                  | A second raw-data walk, or the aggregation filtering it informs                                                                             |
-| `classSummaryAnalyser.ts` (`DataAnalysisService.classSummaryAnalyser`)                                                                                                                      | Own baseline averages and disjoint top/bottom standings for the metadata summary; compose `AveragingAnalyser`, pin all-tasks to absolute mode and reuse its rollup helpers | A second averaging/rollup implementation, freshness or rolling-history decisions, or a change to `analyse()` / `analyseAssignmentSummary()` |
-| `dataAnalysis.zod.ts`                                                                                                                                                                       | Validate public analyser input and output                                                                                                                                  | Heatmap layout decisions                                                                                                                    |
-| `heatmapAdapter*.ts`                                                                                                                                                                        | Project analyser results and live definitions into heatmap view models                                                                                                     | Duplicate accumulation or weighting resolution                                                                                              |
-| `metricDisplay/`                                                                                                                                                                            | Shared metric state labels, tones, filtering, and ordering                                                                                                                 | Feature-specific table layout                                                                                                               |
-| `features/taskHeatmap/`                                                                                                                                                                     | Render adapter-provided data, including zero-weight explanation and marker; select the known class-partial `E` while the full read is pending or failed                    | Infer contribution from a displayed score                                                                                                   |
+- [`AssignmentDefinitionPartial`](../../../src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartials.zod.ts)
+  supplies the authoritative live assignment and task weightings. Metric display
+  state belongs to the analysis contracts, not to the definition partials.
+- [`DataAnalysisService`](../../../src/frontend/src/services/dataAnalysis/dataAnalysisService.ts)
+  owns synchronous validation and delegation and performs no I/O.
+  [`dataAnalysis.zod.ts`](../../../src/frontend/src/services/dataAnalysis/dataAnalysis.zod.ts)
+  owns the public analyser input and output contracts.
+- [`MetricResultSchema`](../../../src/frontend/src/services/dataAnalysis/dataAnalysis.zod.ts) and
+  [`TaskDisplayMetricSchema`](../../../src/frontend/src/services/dataAnalysis/dataAnalysis.zod.ts)
+  own the public metric contracts;
+  [`resolveAggregateMetric`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.metricResolution.ts)
+  and [`resolveDisplayMetric`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.metricResolution.ts)
+  own their resolution. See [Analyser module boundaries](#analyser-module-boundaries)
+  for row and composite owners.
+- Shared metric text, tone and ordering belong to
+  [`metricDisplayText.ts`](../../../src/frontend/src/services/dataAnalysis/metricDisplay/metricDisplayText.ts),
+  [`metricTone.ts`](../../../src/frontend/src/services/dataAnalysis/metricDisplay/metricTone.ts)
+  and [`metricStateRank.ts`](../../../src/frontend/src/services/dataAnalysis/metricDisplay/metricStateRank.ts).
+  Feature tables own their layout and interaction.
 
-## Effective weighting and dual accumulation
+## Effective weighting and contribution metadata
 
-For each observation, the analyser resolves:
+For each task observation whose `taskId` exists in the live partial:
 
 ```text
 effectiveWeight = live assignment weighting × live task weighting
 includedInAverage = effectiveWeight > 0
 ```
 
-`resolveAssignmentDefinitionData` in `resolveAssignmentDefinition.ts` is the
-active production resolver. It reads the live partial, normalises a `null`
-assignment weighting to `1`, and returns the live task list; task weighting is
-required by `TaskPartial`, so it never supplies a task-weight default.
+The live assignment-definition partial is the sole weighting source. A `null`
+`assignmentWeighting` intentionally resolves to `1` before the product is
+calculated. `TaskPartial.taskWeighting` is required, so a missing task ID is not
+treated as a missing-weight default: `computeEffectiveWeight` returns
+`undefined`, and the analyser emits a structured warn and drops that submission
+item before any display or average accumulator is updated.
 
-`createTaskWeightingIndex` pre-indexes that resolved definition into a
-`TaskWeightingIndex`. Both analyser accumulation and heatmap column projection
-(`buildTaskColumns`, shared by the embedded and merged adapters) then call the
-shared `computeEffectiveWeight(weightingIndex, taskId)` in
-`services/assignmentDefinition/assignmentDefinitionUtilities.ts`, which returns
-the effective-weight product or `undefined` when the task is absent. The
-analyser warns and drops a submission `taskId` that is absent from the live
-partial rather than granting it a task-weight default.
+[`AverageContributionSchema`](../../../src/frontend/src/services/dataAnalysis/dataAnalysis.zod.ts)
+owns the contribution contract; the shape is documented in
+[Frontend Data Analysis Response § AverageContribution](../data-shapes/frontend-data-analysis-response.md#averagecontribution). [`computeEffectiveWeight`](../../../src/frontend/src/services/assignmentDefinition/assignmentDefinitionUtilities.ts)
+and the weighting-index helpers are shared by
+[`accumulateDataPoints`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.accumulation.ts)
+and [`buildTaskColumns`](../../../src/frontend/src/services/dataAnalysis/heatmapAdapter.ts).
+Task-level analysis shapes and heatmap columns carry this metadata; display
+evidence remains independent.
 
-Each criterion's `MetricAccumulator` (defined in `averagingAnalyser.types.ts`,
-created by `averagingAnalyser.accumulatorRegistry.ts`) retains two accumulators:
+The partial wire schemas deliberately do not enforce a weighting range
+(`TaskPartialSchema.taskWeighting` is `z.number()`;
+`AssignmentDefinitionPartialSchema.assignmentWeighting` is
+`z.number().nullable()`). The shared `computeEffectiveWeight` helper therefore
+fails fast when the resolved effective product is negative or non-finite,
+including overflow from two finite factors, before it can be recorded in
+analyser contribution metadata or reach either heatmap task-column descriptor.
+`AverageContributionSchema.effectiveWeight` independently enforces the same
+finite, non-negative output invariant through `z.number().min(0)`. Both heatmap
+adapters remain direct TypeScript projections rather than Zod parses, but their
+shared weighting boundary prevents an invalid `effectiveWeight` from
+escaping.
 
-- **display accumulator** (`displaySum`, `displayCount`, `displayNCount`,
-  `displayTotalDataPoints`): consumes every assessed numeric score regardless of
-  effective weighting. For multiple zero-weight numeric observations resolving
-  to one task result, it returns their unweighted arithmetic mean.
-- **contribution accumulator** (`weightedSum`, `totalWeight`,
-  `applicableDataPoints`, `totalDataPoints`, `nCount`): consumes only
-  observations with a positive effective weight. It supplies aggregate
-  numerator, denominator, and genuine positive-weight `N` handling.
+## Metric state resolution
 
-`averagingAnalyser.criterionAccumulation.ts` updates both accumulators.
-`averagingAnalyser.accumulation.ts` is the thin assignment-processing facade; it
-resolves each live partial through `resolveAssignmentDefinitionData`, builds its
-`TaskWeightingIndex` once per definition, calls the shared
-`computeEffectiveWeight` helper, and records the definition-scoped
-`averageContribution` metadata via `ensureAverageContribution`. Unknown
-submission task IDs are warned and dropped before contribution processing.
+Task-level metrics resolve from display evidence; parent aggregates resolve from
+contribution evidence. For a parent aggregate, the analyser applies this strict
+order:
 
-Raw `N` remains a property of the source assessment. It retains its existing
-positive-weight aggregation semantics and is never manufactured because a
-weight is zero. A numeric zero-weight observation contributes neither a
-numerator nor denominator and cannot create a not-attempted penalty.
+1. no observed evidence at all (all errors) → `error`;
+2. at least one numeric positive-weight contribution → `computed`;
+3. no numeric contribution and at least one positive-weight raw `N` →
+   `notAttempted`;
+4. otherwise, observations exist but none contributed → `excluded`.
 
-## Public result rules
+Raw `N` is never generated from zero weighting. Numeric zero-weight scores are
+retained as numeric display evidence and do not affect numerator, denominator, or
+not-attempted handling. A mixed set of errors and zero-weight observations
+resolves to `excluded`, because the observed zero-weight evidence is non-error.
 
-`MetricResult` has four states: `computed`, `notAttempted`, `excluded`, and
-`error`. The shared four-state union is `MetricResultSchema`; task-level shapes
-use the narrower, exported `TaskDisplayMetricSchema` and its inferred
-`TaskDisplayMetric` type (computed, notAttempted, error), both in
-`dataAnalysis.zod.ts`.
+When an aggregate roll-up consumes task-display `MetricResult` values rather than
+the internal accumulators, it preserves the same distinction using the public
+fields: a `computed` value contributes only when `totalWeight > 0`; a raw
+`notAttempted` value can affect the parent only when `totalWeight > 0`; and
+zero-weight `computed` or `notAttempted` inputs count as observed non-error
+display evidence but no contribution. An all-error result is determined from the
+input states. This lets an observed all-zero-weight task set resolve to `excluded`
+rather than an all-error result.
 
-- Task-level displays use their display evidence and therefore keep numeric
-  zero-weight scores and genuine raw `N` values visible.
-- Aggregate rows use contribution evidence only.
-- An aggregate with observations but no positive-weight contribution resolves
-  to `excluded` unless all observations are errors.
-- Aggregate precedence is: all errors → `error`; any computed contribution →
-  `computed`; any positive-weight raw `N` → `notAttempted`; otherwise →
-  `excluded`.
+The overall composite resolves its terminal state across criteria with a positive
+configured criterion weighting only. A criterion configured with zero criterion
+weight is ignored by the all-error test, the positive-weight raw `N` test, and
+the numeric composite, so it can never, on its own, force the overall to `error`
+or `notAttempted`. Contribution metadata stays contribution-based: a computed
+composite sums `totalWeight` and `applicableDataPoints` only from contributing
+computed entries with positive configured weighting. `totalDataPoints` is the
+exception: it sums the observed points of all three criteria on every composite
+path, including non-contributing error, zero-effective-weight, and
+zero-configured criteria, so the result reports every displayed observation. An
+`error` or `notAttempted` composite likewise retains the summed `totalWeight` and
+`totalDataPoints` across all three criteria. When a task-level composite would
+resolve to `excluded`, `buildPerTaskRows` substitutes the task's display overall
+so the row retains a valid narrow display state.
 
-`resolveAggregateMetric` (`averagingAnalyser.metricResolution.ts`) applies this
-precedence to accumulator state. `resolveDisplayMetric` in the same module
-returns the schema-derived `TaskDisplayMetric`, so task projection and heatmap
-cells cannot carry aggregate-only `excluded`. Task-preview data carries that same
-`TaskDisplayMetric` on its single `metric` field and so cannot carry
-aggregate-only `excluded` either.
-
-Task-level shapes (`PerStudentTaskMetric` and `PerTaskRow`) and heatmap task
-column descriptors expose:
-
-```ts
-averageContribution: {
-  effectiveWeight: number;
-  includedInAverage: boolean;
-}
-```
-
-The field is derived from live definition data. It is never inferred from a
-metric value. `includedInAverage` is true exactly when `effectiveWeight > 0`.
+Assignments table row aggregates are aggregate scope. Each row's `average`, built
+by the adapter's `buildRecentAssignment` / `rollupCardCriteria`, applies this same
+contribution-aware roll-up over its per-task display inputs and resolves an
+all-zero-weight assignment to `excluded`, not a throw or a numeric task result.
 
 ## Attempt-baseline mode (post-accumulation)
 
-The attempt-baseline analysis mode changes which tasks the
-Class-page aggregates rest on. The Class page owns the mode state and hosts the
-shared `AveragesBasisControl` in both averaging table cards (Student Averages
-overview and embedded heatmap); the standalone Heatmaps surface renders no mode
-control and never enters baseline mode, as does the assignment-summary analyser.
-The class-summary analyser is scoped differently: it pins its all-tasks basis to
-absolute mode regardless of the caller's filter and runs one full-class baseline
-analysis to supply the baseline fields (see [Class summary analyser](#class-summary-analyser)).
-Its pipeline placement is fixed:
+The Class page owns the selected mode and supplies it to its averaging surfaces;
+see [`ClassPage.tsx`](../../../src/frontend/src/features/classPage/ClassPage.tsx),
+[`useClassPageData.ts`](../../../src/frontend/src/features/classPage/useClassPageData.ts),
+[`TaskHeatmapPage.tsx`](../../../src/frontend/src/features/taskHeatmap/TaskHeatmapPage.tsx)
+and [`AveragesBasisControl.tsx`](../../../src/frontend/src/components/AveragesBasisControl/AveragesBasisControl.tsx).
+The standalone Heatmaps pipeline supplies `absolute` mode in
+[`heatmapsPipeline.ts`](../../../src/frontend/src/features/taskHeatmap/heatmapsPipeline.ts).
+[`AssignmentSummaryAnalyser`](../../../src/frontend/src/services/dataAnalysis/analysers/assignmentSummaryAnalyser.ts)
+uses `absolute` for its internal averaging run.
+[`ClassSummaryAnalyser`](../../../src/frontend/src/services/dataAnalysis/classSummaryAnalyser.ts)
+computes its all-tasks basis in `absolute` mode and uses a separate full-class
+baseline result for baseline fields (see
+[Class summary analyser](#class-summary-analyser)).
 
-1. **Accumulation is mode-independent.** Both modes accumulate every observed
-   (student, task) pair identically, and `perStudentTaskMetrics` is projected
-   before any baseline scoping, so the per-(student, task) evidence is
-   byte-identical for the same input in either mode. Availability and heatmap
-   substitution therefore see identical evidence regardless of mode.
-2. **The baseline set is derived after accumulation.**
-   `attemptBaselineSelection.ts` derives, per class, the roster-scoped
-   candidate set (students with at least one attempted task), the pool (top
-   `min(|candidates|, max(2, ceil(0.1 × rosterSize)))` by distinct attempted
-   task keys, ties by `studentId` ascending) and the baseline task set (the
-   intersection of the pool's attempt sets). The derivation reads the
-   analyser's accumulated per-(student, task) evidence, whose per-criterion
-   `displayCount` already encodes the attempt signal (any criterion
-   `computed`); there is no second raw-data walk.
-3. **The mode restricts only the aggregation step.** In baseline mode the
-   per-student and per-class rollups consume only the accumulators whose task
-   key is in the baseline set, for all four metrics (`collectClassAccumulators`
-   owns the per-class collection). Task rows and heatmap task columns keep
-   absolute values in every mode. Rows carry no baseline flag: consumers
-   derive membership from the result's `attemptBaseline.baselineTaskKeys`
-   (heatmap column marking per column; the Class-page card rollup via the
-   set). Heatmap columns retain the column-level
-   `HeatmapTaskColumn.includedInAttemptBaseline` flag, derived in
-   `heatmapAdapter.ts`. A student whose observed tasks all fall outside the
-   set resolves to the aggregate-only `excluded` state under the
-   observed-evidence rules recorded in the
-   [data-shape contract](../data-shapes/frontend-data-analysis-response.md#attempt-baseline-analysis-mode).
-4. **Consumers recompute from the restricted evidence.** The Class-page card
-   rollup (`classPageAdapter.baselineCardRollup.ts`) applies the same
-   restriction to the recent-assignment aggregates, reading the result's
-   `appliedAnalysisMode` echo. The assignment-summary analyser pins its
-   internal delegation to `analysisMode: 'absolute'`, so task-level evidence
-   never re-derives a baseline.
+1. Accumulation and per-(student, task) projection are mode-independent.
+   [`AveragingAnalyser`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.ts)
+   projects that evidence before baseline scoping.
+2. The baseline set is derived after accumulation. See
+   [`deriveAttemptBaseline`](../../../src/frontend/src/services/dataAnalysis/analysers/attemptBaselineSelection.ts)
+   for candidate selection, the pool formula, tie-breaks and failure conditions.
+3. Baseline rollups consume only accumulators whose task keys belong to the
+   baseline set. Per-task rows and heatmap cell values retain absolute evidence;
+   [`heatmapAdapter.ts`](../../../src/frontend/src/services/dataAnalysis/heatmapAdapter.ts)
+   owns column membership metadata.
+4. [`rollupCardCriteria`](../../../src/frontend/src/features/classPage/classPageAdapter.baselineCardRollup.ts)
+   applies the same restriction to Class-page recent-assignment cards using the
+   result's mode echo.
+   [`resolveBaselineAvailability`](../../../src/frontend/src/features/classPage/useClassPageData.helpers.ts)
+   reuses the shared attempt evidence for availability.
 
-An empty intersection across the pool throws before any result is produced.
-The derivation is the single throw site: it fails fast for any empty
-intersection, naming the class, and the averaging analyser propagates that
-failure. The same attempt predicate drives the Class-page availability
-resolver (`useClassPageData.helpers.ts`), so availability cannot change when
-the mode toggles.
+The observed-evidence rules are in
+[Attempt-baseline analysis mode](../data-shapes/frontend-data-analysis-response.md#attempt-baseline-analysis-mode).
 
 ## Presentation flow
 
 ### Single-assignment summaries
 
-`DataAnalysisService.analyseAssignmentSummary` validates the existing source
-input and the separate `AssignmentSummarySchema` output. Its pure
-`AssignmentSummaryAnalyser` scopes the source class to the requested assignment
-before reusing `AveragingAnalyser` display results. This matters because the
-existing definition-scoped task keys intentionally omit assignment instances.
-The global averaging and heatmap projections are unchanged.
-
-The analyser counts roster students by completeness state, computes numeric-only
-per-task accuracy means, classifies thresholds, and returns all ranking ties.
-These descriptive summaries retain zero-weight display evidence, and expose
-sample counts and errors rather than silently treating missing grades as zero.
-
-`assignmentSummaryAdapter.ts` resolves task labels from heatmap columns and
-formats display text. `TaskHeatmapSummaryCards` renders two Ant Design cards
-above the table in `TaskHeatmapPage`. Neither layer calculates counts,
-averages or rankings. Summaries use loaded class data and do not depend on the
-assignment-preview query or local table filters.
-
-Each card initially shows up to three tasks, prioritising those requiring
-attention while preserving task order within each group. Show all / Show less
-controls expose the remaining tasks independently for each card. Information
-buttons explain the thresholds and summary groups; N values remain distinct
-from assessment errors. Error counts appear in red only when non-zero.
-
-The standalone Heatmaps builder also renders these cards above the table, but only when
-exactly one class is selected: with two or more the region is not rendered at all, keyed on
-the selected class count rather than how many classes contributed rows.
-`useHeatmapSelectionSummary` connects the selected assignments to the analysis service and
-presentation adaptor, and decides the no-summary explanation by distinct selected
-`definitionKey` values: more than one selected definition shows the multiple-definitions
-notice, and one selected definition that maps to more than one assignment instance in the
-class shows the repeated-instance notice; only a single instance of a single definition has a
-summary. SPaG summaries are not part of this summary analyser.
-
-Summary analysis or adaptor failures preserve the valid heatmap and replace only
-the summary cards with a local `Alert` titled 'The summary could not be built'.
-Diagnostics use the existing `logPipelineError` helper with contexts
-`TaskHeatmapPage.summary` and `useHeatmapSelectionSummary`, keyed by context,
-normalised message and `classId`/`assignmentId` metadata.
-Its bounded 256-key cache deduplicates identical errors across recomputations and
-remounts while logging distinct errors.
+[`DataAnalysisService.analyseAssignmentSummary`](../../../src/frontend/src/services/dataAnalysis/dataAnalysisService.ts)
+and [`AssignmentSummaryAnalyser`](../../../src/frontend/src/services/dataAnalysis/analysers/assignmentSummaryAnalyser.ts)
+own analysis. [`adaptAssignmentSummary`](../../../src/frontend/src/services/dataAnalysis/assignmentSummaryAdapter.ts)
+and [`TaskHeatmapSummaryCards`](../../../src/frontend/src/features/taskHeatmap/TaskHeatmapSummaryCards.tsx)
+own display formatting and rendering of the resulting presentation model.
+[`useHeatmapSelectionSummary.ts`](../../../src/frontend/src/features/taskHeatmap/useHeatmapSelectionSummary.ts)
+and [`TaskHeatmapPage.tsx`](../../../src/frontend/src/features/taskHeatmap/TaskHeatmapPage.tsx)
+own selection and page integration.
 
 ### Class summary analyser
 
-`DataAnalysisService.analyseClassSummary()` serves the metadata-refresh writer. A dedicated
-`ClassSummaryAnalyser`, held in its own `classSummaryAnalyser` field alongside `summaryAnalyser`,
-is the single owner of baseline-average and top/bottom-standing calculation. It composes
-`AveragingAnalyser` and reuses its exported `rollupMetric`, `computeOverallComposite` and
-`convertToBaselineExcluded` helpers; no averaging or rollup maths is added outside the service.
-
-The analyser pins its all-tasks basis to absolute mode regardless of the caller's filter, derives
-one full-class baseline and reuses its task keys for every isolated assignment, and restricts
-standings to students holding a row in every supplied isolated assignment, so each
-`recentAssignmentScores` array aligns by index. The strict, in-memory `ClassSummarySchema` enforces
-disjoint top/bottom lists and score alignment; it is not a wire or persistence shape. Baseline
-unavailability is signalled by a typed `AttemptBaselineUnavailableError`, thrown only for the three
-documented `deriveAttemptBaseline` conditions: the analyser catches only that type, emits null
-baseline fields while still producing the all-tasks fields, and lets every other error propagate.
-
-The writer calls `analyseClassSummary()` once and maps the result through `mergeClassMetadata()`.
-`analyse(input)` and `analyseAssignmentSummary()` keep their existing contracts. The
-full contract is in
-[Frontend Data Analysis Response § Class summary contract](../data-shapes/frontend-data-analysis-response.md#class-summary-contract).
+[`DataAnalysisService.analyseClassSummary`](../../../src/frontend/src/services/dataAnalysis/dataAnalysisService.ts)
+owns the service boundary; [`ClassSummaryAnalyser`](../../../src/frontend/src/services/dataAnalysis/classSummaryAnalyser.ts)
+owns baseline averages and standings.
+[`ClassSummarySchema`](../../../src/frontend/src/services/dataAnalysis/classSummary.zod.ts)
+owns the in-memory summary contract. The canonical shape is in
+[Class summary contract](../data-shapes/frontend-data-analysis-response.md#class-summary-contract).
 
 ### Existing heatmap projection
 
-1. `heatmapAdapter.ts` and `heatmapAdapter.merged.ts` attach the authoritative
-   `averageContribution` metadata to each task-column descriptor.
-2. `TaskHeatmapTable` consumes this metadata without resolving definition data
-   itself.
-3. `features/taskHeatmap/taskHeatmapColumnMarking.tsx` selects the marked
-   header presentation for zero-effective-weight and outside-the-attempt-baseline
-   columns: a hover-only Tooltip on the task title (not focusable — the composed
-   explanation rides on the header cell's `aria-label` and the visible caption)
-   plus the group-edge classes (`.task-heatmap-excluded-group`, `-first`, `-last`),
-   defined as theme-aware inset 2px box-shadows in `src/frontend/src/index.css` and applied
-   by `taskHeatmapTableColumns.tsx`. One visual language covers both causes — the
-   tooltip and accessible labels distinguish them, baseline-off headings carry the
-   `†` suffix, and the table renders a caption when any column is outside the
-   baseline. Score-band backgrounds are unchanged. The module, its exported
-   constants and its DOM classes use excluded-column vocabulary, because either
-   cause marks the same column.
-4. Shared metric-display modules give aggregate `excluded` a distinct label,
-   accessible name, neutral tone, filter option, and state sort rank.
-5. Class page aggregate consumers pass `excluded` through their adapter and
-   render it through the shared metric-display vocabulary; the Student Averages
-   table and Assignments table are the visible aggregate surfaces. The adapter's
-   `rollupCardCriteria` computes each assignment row's aggregate from
-   contribution evidence and must resolve an all-zero-weight assignment to
-   `excluded`, rather than throw.
-6. The Class-page adapter's existing synthesised no-data `N` is a local
-   presentation placeholder, not a data-analysis metric. Its narrow adapter
-   validation union permits only that zero-data shape without weakening the
-   shared raw-`N` contract or reclassifying it as `excluded`.
+- [`buildTaskColumns`](../../../src/frontend/src/services/dataAnalysis/heatmapAdapter.ts)
+  and [`adaptMetricsToMergedHeatmap`](../../../src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.ts)
+  project analyser results and live definitions into heatmap view models;
+  [`mergeClassHeatmaps`](../../../src/frontend/src/services/dataAnalysis/heatmapAdapter.merged.multiClass.ts)
+  owns the multi-class merge. Projection uses the shared weighting and task-key
+  helpers rather than owning a second accumulation path. UI code must consume that
+  descriptor and must not derive weighting from displayed scores or duplicate definition
+  resolution.
+- [`taskHeatmapColumnMarking.tsx`](../../../src/frontend/src/features/taskHeatmap/taskHeatmapColumnMarking.tsx),
+  [`taskHeatmapTableColumns.tsx`](../../../src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx),
+  [`TaskHeatmapTable.tsx`](../../../src/frontend/src/features/taskHeatmap/TaskHeatmapTable.tsx)
+  and [`index.css`](../../../src/frontend/src/index.css) own marked-column
+  presentation and accessible naming.
+- [`classPageAdapter.ts`](../../../src/frontend/src/features/classPage/classPageAdapter.ts)
+  and [`classPageAdapter.zod.ts`](../../../src/frontend/src/features/classPage/classPageAdapter.zod.ts)
+  own Class-page adaptation and display validation.
+- [`buildCellPreviewLookup.ts`](../../../src/frontend/src/features/taskHeatmap/buildCellPreviewLookup.ts)
+  and [`TaskMetricPreviewCell.tsx`](../../../src/frontend/src/features/taskHeatmap/TaskMetricPreviewCell.tsx)
+  own feature-local preview lookup and interaction.
+- The merged table consumes this shape structurally. `TaskHeatmapRow` (owner
+  `src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx`) carries optional `rowKey`, `classId` and
+  `className`, and `TaskHeatmapData` carries optional `selectedClassCount` — the Class-column
+  visibility signal, read instead of `classIds.length` because it counts excluded and
+  zero-instance classes too. The Class column, built by the shared
+  `src/frontend/src/features/shared/class/classHeatmapColumns.tsx` → `buildClassColumn`, renders first and fixed at the
+  start when `selectedClassCount` exceeds 1; an absent count (the embedded path) renders no Class
+  column. Rows key on `record.rowKey ?? record.studentId`, and the table pre-sorts by student name
+  only when rows carry no `classId`, so merged rows keep the merge's class → student-name →
+  `studentId` order while the embedded path is unchanged.
+
+### Excluded-state display
+
+The `excluded` state is displayed as **Excluded** with accessible text resolved
+by `resolveExcludedMetricAccessibleLabel(analysisMode?)`:
+
+> Excluded from average: displayed work had zero weighting.
+
+In baseline mode the Class-page consumers thread the mode, so the label names
+both possible causes (see the baseline-mode excluded label below):
+
+> Excluded from average: displayed work had zero weighting, or fell outside
+> the baseline task set.
+
+- `MetricPill` renders the literal label `Excluded` for the state, with
+  `role="img"` and the shared accessible name.
+- Its neutral treatment is the Ant Design `default` Tag colour with a
+  theme-aware neutral cell style supplied as the `metric-tone-excluded-cell`
+  stylesheet class (defined in `src/frontend/src/index.css` as
+  `--ant-color-fill-quaternary` background, `--ant-color-text-secondary` text);
+  it is not muted and does not reuse the not-attempted or error treatment.
+- Ascending order is `computed → notAttempted → excluded → error`; descending
+  order is the exact reverse.
+- It is never classified numerically by range filters; it has a separate
+  `includeExcluded` filter toggle, appended as the fifth `|`-separated field of
+  the encoded filter key. Legacy four-field keys decode with `includeExcluded`
+  set to `false`.
+- Zero-effective-weight heatmap task headers show explanatory text; the
+  behaviour is display-only with no data-shape impact.
 
 ### Heatmaps hook seams
 
-The standalone Heatmaps page hook is split along its seams so each stays below the
-500-line warn and can be tested alone:
+The standalone Heatmaps facade in
+[`useHeatmapsPageData.ts`](../../../src/frontend/src/features/taskHeatmap/useHeatmapsPageData.ts)
+composes feature-local seams so each module stays below the 500-line `max-lines`
+error and has an independent test boundary:
 
-| Module                        | Responsibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useHeatmapsSelectionModel`   | Owns the `classIds` / `topicKeys` / `definitionKeys` reducer dispatch, option derivation from loaded classes, and expansion of selected definitions into instance assignment IDs.                                                                                                                                                                                                                                                                                                                              |
-| `useHeatmapsClassQueries`     | Owns one `useQueries` entry per selected class, the loaded/failed sets and the deferred-selection lag.                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `useHeatmapsAnalysis`         | Owns per-class shaping, pipeline invocation, the multi-class merge into `mergedResult`, the settled `exclusions` that the surface state and partial-class notice consume, and the analysed-class `{ classFull, averagingResult }` entries consumed by the multi-class page post-analysis wrapper. Returns `analysedClasses`, `exclusions`, `mergedResult` and `mergeError`.                                                                                                                                    |
-| `useHeatmapsPreview`          | Owns the per-instance preview stage: the expanded `(classId, assignmentId)` instances, one preview query per instance with a class-aware `combine` projection, the deferred-result derivation, and the merged-preview assembly paired from the merged result's instance-level `sourceAssignments`. Returns the raw per-instance query results plus a discriminated assembly state (`idle` \| `ready` with the merged preview \| `failed` with the error), so the facade cannot observe an invalid combination. |
-| `useHeatmapsPageData.helpers` | Owns the refresh-busy derivation over the owned query families and the deferral lag.                                                                                                                                                                                                                                                                                                                                                                                                                           |
-
-The delivered selection seam derives everything the cascade needs at dispatch time:
-`deriveHeatmapsSelectionOptions` is the single derivation of the class, topic and
-definition option lists — the hook memoises the derivation and reuses its returned
-resolved-definition map for the availability map, and the shared test helpers call the
-same derivation, so the bar receives the lists as props and no consumer re-derives them — and
-`expandDefinitionAssignmentIds` expands selected definitions into instance assignment IDs
-in definition click order, then selected-class order, then `ClassFull.assignments` order
-within each class.
-The `AvailableDefinitions` map (definitionKey → resolved primaryTopicKey) comes from the
-loaded selected classes; the reducer never reads class documents.
-
-Per-class query seam: `useHeatmapsClassQueries` runs one `getABClass` query per selected
-class, keyed `queryKeys.abClass(classId)`, so removing a class stops only that class's
-query. A class is loaded while its query currently holds a document — cached data
-retained across a rejected refetch included — and a still-selected class settling with no
-document fires the seam's loaded-set-shrink callback once, wired through the facade to
-`selectionModel.pruneToAvailable`, so topic and definition selections prune against the
-shrunken availability map (`isPending` — no document yet — gates the loaded set and the
-surface's loading state; `isFetching` is only the refresh-busy signal). The facade
-exposes `classDocuments` and `failedClassIds` in selected-class order; `loadedClassIds` and
-`deferredClassIds` are no longer public, and `classDocuments` also feeds the selection bar's
-omission scan. `classFull` is a derivation of the first loaded document serving the one-class
-title and summary paths. Selected definitions and the per-instance
-`(classId, assignmentId)` preview queries expand across every loaded class, and the
-dependents' disabled reason switches to `No class data available` once every selected
-class has settled failed with no cached document.
-
-Per-class analysis seam: `useHeatmapsAnalysis` owns the analysis stage. For every loaded
-selected class in the deferred selection (the multi-class form of the cached-class-switch
-guard) it shapes the class to its selected definition instances, runs
-`DataAnalysisService.analyse()` over a one-class `classes` array under a one-class
-`classIds` filter in `'absolute'` mode, and projects the result through the merged adapter
-into that class's `ClassHeatmapProjection`.
-Each class's outcome is classified independently: `load` when that wave's read rejected or
-settled with no document (a refetch rejection retaining its cached document included);
-`analysis` when the analyser threw or returned no result; `projection` when the
-merged-adapter step threw. The `exclusions` list carries each excluded class's ID and kind,
-so one class's failure never discards another's result; an empty array means no class was
-excluded. A still-pending class is neither
-analysed nor excluded; a class with no instance for any selected definition is skipped
-without an `analyse()` call and is not a failure; an unusable definition dataset leaves
-every class unanalysed for the surface's dataset blocking state to own. The stage exposes
-`analysedClasses`, one `{ classFull, averagingResult }` entry per analysed class in
-selected-class order; that entry shape is what the page post-analysis wrapper consumes. The
-per-class result types are local TypeScript in the feature modules, so the shared Zod
-contracts are unchanged.
-
-The render path is multi-class: `mergeClassHeatmaps` in
-`heatmapAdapter.merged.multiClass.ts` merges every analysed class's `ClassHeatmapProjection`
-into one multi-class `MergedHeatmapResult` — instance-level `sourceAssignments` stamped with
-each class's ID, task columns deduplicated by `taskKey` in first-appearance order, and rows
-keyed `classId::studentId` and ordered by resolved class display name then student name — and
-the table renders that `mergedResult`. The shape's contract is owned by the
-[data-shape contract](../data-shapes/frontend-data-analysis-response.md#multi-class-merged-view-model).
-The merge is a global stage: a throw from `mergeClassHeatmaps` is caught at the analysis
-boundary, logged once, and surfaced through the same retryable `heatmapAssemblyError`
-blocking variant as a preview-assembly throw. The multi-class page post-analysis wrapper
-consumes `analysedClasses`.
+- [`useHeatmapsSelectionModel.ts`](../../../src/frontend/src/features/taskHeatmap/useHeatmapsSelectionModel.ts) — selection options, dispatch and definition expansion.
+- [`selectionCascade.ts`](../../../src/frontend/src/features/taskHeatmap/selectionCascade.ts) — the pure selection reducer.
+- [`useHeatmapsClassQueries.ts`](../../../src/frontend/src/features/taskHeatmap/useHeatmapsClassQueries.ts) — per-class queries and loaded/failed sets.
+- [`useHeatmapsAnalysis.ts`](../../../src/frontend/src/features/taskHeatmap/useHeatmapsAnalysis.ts) — per-class analysis and multi-class merge.
+- [`useHeatmapsPreview.ts`](../../../src/frontend/src/features/taskHeatmap/useHeatmapsPreview.ts) — per-instance preview queries and assembly.
+- [`useHeatmapsPageData.helpers.ts`](../../../src/frontend/src/features/taskHeatmap/useHeatmapsPageData.helpers.ts) — refresh-busy and deferral derivations.
+- [`heatmapsPipeline.ts`](../../../src/frontend/src/features/taskHeatmap/heatmapsPipeline.ts) — synchronous analyser/adapter orchestration and diagnostics.
 
 ### Heatmaps surface states and blocking errors
 
-`computeMultiClassSurfaceState` in `heatmapsSurfaceState.ts` derives the combined state from
-the selected classes, the first selected class's query, the any-selected-class pending flag,
-the analysis stage's settled `exclusions`, the definition dataset state and the global
-merge/preview-assembly error. Error precedence runs: definition dataset failures, then the
-global-stage throw, then per-class failures. `HeatmapsPageError` gains two union members for
-that stage, and `HEATMAPS_BLOCKING_CONFIG` in `HeatmapBuilderSurface.tsx` maps every member
-(a total record lookup with no fallback, so a new member needs its config entry in the same
-edit):
-
-- `allClassesFailed` — two or more classes selected and every one failed (`load`, `analysis`
-  or `projection`). Warning, retryable; it does not enumerate per-class kinds, because there
-  are no successful classes to contrast them with.
-- `heatmapAssemblyError` — the global merge or preview assembly threw. Warning, retryable, so
-  Retry re-runs the owned queries.
-
-A single selected class keeps today's blocking mapping — rejected read → `classQueryError`,
-a `null` resolution → `classNotFound`, analyser throw → `analyserError`, projection throw →
-`adapterError` — and raises no partial-class notice. `adapterError` stays non-retryable:
-on this surface it only covers a single class's projection failure, where retrying the read
-cannot help.
-
-A selected class query is pending only while it holds no data (`isPending`), so a manual
-Refresh on loaded classes keeps the surface `ready` and the table rendered. The settled
-exclusions surface as the partial-class notice instead of blocking: the facade publishes one
-sticky, set-keyed `App.useApp()` warning through the feature-local `PartialClassNoticeOwner`
-(see [shared helpers](frontend-shared-helpers-and-abstraction-standards.md#33-feature-shared-helpers-existing-local-precedents))
-when at least one selected class analysed successfully and at least one was excluded, naming
-each excluded class with its failure kind. No notice is published while any selected class is
-pending, and entering the blocking state, an empty excluded set or a re-load after a class
-add/removal destroys the outstanding notice without opening a new one.
-
-With class documents loaded, the selector bar's option content follows
-`assignmentDefinitionPartials`' presence rather than the blocking reason: a `null` dataset
-leaves the enabled controls empty with their existing `notFoundContent` copy, while a non-null
-one — a global-stage failure, an untrustworthy dataset, or a dataset refetch error that
-retained cached data — leaves populated options. Only the content region blocks; the Classes
-control stays enabled so the teacher can change the selection.
+[`heatmapsSurfaceState.ts`](../../../src/frontend/src/features/taskHeatmap/heatmapsSurfaceState.ts)
+owns loading/blocking/ready derivation, error precedence and the error union.
+[`HeatmapBuilderSurface.tsx`](../../../src/frontend/src/features/taskHeatmap/HeatmapBuilderSurface.tsx)
+owns blocking presentation through `HEATMAPS_BLOCKING_CONFIG`; extend that config
+when adding an error-union member.
+[`partialClassNotice.ts`](../../../src/frontend/src/features/taskHeatmap/partialClassNotice.ts)
+owns partial-class notice publication and lifecycle.
 
 ## Analyser module boundaries
 
-The analyser package keeps each coherent responsibility in its own module:
+The averaging package in `src/frontend/src/services/dataAnalysis/analysers/`
+keeps each responsibility in a separate module:
 
-| Module                                       | Responsibility                                                                                                                                                                                                                          |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `averagingAnalyser.accumulation.ts`          | Assignment-processing orchestration facade; resolves definitions via `resolveAssignmentDefinitionData`, builds each `TaskWeightingIndex`, consumes shared effective weights, warns on unknown tasks, and records contribution metadata. |
-| `averagingAnalyser.filters.ts`               | Assignment selection by date range, topic keys, and definition keys, including the missing-definition-partial warning.                                                                                                                  |
-| `averagingAnalyser.accumulatorRegistry.ts`   | Accumulator factories and registry accessors, including the conflicting-weight invariant in `ensureAverageContribution`.                                                                                                                |
-| `averagingAnalyser.criterionAccumulation.ts` | Criterion-level display/contribution accumulation and per-item overall computation.                                                                                                                                                     |
-| `averagingAnalyser.metricResolution.ts`      | `resolveAggregateMetric` (contribution precedence) and `resolveDisplayMetric` (display evidence).                                                                                                                                       |
-| `averagingAnalyser.taskProjection.ts`        | `buildPerStudentTaskMetrics`, using the narrow schema-derived task-display metric type.                                                                                                                                                 |
-| `averagingAnalyser.composite.ts`             | `computeOverallComposite` (40/40/20 weighting with SPaG renormalisation and overall aggregate precedence).                                                                                                                              |
-| `rollupMetric.ts`                            | Single shared roll-up precedence for task-display `MetricResult` values.                                                                                                                                                                |
-| `averagingAnalyser.rows.ts`                  | Per-student and per-task row builders; a per-task composite that would resolve to `excluded` falls back to the task's display overall.                                                                                                  |
-| `attemptBaselineSelection.ts`                | Post-accumulation baseline derivation: shared attempt predicate, roster-scoped candidacy, pool ranking with `studentId` tie-break, and intersection; also consumed by the Class-page availability resolver.                             |
-| `averagingAnalyser.types.ts`                 | Shared accumulator and assessment-score types.                                                                                                                                                                                          |
-| `averagingAnalyser.ts`                       | Public analyser entry point.                                                                                                                                                                                                            |
-| `resolveAssignmentDefinition.ts`             | Active production resolver for live assignment/task weighting inputs; supplies the resolved definition consumed by createTaskWeightingIndex.                                                                                            |
-
-Definition-scoped task identities are built only by
-`services/dataAnalysis/taskKey.ts`; analyser registries, heatmap projection,
-and cell-preview lookup all consume `buildTaskKey(definitionKey, taskId)`.
-
-Cell-preview data comes from two lookups with one shape. `buildCellPreviewLookup`
-projects each selected assignment's full read under a required outer-key selector: the
-embedded path keys rows by the submission's `studentId`, the merged path by the merged
-`classId::studentId` row identity composed once by `buildMergedRowKey`. The embedded
-heatmap additionally builds `buildClassPartialPreviewLookup` from the class snapshot's
-partial items and consults it only while the full read is pending or failed, so a
-settled full read always wins. The merged surface uses full reads only: the merged
-result's instance-level `sourceAssignments` pair with the per-instance query results
-by `(classId, assignmentId)`, and `previewStatusByTaskKey` aggregates each column's
-status over every preview instance of the column's definition with precedence
-error > loading > ready. Neither lookup feeds analysis: preview selection
-never changes class scores, summaries or metadata.
-
-The task-heatmap presentation stays feature-local. Zero-weight and
-outside-the-baseline header rendering and group-edge class construction live in
-`features/taskHeatmap/taskHeatmapColumnMarking.tsx`
-(`buildTaskHeaderPresentation`, `getExcludedMetricEdgeClass`), consumed by
-`taskHeatmapTableColumns.tsx`, which remains the column-construction
-composition facade. The edge classes are defined in `src/frontend/src/index.css`.
+- [`resolveAssignmentDefinition.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/resolveAssignmentDefinition.ts)
+  owns live definition resolution.
+- [`averagingAnalyser.accumulation.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.accumulation.ts)
+  orchestrates its use and owns weighting-index construction and accumulation.
+- [`averagingAnalyser.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.ts)
+  is the public averaging entry point;
+  [`averagingAnalyser.filters.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.filters.ts)
+  owns assignment filtering.
+- [`averagingAnalyser.accumulatorRegistry.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.accumulatorRegistry.ts)
+  and [`averagingAnalyser.criterionAccumulation.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.criterionAccumulation.ts)
+  own the accumulator registry and criterion accumulation.
+- [`averagingAnalyser.metricResolution.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.metricResolution.ts),
+  [`averagingAnalyser.taskProjection.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.taskProjection.ts),
+  [`averagingAnalyser.composite.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.composite.ts),
+  [`averagingAnalyser.rows.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.rows.ts)
+  and [`rollupMetric.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/rollupMetric.ts)
+  own metric resolution, task projection, composites, rows and rollup.
+  [`averagingAnalyser.types.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/averagingAnalyser.types.ts)
+  owns the shared accumulator and assessment-score types.
+- [`attemptBaselineSelection.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/attemptBaselineSelection.ts)
+  owns post-accumulation baseline derivation and the shared attempt predicate.
+- [`assignmentSummaryAnalyser.ts`](../../../src/frontend/src/services/dataAnalysis/analysers/assignmentSummaryAnalyser.ts)
+  owns assignment-scoped summary analysis.
+- [`buildTaskKey`](../../../src/frontend/src/services/dataAnalysis/taskKey.ts)
+  owns definition-scoped task-key construction; analysers, heatmap adapters and
+  preview lookup consume that helper.
 
 ## Metadata refresh task and persistence
 
-The synchronous `DataAnalysisService` and pure analysers remain free of I/O.
-`postAnalysis/refreshABClassMetadata.ts` accepts the shared `PostAnalysisContext`
-from `postAnalysis.zod.ts` — successful averaging context plus unsliced class data —
-and never persists display results or display weightings. It declares no narrowed
-task-local context type, so task input and lifecycle validation share one contract.
-It is the only descriptor built by `createPostAnalysisTaskDescriptors` in
-`postAnalysis/postAnalysisTasks.ts`. The generic context/outcome schemas, ordered runner and shared
-`hooks/usePostAnalysisTasks.ts` own that lifecycle.
-Both averaging surfaces enter through `hooks/usePagePostAnalysisTasks.ts`. The class page's
-`usePagePostAnalysisTasks` passes the complete unsliced class, live definition partials and the
-successful averaging result, or `null` when the surface is not ready, and forwards the committed
-class ID. The Heatmaps surface's `usePagePostAnalysisTasksForClasses` builds one context per
-analysed class from `useHeatmapsAnalysis`'s entries and forwards the committed `classIds`. On the
-standalone Heatmaps surface the selected assignments drive display only; metadata calculation
-always uses every class assignment. The task never writes descriptive summary results; test coverage is
-documented in [Frontend Testing](frontend-testing.md#post-analysis-metadata-browser-and-node-integration-coverage).
+[`refreshABClassMetadata.ts`](../../../src/frontend/src/services/dataAnalysis/postAnalysis/refreshABClassMetadata.ts)
+owns the metadata refresh hand-off.
+[`postAnalysisTasks.ts`](../../../src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisTasks.ts)
+owns the production descriptor factory and source-version identity;
+[`postAnalysis.zod.ts`](../../../src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysis.zod.ts)
+owns the shared context and outcome shapes.
 
-`postAnalysis/metadataProjection.ts` owns pure freshness, score projection and
-rolling merge. Every candidate source timestamp must be canonical UTC; newest
-selection breaks equal-time ties by assignment ID ascending. Empty classes,
-equal stored target ID/time and sources older than stored recent history skip;
-skip reasons are compile-time pinned to `MetadataRefreshSkipped`, so the outcome
-schema cannot silently omit a reason. This is an **assignment-version cache**, not
-an assessment-completion signal:
-scores, live weighting, definitions or roster changes alone do not refresh an
-unchanged timestamp. No polling or backfill exists.
+[`metadataProjection.ts`](../../../src/frontend/src/services/dataAnalysis/postAnalysis/metadataProjection.ts)
+owns freshness decisions, source ordering, score projection and rolling merge.
+[`NonNullableABClassMetadataSchema`](../../../src/frontend/src/services/abClass/abClassMetadata.zod.ts)
+owns the write shape. [`abClassMetadataService.ts`](../../../src/frontend/src/services/abClass/abClassMetadataService.ts)
+owns the queued metadata writer.
 
-For changed candidates, `services/abClass/abClassMetadataService.ts` reserves the
-existing `classesBulkMutation` lane (`CLASSES_BULK_MUTATION_JOB_NAME`, exported by
-`abClassMutationService.ts`) before a fresh validated `getABClass` read.
-It bypasses query cache, reselects the target and repeats the gate. Missing
-classes fail rather than being recreated. All fresh assignments must resolve
-against the supplied live definition partials before calculation.
+### Refresh execution flow
 
-The writer makes one `analyseClassSummary()` call with the unchanged analysis input
-and the target plus newest assignments supplied as options. The single-owner
-`ClassSummaryAnalyser` internally composes `AveragingAnalyser`, pins the all-tasks
-basis to absolute, derives one whole-class baseline and reuses its task keys for each
-isolated recent assignment, so instance-level evidence stays separated without a
-second writer call.
-It projects weighted overall directly without rounding, preserving numbers,
-`N`, `E` and `excluded`. Initial null metadata gets complete class averages and
-one recent entry; subsequent writes replace the same instance or append one,
-stably sort newest first and cap at three, with the final count narrowed to the summary's own recent-assignment count when that is smaller. Equal-time entries retain their positions.
-The merged replacement validates through `NonNullableABClassMetadataSchema`, so the
-write path has no nullable-union branch. Source time is copied exactly; the supplied
-summary clock is read only after successful calculations when preparing a changed write.
+`refreshABClassMetadata(context: PostAnalysisContext, now: () => string)` consumes the shared
+lifecycle type directly and declares no task-local context type. It passes `classFull` to the
+cheap freshness gate and forwards `assignmentDefinitionPartials` plus the class identity to the
+reserved-slot writer, which re-reads and recomputes from the complete unsliced class.
+`averagingResult` authorises invocation but is never reparsed or persisted as display scores.
 
-The update contains only `classId` and complete metadata, reuses the mutation
-schema and parses the actual class-partial response. In-slot network execution
-uses `callApi`, never a nested queued wrapper. The reservation covers the whole
-read/recheck/calculate/merge/write: concurrent owners in this session see prior
-writes on their next fresh read, preserving rolling history and skipping duplicate
-versions. It is **not a cross-session lock**. Failures propagate and release the
-lane; no task retry, rollback or production data repair is added.
+`refreshABClassMetadata(context, now: () => string): Promise<RefreshOutcome>` performs
+the cheap complete-class timestamp gate before enqueueing.
+`refreshABClassMetadataInQueue(input, now: () => string): Promise<RefreshOutcome>` owns
+the full `CLASSES_BULK_MUTATION_JOB_NAME` (`classesBulkMutation`) reservation: fresh validated
+read → target/freshness recheck → all-assignment live-definition coverage → one
+`analyseClassSummary(input, { target, recentAssignments })` call → summary-to-metadata merge →
+validated whole update → real partial-response parse. The lane constant is exported once from
+`src/frontend/src/services/abClass/abClassMutationService.ts` and imported by `src/frontend/src/services/abClass/abClassMetadataService.ts`, so both queued mutation
+wrappers and the reserved-slot writer share one lane symbol; no import cycle exists. The queue,
+transport, projection and persistence owners are imported directly, without a facade or second queue.
+
+No-op decisions skip calculation, writes, the clock and network access; the cheap gate stays
+local. Every candidate partial timestamp must use the UTC ISO format; selection is timestamp
+descending then assignment ID ascending via `localeCompare`. Equal stored ID/timestamp
+returns `unchanged` first; otherwise older than its matching entry or any stored recent entry
+returns `staleSource`. Equal timestamps on different IDs remain eligible; score, weighting,
+definition and roster-only changes do not make a source fresh. The three task-owned
+reasons are compile-time pinned in `src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysis.zod.ts`: `SKIPPED_REASONS` is declared with
+`satisfies readonly MetadataRefreshSkipped['reason'][]`, and its single tuple feeds the skipped
+result enum reused by both task-result and outcome schemas. Reason drift therefore fails
+compilation instead of turning a legitimate no-op into a lifecycle parse failure.
+
+The successful display result is never the persistence oracle. The writer adds no
+calculation: it builds the unchanged `AveragingAnalyserInput` from the fresh class read with
+`{ classIds: [classId], analysisMode: 'absolute' }` as filter, then supplies the freshness
+decision's target and the newest three fresh-class assignments (newest-first) as options to a
+single `analyseClassSummary()` call. The `ClassSummaryAnalyser` owns all calculation, including
+baseline selection and isolated per-assignment scores.
+
+### Summary-to-metadata projection
+
+`mergeClassMetadata(previous: ABClassMetadata, summary: ClassSummary, summaryUpdatedAt: string)`
+maps all five metadata fields from the summary: `classAverages` and `baselineAverages` from the
+summary's class averages plus the summary clock, `allTaskStandings` (always non-null) and
+`baselineStandings` (null when baseline is unavailable) from the corresponding standings, and
+`recentAssignments` from the rolling history. Analyser-native `MetricResult` values are converted
+through `projectAverageScores()`:
+
+| `MetricResult.state` | Metadata `AverageScore`   | Notes                                                                                         |
+| -------------------- | ------------------------- | --------------------------------------------------------------------------------------------- |
+| `computed`           | `metric.value` (`number`) | Preserve zero and fractions without rounding; shared metadata validation requires finite 0–5. |
+| `notAttempted`       | `'N'`                     | Never substitute zero.                                                                        |
+| `error`              | `'E'`                     | Distinct from N and excluded.                                                                 |
+| `excluded`           | `'excluded'`              | Explicit mapping from the analyser's `value: null`; metadata metric null is invalid.          |
+
+Both the emitted `recentAssignments` and every standing's `recentAssignmentScores` are trimmed to
+one common count, newest-first: the smaller of the persisted history length and the summary's own
+`recentAssignments.length`. When stored history is longer, it is narrowed to the summary's score
+count; when the summary has more scores, the score arrays are trimmed to the history length. This
+keeps `recentAssignments.length` equal to every standing's `recentAssignmentScores.length`, as the
+persisted schema requires, without fabricating score data. History is still taken from the previous
+snapshot plus the summary target and is never seeded from the summary's three assignments.
+
+The exact source timestamp, summary clock, stable immutable rolling-three merge and
+`{ classId, metadata }` update are owned by
+[ABClass — metadata writer](../data-shapes/abclass.md#metadata-writer-projection-and-task).
+The rolling merge validates through the non-nullable `NonNullableABClassMetadataSchema` and
+returns `NonNullable<ABClassMetadata>`, so the write path has no nullable-union branch;
+`UpdateABClassRequestSchema` validates the whole replacement.
+
+Failures reject rather than returning a `failed` outcome: calculation/validation/read/write
+failures propagate and not-found is not an upsert. The shared runner records them as individual
+failed outcomes, separately from the task's `RefreshOutcome` union; a response-parse failure can
+reject after a backend write without producing the saved variant. `confirmedPersistence` records
+the confirmed save, not query-refresh success.
+
+The derived execution-contract shapes (`MetadataRefreshInput`, `MetadataRefreshSkipped`,
+`MetadataRefreshDecision`, `RefreshOutcome`) are documented in
+[Frontend Data Analysis Response § Metadata refresh execution contracts](../data-shapes/frontend-data-analysis-response.md#metadata-refresh-execution-contracts).
 
 The metadata-refresh analysis boundary is documented in
-[Synthetic Test Data](../testing/synthetic-test-data.md#metadata-refresh-analysis-boundaries).
+[Metadata refresh analysis boundaries](../testing/synthetic-test-data.md#metadata-refresh-analysis-boundaries).
 
 ## Shared post-analysis lifecycle and extension
 
-`hooks/usePostAnalysisTasks.ts` is the canonical shared extension point for both
-averaging surfaces, not a metadata-specific effect. Import actual owners directly;
-do not introduce a frontend facade or barrel. The hook validates the successful
-context after commit: complete unsliced class, live definition partials and a
-matching-class averaging result. Pass null when there is no successful context;
-descriptive summaries remain read-only. The required third argument is the class ID
-that owns feedback lifetime, independently of that readiness.
+[`usePostAnalysisTasks.ts`](../../../src/frontend/src/hooks/usePostAnalysisTasks.ts)
+is the shared extension point for both averaging surfaces. Import actual owners
+directly rather than adding a facade or barrel. The module owns context
+validation, attempt identity, replay, cleanup and feedback lifetime; feedback
+lifetime follows the committed class identity independently of analysis
+readiness.
 
-`hooks/usePagePostAnalysisTasks.ts` owns the page-level eligibility gates. The
-single-class `usePagePostAnalysisTasks` forms and memoises one context only when the
-surface is `ready` and the complete class, live definitions and successful averaging
-result are all non-null; otherwise it passes `null`. It creates the descriptor list
-once per mount with a mount-scoped clock and forwards the supplied class ID unchanged.
-The multi-class `usePagePostAnalysisTasksForClasses` builds one context per
-analysed-class entry, in selected-class order, only when the surface is `ready` and
-the definitions are non-null; it forwards the committed class-ID set and creates its
-own descriptor list once per mount from the same factory. Feature hooks call these
-wrappers directly and do not build their own context, descriptor list or status alias.
+[`usePagePostAnalysisTasks.ts`](../../../src/frontend/src/hooks/usePagePostAnalysisTasks.ts)
+owns page-level eligibility and context/descriptor memoisation. Feature hooks
+call its single-class and multi-class wrappers directly.
+[`runPostAnalysisTasks.ts`](../../../src/frontend/src/services/dataAnalysis/postAnalysis/runPostAnalysisTasks.ts)
+owns descriptor validation, ordered execution and failure isolation.
 
-The class page's `useClassPageData` calls the single-class wrapper with its selected
-class ID. `useHeatmapsPageData` calls the multi-class wrapper with the analysed
-entries from `useHeatmapsAnalysis` and its committed `selection.classIds`; the entries
-exclude failed and zero-instance classes upstream, and the committed set is
-independent of readiness so feedback lifetime follows the teacher's selection. Both
-wrappers own their context memos and once-per-mount descriptor lists,
-so ordinary rerenders keep the same context and task-list references. Never rebuild
-the context object per render: an unstable object re-attaches the effect each render
-and was observed in a browser run to produce an attach/publish loop once cache
-updates landed. The memo is the loop guard; metadata freshness is not a global
-eligibility gate for other tasks.
-
-`runPostAnalysisTasks.ts` accepts a readonly ordered descriptor list, rejects empty
-or duplicate IDs before execution (an empty list is valid), and awaits each task
-in order. Each task owns eligibility. A thrown/rejected task or invalid outcome
-becomes an individually failed outcome; later independent tasks still run. Errors
-are normalised/logged through existing helpers, with transport correlation when
-available. Serialisable outcome data stays separate from local `Error` and
-callback handles; none of these execution handles is sent to GAS.
-
-The hook remembers attempt promises by task ID and optional `getAttemptKey(context)`
-for the entire mount, including class navigation and failures. Without that key,
-the original successful context object's identity is the attempt key. StrictMode
-replay reattaches to pending promises rather than dropping completion or starting
-duplicate work. Cleanup suppresses stale state publication; it does not abort
-active work, cancel queued writes or prevent later descriptors in that work from
-finishing.
-
-Metadata source identity is shared rather than reimplemented per consumer.
-`compareAssignmentNewestFirst` in `metadataProjection.ts` orders canonical
-assignments newest first with ascending assignment ID as the equal-time
-tie-break; canonical target selection and metadata diagnostics use it.
-`sourceVersionSignature` in `postAnalysisTasks.ts` performs no sorting. It
-serialises the supplied assignment ID/time pairs, retaining raw values and input
-order, and `REFRESH_AB_CLASS_METADATA_TASK_ID` is the single task-ID constant used by
-the descriptor, feedback, invalidation and diagnostics. The metadata descriptor keys
-class plus the newest canonical assignment's source signature. When source timestamps
-are not canonical, the task-owned signature keeps the raw assignment ID/time identity
-so validation fails inside that task without blocking independent work. Diagnostics
-reuse the comparator only for canonical candidates after their own non-throwing
-validity filter. The same version is attempted once per mount even
-after failure; a new source key or remount permits another attempt. This is not a
-global freshness gate for future tasks. The descriptor factory receives the clock
-and builds descriptors without reading it; only preparing a changed metadata write
-reads that clock. Confirmed saves become
-`succeeded` with `confirmedPersistence: true` before the hook completes required
-invalidation. The cached attempt includes both refresh settlements, so replay and
-metadata-only cache changes repeat neither the write nor invalidation.
-
-`hooks/postAnalysisInvalidation.ts` invalidates detail and list after confirmed
-metadata persistence only. A refresh failure becomes a failed outcome retaining
-`confirmedPersistence: true` and a separate local Error; later independent tasks
-still run. See the [query contract](frontend-react-query-and-prefetch.md#post-analysis-metadata-invalidation).
-
-`hooks/postAnalysisFeedback.ts` owns metadata warnings independently of effect
-reattachment and analysis readiness. Its `navigate(committedClassIds)` is set-aware: a class
-leaving the committed selection destroys only that class's notices, and the remaining classes
-keep theirs. Notification identity, dismissal memory, committed-class ownership and the required
-host are owned by the
+[`postAnalysisInvalidation.ts`](../../../src/frontend/src/hooks/postAnalysisInvalidation.ts)
+owns invalidation after confirmed metadata persistence; see the
+[query contract](frontend-react-query-and-prefetch.md#post-analysis-metadata-invalidation).
+[`postAnalysisFeedback.ts`](../../../src/frontend/src/hooks/postAnalysisFeedback.ts)
+owns metadata warning identity and dismissal independently of effect
+reattachment; see the
 [warning and diagnostic contract](frontend-logging-and-error-handling.md#post-analysis-metadata-failures).
-Two lifecycle rules stay here: effect cleanup suppresses stale state publication only,
-so detached work can still finish and invalidate queries, and unmount disposal tolerates
-synchronous StrictMode replay.
+
+### Context validation and null handling
+
+The hook parses non-null context after commit before any task starts. The runner accepts a
+trusted typed context and does not independently parse it. Passing `null` to the hook
+explicitly requests no work and clears published outcomes. A `null` context for the
+unchanged `selectedClassId` indicates analysis readiness only, not class departure: it
+clears published outcomes but leaves feedback ownership and a pending same-class attempt
+intact. The hook publishes pending with a separate null Error before awaiting each ordered
+result.
+
+### Attempt identity and ownership
+
+`src/frontend/src/hooks/usePostAnalysisTasks.ts` owns one `PostAnalysisOwner` per mount, backed by
+`Map<string, Map<string | PostAnalysisContext, Promise<PostAnalysisTaskOutcome>>>`.
+The hook requires three arguments: `context`, `tasks`, and `selectedClassId`
+(`string | null`). The first key is task ID. Keyed tasks supply the second key; unkeyed tasks
+use the **original input context object's identity**, not its freshly parsed copy. Unkeyed
+tasks are therefore independent of metadata source versions.
+
+- Metadata's key is JSON of classId plus newest target assignmentId/updatedAt, or
+  `noAssignments`. It computes selection with metadata set to null, ignoring stored
+  metadata, scores and live weightings. Invalid candidate timestamps instead key by
+  classId and the raw assignment ID/time list in supplied order, letting the task fail
+  normally without blocking independent tasks.
+- Key-function failure is routed through the runner as a task failure and cached using
+  input-object identity. Every settled outcome, including failure, stays cached for this
+  mount; new source keys, new unkeyed context objects or a remount permit another attempt.
+- Class ownership is committed by a separate `navigate(committedClassIds)` effect, not by
+  `attach`; the committed set owns feedback generations, so a class leaving the set invalidates
+  its late feedback while the remaining classes keep theirs. The class page passes
+  `[selectedClassId]` (or `[]`), and the Heatmaps surface passes its selected `classIds`, so a
+  blocking detail refetch cannot be mistaken for navigation.
+- Outcomes are published incrementally as each task settles, and remain in descriptor order.
+- Same-version work from distinct mounts relies on the writer's fresh in-lane recheck.
+- Both averaging surfaces enter through `src/frontend/src/hooks/usePagePostAnalysisTasks.ts`: the class page calls
+  the single-class `usePagePostAnalysisTasks`, and the Heatmaps surface calls the multi-class
+  `usePagePostAnalysisTasksForClasses`. Both memoise their context inputs and create the
+  descriptor list once per mount. The feature hooks keep no per-feature context, descriptor list
+  or status alias.
+
+### Runner, descriptor and diagnostics behaviour
+
+The runner validates the awaited result **before** constructing outcome data with
+the authoritative descriptor-owned `taskId`. Returning pending/failed is a parse
+failure: the runner records failed data with a non-null local Error and continues
+later independent tasks.
+
+`runPostAnalysisTasks(context, tasks)` takes a readonly ordered descriptor list, validates
+IDs, awaits each task, validates its result before adding descriptor-owned taskId and retains each
+failure without blocking later independent tasks. Throws, rejections and result-parse
+failures become failed outcomes. `src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisDiagnostics.ts` owns the shared bounded
+diagnostic: taskId/classId, optional newest source assignmentId for metadata (ordered
+by the shared `compareAssignmentNewestFirst` comparator), optional `confirmedPersistence: true`
+on post-save refresh failures, and available
+`ApiTransportError` requestId/errorCode. Task-owned diagnostics stay bounded to those
+identifiers, separate from the transport parameter/debug and response-preview diagnostics.
+
+`src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisTasks.ts` → `createPostAnalysisTaskDescriptors(now: () => string)` returns the
+stable descriptor list containing only `refreshABClassMetadata`. Creating descriptors starts no
+work; the injected clock remains read only when preparing an actual changed write. The
+descriptor maps writer `saved` to `{ status: 'succeeded', confirmedPersistence: true }`,
+forwarding skipped results unchanged; the writer's returned `classPartial` is not included in
+lifecycle outcome data. The same module exports `REFRESH_AB_CLASS_METADATA_TASK_ID` as the
+single task-ID constant consumed by feedback, invalidation and diagnostics, and
+`sourceVersionSignature(assignments)` as the shared raw ID/time identity, preserving
+supplied values and order, used by both the metadata attempt key and the unkeyed
+feedback fallback. Newest-first ordering is owned once by
+`compareAssignmentNewestFirst` in `src/frontend/src/services/dataAnalysis/postAnalysis/metadataProjection.ts` and applies to metadata
+target selection and diagnostics, not to source serialisation.
+
+### Confirmed persistence and refresh settlement
+
+Owner: `src/frontend/src/hooks/postAnalysisInvalidation.ts` → `completePostAnalysisInvalidation`.
+Only `refreshABClassMetadata` with succeeded data and `confirmedPersistence: true` proceeds
+to invalidation; skipped, failed and unconfirmed outcomes pass through unchanged. The two
+required invalidations (`queryKeys.abClass(classId)` and `queryKeys.classPartials()`), their
+settlement handling and the no-imperative-read rule are owned by the
+[query contract](frontend-react-query-and-prefetch.md#post-analysis-metadata-invalidation);
+the bounded refresh-failure diagnostic is owned by the
+[logging contract](frontend-logging-and-error-handling.md#post-analysis-metadata-failures).
+
+If either required refresh rejects, the attempt settles as
+`{ data: { taskId, status: 'failed', confirmedPersistence: true }, error }`, retaining the
+first normalised refresh Error locally. Save confirmation is not withdrawn and the successful
+display analysis is not replaced by this task failure. This extension affects only lifecycle
+outcome data and bounded diagnostics, not task returns, writer `RefreshOutcome`, or any wire
+shape.
+
+### Feedback ownership and safe copy
+
+Owner: `src/frontend/src/hooks/postAnalysisFeedback.ts` → `PostAnalysisFeedback`, using the required existing
+`App.useApp().notification` host. Only a mounted metadata failed outcome for a class in the
+committed selection offers a warning; the two warning variants, their exact copy, host usage,
+persistence, dismissal and diagnostic behaviour are owned by the
+[logging contract](frontend-logging-and-error-handling.md#post-analysis-metadata-failures).
+
+Warning identity is JSON of mount-owned React `useId`, the owning classId, taskId and source
+identity. Keyed tasks use their attempt key; the unkeyed fallback uses the raw assignment ID/time
+list in supplied order. Shown-key memory lasts the mount, including after dismissal or
+navigation, so same-version effect replay does not reopen a notice. Closing removes only
+visible-key ownership; a class departing the committed selection and actual unmount destroy only
+this owner's visible keys for the departed classes. Notification hosts, callback/clock handles,
+React mount IDs, Maps/Sets and technical Errors stay local and have no serialised
+persistence/transport representation.
+
+### Multi-class page lifecycle
+
+The page-level lifecycle runs one context per analysed class. The Heatmaps surface uses the
+multi-class form; the class page keeps the single-class form described above.
+
+- `usePostAnalysisTasks` keeps its single-context signature and flat `{ outcomes }` return.
+- `usePostAnalysisTasksForClasses(contexts, committedClassIds, tasks)` (owner
+  `src/frontend/src/hooks/usePostAnalysisTasksForClasses.ts`) returns
+  `{ outcomesByClassId: ReadonlyMap<string, readonly PostAnalysisTaskOutcome[]> }` and acquires
+  `queryClient`/`notification` internally. Both hooks share one mount-owned session
+  (`usePostAnalysisSession`); the single form delegates with a one-element array, or an empty one
+  for a `null` context.
+- `PostAnalysisOwner.attachAll(entries, tasks, queryClient, notification)` starts every entry and
+  every descriptor together, so one class never waits for another and class writes may overlap
+  inside one attach effect; the `classesBulkMutation` lane still serialises the writes themselves.
+  A task's unexpected rejection is isolated and logged with that class's ID, so sibling tasks and
+  later classes still run. The single `attach` delegates to it with one entry.
+- `PostAnalysisFeedback.navigate(committedClassIds)` destroys notices for classes absent from the
+  set and leaves the rest untouched; a notice key includes the owning `classId`. The matching
+  generation teardown belongs to `PostAnalysisOwner.navigate`, which calls the feedback owner
+  after dropping the absent classes' generations. Dismissal memory lasts the mount, so a class
+  that returns does not reopen a dismissed notice.
+- `usePagePostAnalysisTasks` keeps its single-class signature. The multi-class
+  `usePagePostAnalysisTasksForClasses(status, analysedClasses, assignmentDefinitionPartials, selectedClassIds)`
+  takes `ReadonlyArray<{ classFull; averagingResult }>` in selected-class order, builds one context
+  per entry when `status === 'ready'` and the definitions are non-null, and delegates to the multi
+  hook. `useClassPageData` is unchanged.
+- A loaded class with no selected-definition instance forms no context and therefore triggers no
+  refresh.
 
 ### Register another task
 
-Add a descriptor to `createPostAnalysisTaskDescriptors` in its intended order. For
-example, after implementing a real task owner, registration has this shape
-(illustrative only; no second production task is shipped):
+Add a descriptor to
+[`createPostAnalysisTaskDescriptors`](../../../src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisTasks.ts)
+in its intended order. [`PostAnalysisTaskDescriptor`](../../../src/frontend/src/services/dataAnalysis/postAnalysis/runPostAnalysisTasks.ts)
+owns the descriptor shape.
 
-```typescript
-const descriptor: PostAnalysisTaskDescriptor = {
-  id: 'newIndependentTask',
-  run: runNewIndependentTask,
-  getAttemptKey: getNewIndependentTaskSourceKey,
-};
-```
-
-- Give the task a stable unique non-empty ID and a typed `run(context)` owner.
-  Return a supported success/skip result or throw; do not swallow failures.
-- Keep eligibility and source-key semantics in that task. Omit `getAttemptKey`
-  only when each new successful context object should permit work. Do not reuse
-  metadata freshness as another task's eligibility rule.
-- Keep the descriptor list and context stable across ordinary rerenders. Add the
-  descriptor to the shared factory, not separate feature effects or per-consumer lists.
-- Register only independent work: ordering is not a dependency graph or retry
-  policy. Reuse existing transport/queue and schema owners for persistence.
-- Add runner and hook tests for ordering, failure isolation and the new task's
-  key/eligibility contract. See [Frontend Testing](frontend-testing.md#shared-post-analysis-lifecycle-tests).
+- Give the task a stable, unique, non-empty ID and a typed `run(context)` owner.
+  Return a supported result or throw; do not swallow failures.
+- Keep eligibility and source-key semantics in the task. Omit `getAttemptKey`
+  only when each new successful context object should permit work.
+- Keep the descriptor list and context stable across ordinary rerenders.
+  Register shared work in the factory, not in separate feature effects.
+- Register independent work only. Descriptor order does not express dependencies
+  or retries; reuse the existing transport, queue and schema owners.
+- Add runner and hook tests for ordering, failure isolation and the task's
+  key/eligibility contract. See
+  [Frontend Testing](frontend-testing.md#shared-post-analysis-lifecycle-tests).

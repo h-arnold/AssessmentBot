@@ -114,54 +114,65 @@ Script Properties), `checkAccess()` performs the atomic bootstrap claim: the fir
 interactive caller — one whose server-resolved email is non-blank — is committed as the sole
 admin in a single locked write that stores only auth fields (`authMode: 'scriptProperties'`,
 the caller as the sole `admin`, `authRevision: '1'`); default seeding is deliberately skipped
-so non-auth getters fall back to `DEFAULTS`. The claim re-checks freshness inside the lock, so
-a concurrent writer wins and the loser retries fail-closed. A blank-identity caller or a
+so non-auth getters fall back to `DEFAULTS`. The claim re-checks freshness before entering
+the locked write and again inside the lock, so a concurrent writer that committed
+configuration first is never overwritten. The two caller paths then diverge on a claim
+failure: the protected `checkAccess` path denies fail-closed (a later request may retry the
+claim), while the gate-exempt `getApplicationAccess` path re-checks freshness and, when a
+competing writer has already committed a valid configuration, falls through and resolves
+access from that new state instead of denying. A blank-identity caller or a
 trigger-execution caller (`neverClaim: true`) is denied without claiming. Any existing
 configuration — however empty, blank or malformed — is **not** a fresh install and never
 bootstraps; invalid or present configuration denies access fail-closed. The bounded claim is
-an accepted trade-off — see [accepted-risks.md](./accepted-risks.md) risk 3.
+an accepted trade-off — see
+[accepted-risks.md § First interactive caller claims admin on a fresh install](./accepted-risks.md#first-interactive-caller-claims-admin-on-a-fresh-install).
 
 ## Role delivery and access status
 
 - `AuthService.checkAccess()` returns `{ allowed, role? }` — the access decision plus the
   application role when allowed.
 - `AuthService.resolveApplicationAccess()` powers the gate-exempt `getApplicationAccess`
-  endpoint and returns the richer status shape defined in
-  [Contract: AuthUsers](../data-shapes/auth-users.md):
-
-  ```text
-  { allowed, role, email, reason }
-  ```
-
-  where `reason` is one of `ok`, `freshInstall`, `brokenConfig`, or `denied`. The transport
-  never exposes the resolved provider or an `'unconfigured'` reason; a genuinely fresh install
-  surfaces as `freshInstall` so the frontend can prompt the first caller to claim admin, and
-  any broken configuration surfaces as `brokenConfig` so the frontend can show a clear,
-  non-blaming recovery message.
+  endpoint and returns the access-status shape owned by
+  [Contract: AuthUsers § getApplicationAccess](../data-shapes/auth-users.md#getapplicationaccess-gate-exempt-all-callers).
+  The transport never exposes the resolved provider or an `'unconfigured'` reason. On a
+  genuinely fresh install the first eligible interactive caller is claimed automatically and
+  receives `reason: 'ok'` with the claimed admin role in the same call; `reason: 'freshInstall'`
+  is returned only for the non-claimable blank-identity case, which the frontend renders as
+  the blocking "Application not configured" identity-resolution state
+  (`ApplicationAccessBlockingResult` in `src/frontend/src/features/auth/AuthGateStates.tsx`) —
+  not a claim-admin prompt. Broken configuration surfaces as `brokenConfig` so the frontend can
+  show a clear, non-blaming recovery message.
 
 ## The API auth gate
 
 The gate lives in `ApiDispatcher.handle()` (`src/backend/z_Api/z_apiHandler.js`). Its
-placement is deliberate:
+placement is deliberate — the dispatch order is:
 
 1. Request validation (`_isValidRequest`) runs first, so malformed payloads get the
    `INVALID_REQUEST` envelope regardless of the caller.
-2. The auth gate runs **before** the allowlist lookup and `_runAdmissionPhase`. A non-member
-   receives the uniform `FORBIDDEN` response (`API_ERROR_CODE_MAP.FORBIDDEN`, `'Access denied.'`)
-   and cannot distinguish `UNKNOWN_METHOD` from an existing method: the allowlist lookup runs
-   only for authorised callers.
-3. Denied requests consume no lock capacity and are not counted against the rate limit, so
-   callers outside the authorised set cannot exhaust those budgets.
+2. Debug logging of the request runs next (gated by `ABLogger.debug`).
+3. `AuthService.checkAccess(...)` runs **before** the allowlist lookup — with
+   `bypassCache: true` for the two admin-required methods, whose returned role is checked in
+   the same gate. A non-member (or a non-`admin` role on an admin-required method) receives
+   the uniform `FORBIDDEN` response (`API_ERROR_CODE_MAP.FORBIDDEN`, `'Access denied.'`) and
+   cannot distinguish `UNKNOWN_METHOD` from an existing method.
+4. The allowlist lookup (`ALLOWLISTED_METHOD_HANDLERS`) runs only for authorised callers.
+5. `_runAdmissionPhase` then acquires the lock, prunes stale entries and tracks the request —
+   it does not resolve access.
+
+Denied requests consume no lock capacity and are not counted against the rate limit, so
+callers outside the authorised set cannot exhaust those budgets.
 
 - **Gate-exempt methods.** `hasScriptAuthorisation` runs its OAuth-only handler
   (`() => new ScriptAppManager().isAuthorised()`) so the frontend can tell an _OAuth-scope denial_
   from a _membership denial_. `getApplicationAccess` runs the shared access-resolution path, so
-  the bootstrap claim fires on a fresh install and the first claimable caller receives
-  `reason: 'ok'` with the claimed admin role.
+  the bootstrap claim fires on a fresh install (claim outcome: see _Role delivery and access
+  status_ above).
 - **Admin-required methods.** `getAuthenticationSettings` and `setAuthenticationSettings` are
-  admitted only for an `admin` role resolved in the dispatcher admission phase from a fresh
-  `getApplicationAccess` call. A non-admin receives `FORBIDDEN` before the handler runs; the
-  cache bypass lives in the dispatcher, not in the transport handler.
+  admitted only for an `admin` role: the dispatcher calls `AuthService.checkAccess` with
+  `bypassCache: true` for these two methods and checks the returned role in the same gate
+  (step 3 above). A non-admin receives `FORBIDDEN` before the handler runs; the cache bypass
+  lives in the dispatcher, not in the transport handler.
 - **Error envelope.** `FORBIDDEN` is one of the documented transport error codes
   (see the [transport envelope](../data-shapes/transport-envelope.md)); it is produced
   directly by the gate rather than thrown by a dedicated exception type.
@@ -179,10 +190,10 @@ Three transport endpoints manage and report authentication state. They are regis
 [Contract: AuthUsers](../data-shapes/auth-users.md).
 
 - **`getApplicationAccess`** (gate-exempt) — resolves and shapes the caller's own access
-  status. It performs the fresh-install bootstrap claim and returns the `reason` enum
-  described above. The frontend auth gate (`AppAuthGate`) consumes this `reason` to admit the
-  caller and render the application; the startup warm-up is a post-admission prefetch that does
-  not gate admission.
+  status, performing the fresh-install bootstrap claim (outcome semantics: see _Role
+  delivery and access status_ above). The frontend auth gate (`AppAuthGate`) consumes the
+  `reason` to admit the caller and render the application; the startup warm-up is a
+  post-admission prefetch that does not gate admission.
 - **`getAuthenticationSettings`** (admin-only) — returns `authMode`, `authGroupEmail`,
   `authUsers` and `authRevision`. In `scriptProperties` mode the stored user list and revision
   are returned; in `googleGroups` mode `authUsers` is `[]` and `authRevision` is `null`
@@ -216,7 +227,8 @@ parameters:
   _immediately_ on the next fire, not after the cache TTL. For the Google Groups provider,
   bypassing the read forces a fresh `GroupsApp` lookup on every trigger execution, closing
   the revocation window for background work (an accepted risk, see
-  [accepted-risks.md](./accepted-risks.md) risk 2). The Script Properties provider reads the
+  [accepted-risks.md § Auth revocation latency](./accepted-risks.md#auth-revocation-latency-is-bounded-by-the-six-hour-cache-ttl)).
+  The Script Properties provider reads the
   list fresh on every call regardless, so no cache bypass is needed for it. The refreshed
   allowed result is still written back to the Google Groups cache, so a trigger execution
   refreshes the user's authorisation for subsequent API calls.
@@ -236,20 +248,20 @@ parameters:
 
 Authorisation results for the **Google Groups provider** are cached through the generic
 `CacheManager` (`src/backend/RequestHandlers/CacheManager.js`) to avoid a `GroupsApp`
-round-trip on every call:
+round-trip on every call. The entry contract — key format, shape and TTL — is owned by
+[Contract: AuthCache](../data-shapes/auth-cache.md#persistence). The security-relevant
+behaviour:
 
 - **Only successes are cached.** A cached value is always a grant, so a user _added_ to the
   group is authorised on their very next request, with no wait for expiry.
 - **Bypass semantics.** `bypassCache: true` skips the cache _read_ but still writes the
   refreshed allowed result, so a trigger-execution grant refreshes the API-call grant.
 - **Revocation latency.** A user whose membership is revoked remains authorised for API
-  calls until their cached entry expires — bounded by the six-hour TTL and recorded as an
-  accepted risk (see [accepted-risks.md](./accepted-risks.md) risk 2).
+  calls until their cached entry expires — bounded by the contract TTL and recorded as an
+  accepted risk (see
+  [accepted-risks.md § Auth revocation latency](./accepted-risks.md#auth-revocation-latency-is-bounded-by-the-six-hour-cache-ttl)).
 - **Failure is not a denial of service.** A failed or unreadable cache entry is treated as
   a miss, so the gate re-runs the `GroupsApp` check instead of denying the caller.
-
-The entry contract — key format and TTL — is owned by
-[Contract: AuthCache](../data-shapes/auth-cache.md).
 
 The **Script Properties provider does not cache**: the configured user list is parsed fresh
 on every request, so membership and role changes take effect on the very next call with no
@@ -257,25 +269,44 @@ TTL latency.
 
 ## Audit logging
 
-Every access attempt is audited through `ABLogger` with structured metadata — the caller
-email, the requested method (when supplied) and the group email:
-
-| Event                                        | Level | Emitted by                                                      | Log message                                                                          |
-| -------------------------------------------- | ----- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Grant from cache                             | info  | `GoogleGroupsAuthService.js`                                    | `'AuthService: access granted (cached).'`                                            |
-| Fresh grant                                  | info  | `GoogleGroupsAuthService.js`                                    | `'AuthService: access granted.'`                                                     |
-| Denial (non-member / unlisted / denied role) | warn  | `GoogleGroupsAuthService.js` / `ScriptPropertiesAuthService.js` | `'AuthService: access denied.'`                                                      |
-| Blank identity                               | warn  | `AuthService.js`                                                | `'AuthService: failed to resolve the active user email.'`                            |
-| Fresh-install claim (interactive)            | info  | `AuthService.js`                                                | `'AuthService: fresh install claimed; caller granted admin.'`                        |
-| Fresh-install, no claim (trigger/blank)      | info  | `AuthService.js`                                                | `'AuthService: fresh install detected but trigger execution never claims an admin.'` |
-| Broken configuration                         | error | `AuthService.js`                                                | `'AuthService: broken authentication configuration denies access.'`                  |
-| Group lookup failure                         | error | `GoogleGroupsAuthService.js`                                    | `'AuthService: group lookup failed.'`                                                |
-
-The audit trail is the primary operational signal for the threat model's
-"Workspace-domain users outside the authorised set" actor: repeated warn-level denials from a
-specific email are visible in the script's execution logs. Logging policy forbids
-secrets in log output and mandates `ABLogger` for all backend code — see
+AuthService access attempts are audited through `ABLogger` with structured metadata. The
+tables below summarise the auth-specific events by emitting provider and outcome; they are
+not exhaustive, and the metadata columns list the fields emitted for each event. The
+governing logging policy is owned by
 [backend-logging-and-error-handling.md](../backend/backend-logging-and-error-handling.md).
+`groupEmail` metadata appears only in Google Groups provider events; the Script Properties
+provider's grant and denial events carry no `groupEmail` field.
+
+**Google Groups provider** (`GoogleGroupsAuthService.js`):
+
+| Event                             | Level | Log message                               | Metadata                                 |
+| --------------------------------- | ----- | ----------------------------------------- | ---------------------------------------- |
+| Grant from cache                  | info  | `'AuthService: access granted (cached).'` | email, method, groupEmail, allowed, role |
+| Fresh grant                       | info  | `'AuthService: access granted.'`          | email, method, groupEmail, allowed, role |
+| Denial (non-member / denied role) | warn  | `'AuthService: access denied.'`           | email, method, groupEmail, allowed       |
+| Group lookup failure              | error | `'AuthService: group lookup failed.'`     | email, groupEmail, err                   |
+
+**Script Properties provider** (`ScriptPropertiesAuthService.js`):
+
+| Event                    | Level | Log message                      | Metadata                     |
+| ------------------------ | ----- | -------------------------------- | ---------------------------- |
+| Fresh grant              | info  | `'AuthService: access granted.'` | email, method, allowed, role |
+| Denial (unlisted caller) | warn  | `'AuthService: access denied.'`  | email, method, allowed       |
+
+**Base `AuthService`** (`AuthService.js`):
+
+| Event                                           | Level | Log message                                                                          | Metadata                  |
+| ----------------------------------------------- | ----- | ------------------------------------------------------------------------------------ | ------------------------- |
+| Blank identity                                  | warn  | `'AuthService: failed to resolve the active user email.'`                            | email, method             |
+| Fresh-install claim (interactive)               | info  | `'AuthService: fresh install claimed; caller granted admin.'`                        | email, method, role       |
+| Fresh install, trigger execution (`neverClaim`) | info  | `'AuthService: fresh install detected but trigger execution never claims an admin.'` | email, method, neverClaim |
+| Broken configuration                            | error | `'AuthService: broken authentication configuration denies access.'`                  | email, method, reason     |
+
+Blank identity and `neverClaim` are distinct paths: a blank identity returns through the
+warn-level failed-email path before any claim is attempted; `neverClaim` reaches the claim and
+is refused there. The audit trail is the primary operational signal for the threat model's
+"Workspace-domain users outside the authorised set" actor — repeated warn-level denials from
+a specific email are visible in the script's execution logs.
 
 ## Configuration protection
 
@@ -288,7 +319,8 @@ secrets in log output and mandates `ABLogger` for all backend code — see
   (`src/backend/ConfigurationManager/01_configKeysAndSchema.js`) rejects clearing a stored
   value: blank input while a non-blank value is stored throws
   `'Auth Group Email cannot be cleared once set.'` A different non-blank email remains allowed;
-  the lockout risk and recovery path are in [accepted-risks.md](./accepted-risks.md) risk 4.
+  the lockout risk and recovery path are in
+  [accepted-risks.md § No self-membership verification](./accepted-risks.md#no-self-membership-verification-when-saving-the-auth-group-email).
 - **Frontend mirror.** The compulsory-once-set rule is enforced in the Authentication tab's
   `useAuthenticationSettings` hook
   (`src/frontend/src/features/settings/authentication/useAuthenticationSettings.ts`), which
@@ -304,9 +336,10 @@ secrets in log output and mandates `ABLogger` for all backend code — see
 - **Admin lockout recovery.** There is no self-membership verification on save, so an admin
   can save a group they do not belong to and lock everyone out of the UI. Recovery is by
   hand-editing the script's Script Properties to correct or remove `authGroupEmail`; the same
-  path can seed or repair the `scriptProperties` provider when the UI is unreachable (see the
-  release notes for the literal values). The full treatment is in
-  [accepted-risks.md](./accepted-risks.md) risk 4.
+  path can seed or repair the `scriptProperties` provider when the UI is unreachable. Current
+  literal values are owned by the [AuthUsers persistence contract](../data-shapes/auth-users.md#persistence)
+  and [bootstrap contract](../data-shapes/auth-users.md#bootstrap-fresh-install). The full treatment is in
+  [accepted-risks.md § No self-membership verification](./accepted-risks.md#no-self-membership-verification-when-saving-the-auth-group-email).
 
 > **Recommended operational practice:** on a genuinely fresh install the first interactive
 > caller with a resolvable identity becomes administrator automatically. Configure the
@@ -314,7 +347,7 @@ secrets in log output and mandates `ABLogger` for all backend code — see
 
 > **Recommended operational practice:** before saving an `authGroupEmail`, confirm the group
 > and your own membership. Recovery is documented in
-> [accepted-risks.md](./accepted-risks.md) risk 4.
+> [accepted-risks.md § No self-membership verification](./accepted-risks.md#no-self-membership-verification-when-saving-the-auth-group-email).
 
 ## Frontend auth surfaces
 
@@ -394,5 +427,5 @@ provider but does not fail the shell closed or block admission.
   the auth service depends on
 - [Backend logging and error handling](../backend/backend-logging-and-error-handling.md) —
   logging policy that governs the audit trail
-- [src/backend/AGENTS.md](../../../src/backend/AGENTS.md) §7 — the `AuthService`
-  singleton contract for backend development
+- [Backend authentication and deployment guidance](../../../src/backend/AGENTS.md#7-authentication-and-deployment) —
+  the `AuthService` singleton contract for backend development

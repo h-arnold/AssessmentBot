@@ -161,7 +161,7 @@ Key contract notes:
   the row or falling back to a full-class read. Its reuse by `_buildClassSummary()`
   covers mutation summaries.
 - JsonDbApp revives stored ISO date strings as live `Date` objects on read, and
-  `ABClassMetadata` accepts only canonical UTC strings. The stored-partial gate therefore
+  `ABClassMetadata` accepts only UTC ISO strings. The stored-partial gate therefore
   passes a present stored `metadata` value through `DateUtils.deepConvertDates()` before
   `new ABClassMetadata(...)`; actual absence still routes through the constructor's `null`
   default. Request and in-memory metadata paths are unaffected because `Date` is not
@@ -174,7 +174,7 @@ Key contract notes:
 - This endpoint does **not** pass through `DateUtils.deepConvertDates()` on its response.
   The response stays `Date`-free because `_normaliseClassPartial()` projects only scalar
   fields, teacher summaries and `metadata` — and the stored-partial metadata gate already
-  normalises revived `Date` values inside `metadata` to canonical strings. It is not because
+  normalises revived `Date` values inside `metadata` to UTC ISO strings. It is not because
   the serialiser emits no `Date` objects: restored model state can hold revived `Date` values
   (a definition restored through `AssignmentDefinition.fromJSON()` keeps them unchanged), so
   no projection field other than `metadata` can carry one and no additional conversion is
@@ -240,7 +240,7 @@ Key contract notes:
   3. For a legacy assignment (`assessmentContractVersion !== 1`), replaces `submissions` with the
      prepared partial read submissions from
      `AssignmentRehydration.prepareLegacyReadSubmissions(assignment, 'partial')`
-     (owner `02_AssignmentLegacyRead.js`) and sets
+     (owner `src/backend/AssignmentProcessor/Assignment/02_AssignmentLegacyRead.js`) and sets
      `assessmentContractVersion: 'legacy'` on the wire entry only. Current results keep
      `assessmentContractVersion: 1`. A present non-array `submissions` root returns `null`
      from the facade, so the read throws a contextual error naming the assignment instead
@@ -257,7 +257,7 @@ Key contract notes:
      `z.string()`; neither side is widened to nullable/optional.
 - `_toReadView()` includes `metadata` by revalidating and defensively copying the mutable
   model state through `ABClassMetadata`. Model metadata restored by `ABClass.fromJSON()` has
-  already had revived `Date` values converted to canonical strings (see
+  already had revived `Date` values converted to UTC ISO strings (see
   [§ Model construction, restoration, replacement and serialisation](#model-construction-restoration-replacement-and-serialisation)).
   Present invalid stored metadata fails the read as an integrity error — it is not dropped,
   repaired or replaced — while absent or legacy `null` metadata becomes explicit `null`. Reads
@@ -271,10 +271,10 @@ Key contract notes:
   `'legacy'` for every other stored marker after read preparation.
 - `DateUtils.deepConvertDates()` is called on the entire response before returning from
   the handler. This is required because `google.script.run` prohibits `Date` objects in
-  return values (including nested objects). `metadata` timestamps are already canonical
+  return values (including nested objects). `metadata` timestamps are already UTC ISO
   strings, so this conversion only affects the other ABClass fields. The whole response is
   then serialised to a JSON string by `apiHandler()`; see
-  [Transport envelope](transport-envelope.md#key-contract-notes).
+  [Transport envelope](transport-envelope.md#string-transport).
 - Returns `null` when no persisted class document exists for the given `classId`
   (`ClassNotFoundError` caught at the transport boundary).
 
@@ -304,7 +304,7 @@ Class-read behaviour:
   `ABClassResponseMapper._toReadView()` invokes
   `AssignmentRehydration.prepareLegacyReadSubmissions(assignment, 'partial')` **before**
   replacing the definition with `assignmentDefinitionKey`, so the saved embedded task
-  summaries are still available. The owner is `02_AssignmentLegacyRead.js`; it reuses
+  summaries are still available. The owner is `src/backend/AssignmentProcessor/Assignment/02_AssignmentLegacyRead.js`; it reuses
   `AssignmentCurrentRestoration` item validation and is not a second validator. The wire
   therefore includes prepared partial submissions and `assessmentContractVersion: 'legacy'`.
 - Preparation follows
@@ -387,13 +387,13 @@ Class-read behaviour:
 
 Creates a new class or updates an existing one. Always refreshes Google-derived roster data.
 
-| Aspect           | Detail                                                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backend handler  | `src/backend/z_Api/abclass/abclassMutations.js` → `upsertABClass_()`                                                                                          |
-| Controller       | `ABClassController.upsertABClass()`                                                                                                                           |
-| Response mapper  | `ABClassResponseMapper._buildClassSummary()`                                                                                                                  |
-| Frontend Zod     | `services/abClass/abClassMutations.zod.ts` → `UpsertABClassRequestSchema`; `services/googleClassrooms/classPartials.zod.ts` → `ClassPartialSchema` (response) |
-| Frontend service | `src/frontend/src/services/abClass/abClassMutationService.ts` → `upsertABClass()`                                                                             |
+| Aspect           | Detail                                                                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend handler  | `src/backend/z_Api/abclass/abclassMutations.js` → `upsertABClass_()`                                                                                                                            |
+| Controller       | `ABClassController.upsertABClass()`                                                                                                                                                             |
+| Response mapper  | `ABClassResponseMapper._buildClassSummary()`                                                                                                                                                    |
+| Frontend Zod     | `src/frontend/src/services/abClass/abClassMutations.zod.ts` → `UpsertABClassRequestSchema`; `src/frontend/src/services/googleClassrooms/classPartials.zod.ts` → `ClassPartialSchema` (response) |
+| Frontend service | `src/frontend/src/services/abClass/abClassMutationService.ts` → `upsertABClass()`                                                                                                               |
 
 **Request:**
 
@@ -433,7 +433,7 @@ Key contract notes:
 - Only a request-provenance metadata failure adapts to a non-retriable `INVALID_REQUEST`
   envelope with the field path in `error.message`; no `fieldName`/`details` field is added.
   Stored/model corruption and unrelated exceptions stay generic `INTERNAL_ERROR`.
-- `abclassMutations.js` forwards the original parameters unchanged and adapts only a
+- `src/backend/z_Api/abclass/abclassMutations.js` forwards the original parameters unchanged and adapts only a
   request-provenance typed metadata failure into `ApiValidationError`, which the dispatcher
   reports as a non-retriable `INVALID_REQUEST`.
 
@@ -441,13 +441,13 @@ Key contract notes:
 
 Patches editable fields on an existing class. Does **not** refresh Google-derived roster data.
 
-| Aspect           | Detail                                                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backend handler  | `src/backend/z_Api/abclass/abclassMutations.js` → `updateABClass_()`                                                                                          |
-| Controller       | `ABClassController.updateABClass()`                                                                                                                           |
-| Response mapper  | `ABClassResponseMapper._buildClassSummary()`                                                                                                                  |
-| Frontend Zod     | `services/abClass/abClassMutations.zod.ts` → `UpdateABClassRequestSchema`; `services/googleClassrooms/classPartials.zod.ts` → `ClassPartialSchema` (response) |
-| Frontend service | `src/frontend/src/services/abClass/abClassMutationService.ts` → `updateABClass()`                                                                             |
+| Aspect           | Detail                                                                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend handler  | `src/backend/z_Api/abclass/abclassMutations.js` → `updateABClass_()`                                                                                                                            |
+| Controller       | `ABClassController.updateABClass()`                                                                                                                                                             |
+| Response mapper  | `ABClassResponseMapper._buildClassSummary()`                                                                                                                                                    |
+| Frontend Zod     | `src/frontend/src/services/abClass/abClassMutations.zod.ts` → `UpdateABClassRequestSchema`; `src/frontend/src/services/googleClassrooms/classPartials.zod.ts` → `ClassPartialSchema` (response) |
+| Frontend service | `src/frontend/src/services/abClass/abClassMutationService.ts` → `updateABClass()`                                                                                                               |
 
 **Request:**
 
@@ -606,7 +606,7 @@ Key notes:
 ### Sub-entity: ABClassMetadata
 
 Backend model: `src/backend/Models/ABClassMetadata.js` (the dedicated metadata-domain owner and
-facade; deliberately **not** part of `Models/ABClass.js` or the generic `Validate`). Nested
+facade; deliberately **not** part of `src/backend/Models/ABClass.js` or the generic `Validate`). Nested
 baseline-average and standings validation and copying are delegated to the sibling
 `src/backend/Models/ABClassMetadataStandings.js`; both modules resolve their dependencies inside
 method bodies to respect GAS concatenation order.
@@ -669,8 +669,10 @@ type ABClassMetadata = {
 Legacy two-field snapshots (`classAverages` and `recentAssignments` only) are accepted on read.
 `ABClassMetadata.validateMetadata()` validates either shape and `toJSON()` emits the five-field
 shape with `null` for every absent new field. `ABClass.toJSON()` and `ABClass.toPartialJSON()`
-use the same owner, so full and partial snapshots are identical. Reads never write, repair or
-backfill stored bytes.
+use the same owner, so full and partial snapshots are identical.
+`ABClassMetadataSchema` and `NonNullableABClassMetadataSchema` accept either input shape and emit
+the same five-field shape with three plain enumerable `null` placeholders. Reads never write,
+repair or backfill stored bytes.
 
 | Field                                                  | Type                     | Persistence / shape rules (enforced by `ABClassMetadata`)                                                                  | Frontend Zod                                                                      | Notes                                                                                                                                                                                                                                                                      |
 | ------------------------------------------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -680,13 +682,13 @@ backfill stored bytes.
 | `metadata.classAverages.accuracy`                      | `AverageScore`           | As above                                                                                                                   | `AverageScoreSchema`                                                              |                                                                                                                                                                                                                                                                            |
 | `metadata.classAverages.spag`                          | `AverageScore`           | As above                                                                                                                   | `AverageScoreSchema`                                                              |                                                                                                                                                                                                                                                                            |
 | `metadata.classAverages.overall`                       | `AverageScore`           | As above                                                                                                                   | `AverageScoreSchema`                                                              | Retains existing weighted-scoring meaning; **not** a separate arithmetic mean.                                                                                                                                                                                             |
-| `metadata.classAverages.updatedAt`                     | `string`                 | Exact canonical UTC datetime (see below); never `null`                                                                     | `CanonicalMetadataTimestampSchema`                                                | Records when the supplied class summary was updated.                                                                                                                                                                                                                       |
+| `metadata.classAverages.updatedAt`                     | `string`                 | Exact UTC ISO datetime (see below); never `null`                                                                           | `CanonicalMetadataTimestampSchema`                                                | Records when the supplied class summary was updated.                                                                                                                                                                                                                       |
 | `metadata.recentAssignments`                           | `RecentAssignment[]`     | Dense array of zero to three complete entries; sparse slots, `undefined` entries and incomplete entries are invalid        | `z.array(RecentAssignmentSchema)`                                                 | Ordered by non-increasing `updatedAt`; equal timestamps keep caller order.                                                                                                                                                                                                 |
 | `metadata.recentAssignments[].assignmentId`            | `string`                 | Non-empty, already-trimmed, unique within the list; opaque (no numeric coercion, no UUID-only or fixed-length restriction) | `z.string()` (plus raw-record pre-check)                                          | Identifies a distinct Google Classroom assignment.                                                                                                                                                                                                                         |
 | `metadata.recentAssignments[].assignmentDefinitionKey` | `string`                 | Non-empty, already-trimmed; need **not** be unique within the list (definitions are reusable)                              | `z.string()` (plus raw-record pre-check)                                          |                                                                                                                                                                                                                                                                            |
 | `metadata.recentAssignments[].averages`                | `AverageScores`          | Required and complete; the four score fields exactly, with no nesting and no timestamp                                     | `AverageScoresSchema`                                                             | A nested partial object is invalid, not a patch.                                                                                                                                                                                                                           |
-| `metadata.recentAssignments[].updatedAt`               | `string`                 | Exact canonical UTC datetime; supplied as the corresponding Assignment's existing `updatedAt`, not independently generated | `CanonicalMetadataTimestampSchema`                                                | Not compared by the API against the stored Assignment timestamp.                                                                                                                                                                                                           |
-| `metadata.baselineAverages`                            | `BaselineAverages\|null` | Omitted on legacy input and emitted as `null`; when present, four scores plus a canonical `updatedAt`                      | `BaselineAveragesSchema.nullable()`                                               | Validated by `ABClassMetadata.validateClassAverages()`. A present `undefined` is invalid.                                                                                                                                                                                  |
+| `metadata.recentAssignments[].updatedAt`               | `string`                 | Exact UTC ISO datetime; supplied as the corresponding Assignment's existing `updatedAt`, not independently generated       | `CanonicalMetadataTimestampSchema`                                                | Not compared by the API against the stored Assignment timestamp.                                                                                                                                                                                                           |
+| `metadata.baselineAverages`                            | `BaselineAverages\|null` | Omitted on legacy input and emitted as `null`; when present, four scores plus an exact UTC ISO `updatedAt`                 | `BaselineAveragesSchema.nullable()`                                               | Validated by `ABClassMetadata.validateClassAverages()`. A present `undefined` is invalid.                                                                                                                                                                                  |
 | `metadata.allTaskStandings`                            | `StudentStandings\|null` | Omitted on legacy input and emitted as `null`; when present, exactly `top` and `bottom`, each a dense 0–3 list             | `StudentStandingsSchema.nullable()`                                               | Validated by `ABClassMetadataStandings.validateStandings()`. Each entry's `recentAssignmentScores` has one score set per `recentAssignments` entry.                                                                                                                        |
 | `metadata.baselineStandings`                           | `StudentStandings\|null` | As `allTaskStandings`                                                                                                      | `StudentStandingsSchema.nullable()`                                               | Same validator as `allTaskStandings`; the two bases are independent.                                                                                                                                                                                                       |
 
@@ -718,11 +720,14 @@ The nested baseline-average and standings validators, and their copy helpers, li
   Apart from those three fields and the whole `metadata` value, no metric, `classAverages`,
   entry, `averages`, identifier or timestamp may be `null`. Every emitted snapshot carries all
   five fields, with `null` where a new field was absent.
+- Standing `recentAssignmentScores` align positionally with `ClassSummary.recentAssignments`, with
+  one score set per newest fresh-class assignment. The backend validator allows the same student in
+  both `top` and `bottom`; disjointness is a producer rule.
 - The metric names are not declared here. `ABClassMetadata._metrics()` derives them at call
   time as `[...Assessment.CRITERIA, 'overall']`, so `Assessment.CRITERIA` remains the single
   owner of the three criterion identities and this file adds only the weighted `overall`
-  metric. The derivation is lazy because `Models/ABClassMetadata.js` sorts before
-  `Models/Assessment.js` in the concatenated script.
+  metric. The derivation is lazy because `src/backend/Models/ABClassMetadata.js` sorts before
+  `src/backend/Models/Assessment.js` in the concatenated script.
 - Nested objects must be ordinary data records (`Object.prototype` or a null prototype
   accepted); arrays, `Date` objects, class instances and values requiring coercion are
   rejected.
@@ -747,13 +752,13 @@ The nested baseline-average and standings validators, and their copy helpers, li
   returned-object mutation change another representation; values are preserved by defensive
   copying at ownership boundaries.
 
-**Canonical timestamp predicate** — `Validate.isCanonicalUtcDateTime(value)` in
+**UTC ISO timestamp predicate** — `Validate.isCanonicalUtcDateTime(value)` in
 `src/backend/Utils/Validate.js`, reused by the metadata-domain validator through its private
 `ABClassMetadata._validateTimestamp(value, context)` helper. A metadata timestamp must be an
-exact canonical UTC ISO datetime of the form `YYYY-MM-DDTHH:mm:ss.sssZ`, with a real calendar
+exact UTC ISO datetime of the form `YYYY-MM-DDTHH:mm:ss.sssZ`, with a real calendar
 date (Gregorian leap-year rules, including the century/non-quadricentennial exceptions, are
 enforced) and valid time components. Live `Date` objects, date-only strings, timezone offsets,
-non-canonical precision and counter-suffixed submission timestamps are rejected.
+alternate precision and counter-suffixed submission timestamps are rejected.
 `isIsoDateTimeString_` in
 `src/backend/z_Api/assignmentDefinition/assignmentDefinitionPartialRowValidation.js` is **not**
 this contract: it accepts timezone offsets and is owned by the later transport layer, which
@@ -771,7 +776,7 @@ request-time tagging step sets `inputSource: 'request'`.
 #### Model construction, restoration, replacement and serialisation
 
 - `new ABClass(options)` distinguishes an absent own `metadata` property from a present value. Absence is normalised by `new ABClassMetadata()` to `null`; present values, including own `undefined`, are passed explicitly to the domain constructor and validated.
-- `ABClass.fromJSON(json)` applies the same own-property distinction despite using `Object.create()` for restoration. Legacy full or partial JSON without an own `metadata` field therefore restores as an own `metadata: null`; explicitly present invalid data is rejected, not repaired. A present stored `metadata` value is passed through `DateUtils.deepConvertDates()` before validation, because JsonDbApp revives stored ISO timestamp strings as live `Date` objects and `ABClassMetadata` accepts only canonical UTC strings. The constructor and `setMetadata` take request or in-memory input, where `Date` is not expected, and apply no such conversion.
+- `ABClass.fromJSON(json)` applies the same own-property distinction despite using `Object.create()` for restoration. Legacy full or partial JSON without an own `metadata` field therefore restores as an own `metadata: null`; explicitly present invalid data is rejected, not repaired. A present stored `metadata` value is passed through `DateUtils.deepConvertDates()` before validation, because JsonDbApp revives stored ISO timestamp strings as live `Date` objects and `ABClassMetadata` accepts only UTC ISO strings. The constructor and `setMetadata` take request or in-memory input, where `Date` is not expected, and apply no such conversion.
 - `ABClass.setMetadata(value)` replaces the whole snapshot or clears it with `null`. Its argument is always explicit, so `undefined` is invalid. Validation/copying completes before assignment, leaving existing state intact on failure.
 - `toJSON()` and `toPartialJSON()` always emit `metadata`; each revalidates mutable model state through `ABClassMetadata` and returns an independently owned plain snapshot (or `null`). Both emit the same five-field shape, inserting `null` for new fields absent from a legacy snapshot. Input, full output, partial output and model state do not share nested metadata objects or arrays.
 - A caller that deletes `model.metadata` or assigns `undefined` has corrupted model state; serialisation rejects it rather than invoking the absence default.
@@ -847,7 +852,7 @@ request-time tagging step sets `inputSource: 'request'`.
   update applies only editable fields. Metadata is a supplied snapshot that remains stale until an
   explicit replacement or whole-class write.
 
-**Transport error adaptation.** `adaptMetadataRequestError_()` in `abclassMutations.js` adapts only
+**Transport error adaptation.** `adaptMetadataRequestError_()` in `src/backend/z_Api/abclass/abclassMutations.js` adapts only
 request-provenance metadata failures to `ApiValidationError`/`INVALID_REQUEST`; all other failures
 rethrow unchanged. See [§ Backend transport validation](#validation). Invalid caller-supplied
 metadata returns `INVALID_REQUEST` with the field path in `error.message`; stored/model corruption
@@ -937,13 +942,13 @@ contract for StudentSubmission is documented in [Contract: Assignment](assignmen
   - `ClassFullResponseSchema` — `ClassFullSchema.nullable()` (handles null for not-found).
   - `StudentSummarySchema` — validates student objects.
   - `AssignmentPartialSchema` — validates each assignment entry, including the required `assessmentContractVersion: 1 | 'legacy'`.
-  - `TeacherSummarySchema` — duplicated from `classPartials.zod.ts` for self-contained validation.
+  - `TeacherSummarySchema` — duplicated from `src/frontend/src/services/googleClassrooms/classPartials.zod.ts` for self-contained validation.
 - `src/frontend/src/services/abClass/abClassMetadata.zod.ts` (shared by both class read schemas):
-  - `CanonicalMetadataTimestampSchema` — exact canonical UTC metadata timestamp.
+  - `CanonicalMetadataTimestampSchema` — exact UTC ISO metadata timestamp.
   - `AverageScoreSchema`, `AverageScoresSchema`, `ClassAveragesSchema`, `BaselineAveragesSchema`,
     `RecentAssignmentSchema`, `StudentStandingSchema`, `StudentStandingsSchema` — strict nested
-    metadata records. The two public snapshot schemas emit the current five-field shape from legacy
-    input; see [§ Baseline averages and student standings](#baseline-averages-and-student-standings).
+    metadata records. Legacy and current input normalisation is specified in
+    [§ Sub-entity: ABClassMetadata](#sub-entity-abclassmetadata).
   - `NonNullableABClassMetadataSchema` — non-null snapshot; raw exact-record pre-check plus the
     strict metadata shape. Accepts legacy two-field or current five-field input and emits the
     five-field shape with `null` placeholders for absent new fields, mirroring backend read
@@ -1000,7 +1005,7 @@ contract for StudentSubmission is documented in [Contract: Assignment](assignmen
   - `adaptMetadataRequestError_()` — request-provenance-only adaptation to `ApiValidationError`/`INVALID_REQUEST`; rethrows every other failure unchanged. It does not log: the single error-level diagnostic is emitted at the `apiHandler` transport boundary with `requestId` correlation.
 - Shared identifier helper: `validateSafeTrimmedIdentifier_` (with `hasControlCharacters_`) is
   defined in `src/backend/z_Api/assignmentDefinition/assignmentDefinitionValidation.js` and is
-  consumed by both `abclassRead.js` and `abclassMutations.js`.
+  consumed by both `src/backend/z_Api/abclass/abclassRead.js` and `src/backend/z_Api/abclass/abclassMutations.js`.
 
 **Key domain validation rules:**
 
@@ -1053,12 +1058,12 @@ Service owner: `src/frontend/src/services/abClass/abClassMutationService.ts`.
   through the shared schema; successful parsing detaches supplied metadata before it waits.
 - Both wrappers finish request parsing **before** calling
   `callApiQueued(method, request, CLASSES_BULK_MUTATION_JOB_NAME)`. That constant is exported
-  once by `abClassMutationService.ts` and imported by the reserved-slot metadata writer, so both
+  once by `src/frontend/src/services/abClass/abClassMutationService.ts` and imported by the reserved-slot metadata writer, so both
   parties enqueue on the same lane symbol rather than duplicated literals; no import cycle
   exists. Omitted properties remain absent, not serialised as null/undefined. This is the
   existing per-job FIFO, shared with class bulk mutations, not a global queue.
-- Queue consumers import `services/api/apiQueue.ts` directly; transport and `parseApiResponse`
-  live in `services/apiService.ts`.
+- Queue consumers import `src/frontend/src/services/api/apiQueue.ts` directly; transport and `parseApiResponse`
+  live in `src/frontend/src/services/apiService.ts`.
 - Successful inner payloads use `parseApiResponse(ClassPartialSchema, method, data)` and return
   `Promise<ClassPartial>`: metadata is required and nullable, malformed/missing metadata fails,
   parsed metadata is detached, and unrelated response keys strip. Transport failures (including
@@ -1068,18 +1073,18 @@ Service owner: `src/frontend/src/services/abClass/abClassMutationService.ts`.
   must call `callApi` directly with the shared request schema and response parser.
   `runApiQueuedTask` callbacks are local execution handles, never GAS payloads; they introduce
   no wire schema. Queue/helper ownership is tracked in
-  [Frontend shared helpers](../frontend/frontend-shared-helpers-and-abstraction-standards.md#310-abclass-metadata-schema).
+  [Frontend shared helpers](../frontend/frontend-shared-helpers-and-abstraction-standards.md#abclass-metadata-schema).
 
 ### Metadata writer, projection and task
 
 Actual owners (import directly; no facade/barrel):
 
-- `services/dataAnalysis/postAnalysis/metadataProjection.ts` — pure
+- `src/frontend/src/services/dataAnalysis/postAnalysis/metadataProjection.ts` — pure
   `getMetadataRefreshDecision`, shared `compareAssignmentNewestFirst`, `projectAverageScores`
   and `mergeClassMetadata`.
-- `services/dataAnalysis/postAnalysis/refreshABClassMetadata.ts` — task entrypoint
+- `src/frontend/src/services/dataAnalysis/postAnalysis/refreshABClassMetadata.ts` — task entrypoint
   `refreshABClassMetadata(context, now)` and the cheap cached-class gate.
-- `services/abClass/abClassMetadataService.ts` —
+- `src/frontend/src/services/abClass/abClassMetadataService.ts` —
   `refreshABClassMetadataInQueue(input, now)` and the complete reserved-slot operation.
 
 The shared lifecycle context, decision and outcome shapes are documented once in
@@ -1100,7 +1105,7 @@ Freshness and calculation:
    skips as `staleSource`. Equal times for different IDs remain eligible. Scores, definition
    changes, roster changes and class-summary timestamps do not manufacture freshness. The three
    task-owned reasons (`noAssignments`, `unchanged`, `staleSource`) are compile-time pinned in
-   `postAnalysis.zod.ts` through
+   `src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysis.zod.ts` through
    `SKIPPED_REASONS satisfies readonly MetadataRefreshSkipped['reason'][]`, so reason drift
    fails compilation rather than turning a legitimate no-op into a lifecycle parse failure.
 3. Only `changed` enters `runApiQueuedTask(CLASSES_BULK_MUTATION_JOB_NAME, ...)`. Once active,
@@ -1127,9 +1132,9 @@ Replacement and persistence:
   supplied order, not the target-selection ID tie-break. Inputs remain unmodified; the merge
   validates through `NonNullableABClassMetadataSchema` and returns `NonNullable<ABClassMetadata>`,
   so the write path has no nullable-union branch.
-- The recent entry copies the target partial's exact canonical `updatedAt`. The injected
+- The recent entry copies the target partial's exact `updatedAt`. The injected
   `now: () => string` is invoked only after changed calculations, when preparing a write;
-  its value becomes `classAverages.updatedAt` and must satisfy the shared canonical schema.
+  its value becomes `classAverages.updatedAt` and must satisfy the shared timestamp schema.
   It is not an assessment-completion signal and is never a source-timestamp substitute.
 - Validate exactly `{ classId, metadata }` with `UpdateABClassRequestSchema`, then call
   `callApi('updateABClass', request)` inside the reserved slot. Do **not** enqueue the
@@ -1146,17 +1151,17 @@ Replacement and persistence:
 
 ### Shared lifecycle and feedback (frontend consumers)
 
-`postAnalysis.zod.ts` validates complete class/live definitions/successful averaging context
+`src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysis.zod.ts` validates complete class/live definitions/successful averaging context
 with matching class identities and serialisable pending/succeeded/skipped/failed outcome data.
-`runPostAnalysisTasks.ts` owns ordered unique descriptors and isolated normalised failures;
-`postAnalysisTasks.ts` exposes the descriptor factory `createPostAnalysisTaskDescriptors(now)`
+`src/frontend/src/services/dataAnalysis/postAnalysis/runPostAnalysisTasks.ts` owns ordered unique descriptors and isolated normalised failures;
+`src/frontend/src/services/dataAnalysis/postAnalysis/postAnalysisTasks.ts` exposes the descriptor factory `createPostAnalysisTaskDescriptors(now)`
 returning only the metadata descriptor, with an injected clock, the canonical
 `REFRESH_AB_CLASS_METADATA_TASK_ID` and task-owned class/source-version identity through the
-shared `sourceVersionSignature()` helper. `hooks/usePostAnalysisTasks.ts` owns post-commit,
+shared `sourceVersionSignature()` helper. `src/frontend/src/hooks/usePostAnalysisTasks.ts` owns post-commit,
 mount-local attempt promises, StrictMode reattachment and stale-publication cleanup, not
-network cancellation; `hooks/usePostAnalysisTasksForClasses.ts` exposes the same mount-owned
+network cancellation; `src/frontend/src/hooks/usePostAnalysisTasksForClasses.ts` exposes the same mount-owned
 session for one context per analysed class. Their page-level companions in
-`hooks/usePagePostAnalysisTasks.ts` own the ready-only eligibility gates and the once-per-mount
+`src/frontend/src/hooks/usePagePostAnalysisTasks.ts` own the ready-only eligibility gates and the once-per-mount
 descriptor lists used by the two averaging surfaces. `usePostAnalysisTasks`'s required third
 argument, `selectedClassId`, tracks class ownership separately from analysis readiness; the
 multi-class form takes the committed class-ID set. Unkeyed tasks use input-context identity
@@ -1181,8 +1186,8 @@ pending attempt until navigation or unmount. The notification host is the
 `App.useApp().notification` context. Settlement, copy, dismissal and bounded diagnostic contracts
 are owned by the linked lifecycle section.
 
-`DataAnalysisService` is synchronous and I/O-free. Helper discovery/status is owned by
-[Frontend shared helpers](../frontend/frontend-shared-helpers-and-abstraction-standards.md#928-frontend-abclass-metadata-and-post-analysis).
+`DataAnalysisService` is synchronous and I/O-free. Helper discovery is owned by the
+[canonical helper map](../frontend/frontend-shared-helpers-and-abstraction-standards.md#canonical-helper-map-check-these-first).
 
 ### Invariants
 
@@ -1198,57 +1203,10 @@ are owned by the linked lifecycle section.
 
 ### Test-only synthetic capability
 
-Corpus policy, profile matrix and commands live in
-[Synthetic Test Data](../testing/synthetic-test-data.md); this subsection records only the
-capability's contribution to this contract and must not duplicate that guide. This is
-generator/test infrastructure only: it does **not** make production metadata accepted by write
-requests. Generated non-null snapshots also carry the three new fields as supplied values; see
-[Synthetic Test Data § ABClass metadata generator capability](../testing/synthetic-test-data.md#abclass-metadata-generator-capability)
-for the five-field generator and raw validator.
-
-Supplied snapshots (no calculation):
-
-- `generateClassMetadata.js` runs once in `generateSyntheticAnalysisGraph()` after assignment
-  generation and before transport projection, assigning `metadata` in place on each
-  persistence class. It reads no clock and consumes no Faker values, preserving seeds, entity counts,
-  assignment timestamps and byte reproducibility.
-- Compact profiles use a fixed per-class-index matrix of profile, template and entry count:
-  `small` is `null`, numeric/0 entries, `N`/1 entry; `medium` is `E`/2, `excluded`/3,
-  `mixed`/1 and numeric/0; and `large-representative` is `null`, numeric/3, `mixed`/2 and
-  numeric/1. Every entry's `averages` copies the same fixed four-field template as its
-  `classAverages`, drawn from the numeric, all-`N`, all-`E`, all-`excluded` and mixed
-  templates.
-- `large-full` uses a modulo-five index cycle: `index % 5 === 0` is `null`, otherwise the
-  recent count is `(index % 5) - 1` and the template index is `Math.floor(index / 5) % 5`.
-- Every non-null snapshot sets `classAverages.updatedAt` to the class's newest generated
-  assignment `updatedAt`, including zero-entry variants. Recent entries take their
-  `assignmentId`, `assignmentDefinitionKey` and `updatedAt` exactly from real generated
-  assignments of that class, newest first. These are supplied snapshot values: no averaging
-  is performed and no cross-metric relationship is derived.
-
-Raw views and validation:
-
-- `projectClassTransportViews.toClassPartial()` adds an independently cloned `metadata` value
-  to both `transport.classPartials` and `transport.classesById` whenever the persistence class
-  owns the field, so pre-metadata stage compositions hold an own `metadata` value.
-- `validateClassMetadata.js` checks raw shape, exact keys and score union, canonical timestamp,
-  dense zero-to-three entries, unique assignment IDs, newest-first ordering,
-  assignment/class/definition linkage, exact source timestamps and three-way
-  persistence/partial/full parity, and is invoked by `validateSyntheticAnalysisGraph()`.
-- Synthetic snapshots are validated through the `ABClassMetadata.validateMetadata` domain owner;
-  both class read schemas require metadata, so class-response parsing retains it.
-- `loadBackendModelInputs(profileName)` clones the committed views (including the fifth
-  `assignmentDefinitionPartials` view) and adapts them to backend model JSON, retaining partial-only
-  assignments and definitions, resolving class-embedded definitions to partial summaries and
-  keeping class-embedded submissions redacted. Raw `metadata` is independently cloned. The adapter
-  is test-only.
-
-The synthetic corpus protects these contract facts: full/partial read metadata retention;
-omission, `null` and whole-replacement across queued update and upsert with own-`undefined`
-rejection; `INVALID_REQUEST` versus `INTERNAL_ERROR` error provenance; the canonical `small`
-class-2 historical-source boundary; changed writes on both averaging surfaces with a full fresh
-read producing no repeat write; and save/refresh feedback with viewport/theme containment and
-readiness-null contexts. Test paths are listed in the [File Index](#file-index).
+The generator, profile matrix, raw-view validation and model-input adapter are owned by
+[Synthetic Test Data — ABClass metadata generator capability](../testing/synthetic-test-data.md#abclass-metadata-generator-capability).
+This capability is test-only infrastructure; production persistence, transport and validation follow
+the `ABClassMetadata` contract above.
 
 ### Known discrepancies
 
@@ -1258,7 +1216,7 @@ readiness-null contexts. Test paths are listed in the [File Index](#file-index).
    from other sources. Zod's default `.strip()` behaviour means extra fields are tolerated, and
    the stripped data is unused by the frontend.
 
-2. **The canonical-UTC timestamp predicate is implemented independently on each side.**
+2. **The UTC ISO timestamp predicate is implemented independently on each side.**
    Backend `Validate.isCanonicalUtcDateTime()` uses a regex plus explicit calendar/leap-year
    checks; frontend `CanonicalMetadataTimestampSchema` uses the same regex plus
    `Date.parse`/`toISOString()` round-trip equality. The current accepted sets agree on the
@@ -1294,7 +1252,7 @@ readiness-null contexts. Test paths are listed in the [File Index](#file-index).
    `AssignmentPartialSchema.updatedAt` remains `z.string().nullable()`. The metadata refresh
    decision (`getMetadataRefreshDecision()`) instead parses every assignment's timestamp with
    `CanonicalMetadataTimestampSchema` before choosing a target, even assignments that would
-   not win selection. Null, malformed and non-canonical values fail rather than receiving
+   not win selection. Null, malformed and alternate-precision values fail rather than receiving
    clock/default substitution. The stricter parsing is confined to the task boundary so
    timestamp-only freshness comparisons are trustworthy.
 
@@ -1310,49 +1268,9 @@ readiness-null contexts. Test paths are listed in the [File Index](#file-index).
 
 ---
 
-## Baseline averages and student standings
-
-All entries below are delivered. The shape, validation and read normalisation are also described
-in [§ Sub-entity: ABClassMetadata](#sub-entity-abclassmetadata); the calculation owner is recorded
-in [Frontend Data Analysis Response — class summary contract](frontend-data-analysis-response.md#class-summary-contract).
-
-- **Extended metadata shape**: a non-null `ABClassMetadata` carries three additional nullable
-  fields: `baselineAverages` (four scores plus `updatedAt`), `allTaskStandings` and
-  `baselineStandings` (each `{ top: StudentStanding[]; bottom: StudentStanding[] }`, where a
-  `StudentStanding` carries `studentId`, `studentName`, `scores: AverageScores` and
-  `recentAssignmentScores: AverageScores[]` with one score set per newest fresh-class assignment,
-  aligned positionally to `ClassSummary.recentAssignments`). Only the whole `metadata` and these
-  three new fields may be `null`; no nested score or list entry becomes `null`. Lists are dense
-  with zero to three entries. The validator allows the same student in both `top` and `bottom`;
-  disjointness is a producer rule.
-- **Legacy shape tolerance and null normalisation**: `ABClassMetadata` accepts both the existing
-  two-field shape and the extended five-field shape. Validation and defensive copying emit the
-  five-field shape, inserting `null` for absent new fields. Reads (`getABClass`,
-  `getABClassPartials`, mutation summaries) normalise in memory and never write, repair or
-  backfill stored bytes. A present `undefined` for a new field remains invalid; present invalid
-  values remain integrity failures. Request provenance and `INVALID_REQUEST` adaptation are
-  unchanged.
-- **Validator module separation**: nested validation and copying for the three new fields live in
-  `src/backend/Models/ABClassMetadataStandings.js`, keeping `ABClassMetadata.js` at or under the
-  500-line backend lint gate. `ABClassMetadata` remains the single owner and facade, resolving the
-  sibling module inside method bodies for GAS concatenation order.
-- **Frontend parity**: `ABClassMetadataSchema` and `NonNullableABClassMetadataSchema` accept both
-  the legacy two-field and the current five-field input and emit the five-field shape with three
-  plain enumerable `null` placeholders, matching backend read normalisation. `ClassFullSchema`,
-  `ClassPartialSchema` and the mutation schemas keep referencing the one schema owner. Standing
-  lists are dense zero-to-three arrays, each entry's `recentAssignmentScores.length` matches
-  `recentAssignments.length`, and the schema adds no top/bottom disjointness rule, so acceptance
-  stays aligned with the backend validator.
-- **Snapshot source**: the values are supplied by the frontend `ClassSummary` analyser and written
-  by the metadata-refresh task; the backend only validates and stores them and never calculates or
-  refreshes them. See
-  [Frontend Data Analysis Response — class summary contract](frontend-data-analysis-response.md#class-summary-contract).
-
----
-
 ## File Index
 
-```
+```text
 Persistence model:         src/backend/Models/ABClass.js
   └── ABClass.toJSON()          — full document shape; representation-aware embedded assignments
   └── ABClass.toPartialJSON()   — partial registry shape
@@ -1383,7 +1301,7 @@ Nested validator module:    src/backend/Models/ABClassMetadataStandings.js
 Metadata error type:        src/backend/Utils/ErrorTypes/ABClassMetadataValidationError.js
   └── fieldPath + default inputSource 'model' (extends Error, not ApiValidationError)
 
-Canonical UTC predicate:    src/backend/Utils/Validate.js
+UTC ISO predicate:    src/backend/Utils/Validate.js
   └── Validate.isCanonicalUtcDateTime()  — exact YYYY-MM-DDTHH:mm:ss.sssZ real-calendar predicate
 
 Controller:                 src/backend/y_controllers/ABClassController/
@@ -1421,7 +1339,7 @@ Frontend:
   │       parse and then invokes the normaliser for the single per-item validation pass)
   ├── src/frontend/src/services/assignmentAssessment/assignmentReadItemValidation.ts
   │     → validateFullItem(), validatePartialItem(), corruptItem(), itemErrorPath() (adjacent
-  │       pure item/source validation and canonical corruption construction)
+  │       pure item/source validation and corruption construction)
   ├── src/frontend/src/services/googleClassrooms/classDetail/classDetailService.ts
   │     → getABClass()
   ├── src/frontend/src/services/abClass/abClassMetadata.zod.ts   (shared by both class read schemas)
@@ -1467,27 +1385,6 @@ Frontend:
   │     → bounded task/class/assignment identifiers, available request correlation and optional confirmedPersistence
   ├── src/frontend/src/services/apiService.ts                 (actual transport owner)
   │     → callApi(), parseApiResponse(); unchanged envelope/retry boundary
-  ├── src/frontend/src/services/api/apiQueue.ts               (actual queue owner)
-  │     → callApiQueued(), runApiQueuedTask(); callbacks stay local, never wire data
-  ├── src/frontend/src/services/abClass/abClassMetadata.zod.spec.ts
-  │     → co-located schema suites (plus .detach, .examples and .strict variants)
-  ├── src/frontend/src/test/abClass/abClassMetadataFixtures.ts   (test-only)
-  │     → canonical metadata profile selectors and clone helper
-  └── tests/synthetic-analysis/syntheticABClassMetadataFrontendParity.test.ts   (test-only)
-        → frontend Zod ↔ backend domain acceptance/value parity
-
-Synthetic test-only support:
-  ├── scripts/synthetic-test-data/generateClassMetadata.js — index/template supplied-snapshot stage; no clock or Faker
-  ├── scripts/synthetic-test-data/validateClassMetadata.js — raw shape/linkage/parity checks; invoked by validateSyntheticAnalysisGraph.js
-  ├── scripts/synthetic-test-data/toBackendModelInputs.js  — loadBackendModelInputs(profileName); canonical views → backend model inputs
-  ├── scripts/synthetic-test-data/apiHandlerRoundTripBridge.js — isolated real-dispatcher dispatch with exact seam restoration
-  └── tests/synthetic-analysis/syntheticClassMetadata{Views,Validation,DomainAcceptance,Preservation}.test.ts,
-      syntheticBackendModelInputs.test.ts, syntheticABClassMetadataRoundTrip.test.ts
-
-Regression suites:
-  ├── tests/api/abclassMutationClassIdRegression.test.js                — mutation classId safe-trimmed admission
-  ├── tests/controllers/abclassMutationReferenceKeysRegression.test.js   — own-undefined reference-key rejection and zero writes
-  ├── tests/controllers/abclassAssignmentDefinitionKeyReadRegression.test.js — read-boundary definition-key integrity
-  ├── tests/api/abclassMetadataApi.test.js                              — wrapper forwarding/adaptation
-  └── tests/api/apiHandler/abclassMetadata{Reads,Writes,Errors}.test.js — real read/write/error envelopes
+  └── src/frontend/src/services/api/apiQueue.ts               (actual queue owner)
+        → callApiQueued(), runApiQueuedTask(); callbacks stay local, never wire data
 ```

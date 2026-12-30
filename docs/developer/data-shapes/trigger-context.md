@@ -42,31 +42,16 @@ time — so concurrent triggers never collide.
 ### Record lifecycle
 
 The store is managed by three instance methods on `TriggerController`
-(`src/backend/Triggers/TriggerController.js`). Lifecycle steps are orchestrated by
-`triggerHandler()` in `src/backend/Triggers/triggerHandler.js`:
-
-1. **`storeTriggerContext(triggerUid, { method, params })`** — Writes
-   `trigger:<uid>:method` and `trigger:<uid>:params` to Script Properties via
-   `GASPropertiesUtils`. Called by `AssignmentController.startProcessing()` at trigger
-   creation time; for `processSelectedAssignment` the params carry the dispatcher-generated
-   `requestId`.
-
-2. **`getTriggerContext(triggerUid)`** — Reads both keys directly from
-   `GASPropertiesUtils.getScriptProperties()` (there is no single-key getter wrapper on
-   `GASPropertiesUtils`) and returns `{ method, params }` (params deserialised from JSON).
-   Returns `null` when the triggerUid is unknown or when both keys are missing. When only one of
-   the two keys exists it returns a partial context (`{ method }` or `{ params }`, with the
-   missing key set to `null`) — `triggerHandler()` treats any partial context as invalid and
-   aborts. Returns `null` on malformed `params` JSON (parse failure), consistent with the
-   `CacheManager.get()` graceful-degradation precedent.
-
-3. **`clearTriggerContext(triggerUid)`** — Removes both keys for the triggerUid via
-   `GASPropertiesUtils.clearProperties()`.
+(`src/backend/Triggers/TriggerController.js`): `storeTriggerContext`, `getTriggerContext`
+and `clearTriggerContext`; see the JSDoc on each symbol for its contract. Lifecycle steps
+are orchestrated by `triggerHandler()` in `src/backend/Triggers/triggerHandler.js`.
 
 ### Key persistence notes
 
-- All property access must go through `GASPropertiesUtils`, not raw `PropertiesService`
-  (backend convention).
+- Trigger-context property access goes through `GASPropertiesUtils`, not raw
+  `PropertiesService`. The request store
+  ([Contract: RequestStore](request-store.md)) calls `PropertiesService.getUserProperties()`
+  directly and is the documented exception.
 - The `triggerUid` is the only key namespace — each scheduled trigger owns an isolated
   context, so concurrent triggers do not collide.
 - `triggerHandler()` owns cleanup: it clears the context and deletes the fired trigger in
@@ -97,17 +82,13 @@ None — TriggerContext is a pair of flat key-value properties with no embedded 
 
 ## Validation
 
-**Backend validation** (in `src/backend/Triggers/TriggerController.js`):
+**Backend validation** (in `src/backend/Triggers/TriggerController.js` and
+`src/backend/Triggers/triggerHandler.js`):
 
-- `storeTriggerContext()` validates `triggerUid`, `method`, and `params` via
-  `Validate.requireParams`, then writes the method name string and the JSON-serialised
-  params.
-- `getTriggerContext()` validates `triggerUid` via `Validate.requireParams`; returns
-  `{ method, params }` or `null` for unknown triggerUids.
-- `clearTriggerContext()` validates `triggerUid` via `Validate.requireParams`; removes both
-  keys.
-- `triggerHandler()` validates the resolved context before dispatch: unknown method → log
-  error via `ABLogger` and abort; missing context → log error and abort.
+Each method validates its parameters via `Validate.requireParams` as documented in its
+JSDoc; `triggerHandler()` additionally validates the resolved context before dispatch
+(unknown method or missing context logs an error and aborts). See the symbols for the
+per-function contract.
 
 **Key domain rules:**
 
@@ -134,7 +115,7 @@ Script Property keys, so trigger context storage cannot collide with config dese
 
 ## File Index
 
-```
+```text
 Implementation:       src/backend/Triggers/TriggerController.js
   ├── storeTriggerContext(triggerUid, { method, params })  — write method + params via GASPropertiesUtils
   ├── getTriggerContext(triggerUid)                        — read { method, params }

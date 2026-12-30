@@ -2,15 +2,15 @@
 
 This document is **Layer 4** of the [Security Approach overview](./README.md). It is about
 where data exists in Assessment Bot and — just as importantly — where it deliberately does
-not exist: the client is not trusted with data at rest, server-side persistence is minimised
-and bounded, and logs are kept free of secrets.
+not exist: the client is not trusted with data at rest, server-side persistence is
+confined to a small set of stores with defined lifecycles, and logs are kept free of secrets.
 
 ## No durable client-side storage
 
-The frontend never persists data to browser storage. No use of `localStorage`,
+The frontend has no application-owned durable Web Storage. No use of `localStorage`,
 `sessionStorage`, `indexedDB` or `document.cookie` appears in `src/frontend/src` (production
 source, co-located specs and test fixtures). Assessment data, configuration and reference data
-exist in the browser only as React state or as React Query cache entries.
+exist in the browser as React state or React Query cache entries.
 
 React Query caches server responses **in memory only**, for the lifetime of the page
 session. `createAppQueryClient()` in `src/frontend/src/query/queryClient.ts` constructs a
@@ -26,59 +26,83 @@ This is a deliberate trade-off, not an omission:
   round-trip.
 - **No instant re-render after reload.** Every load starts cold; there is no warm cache to
   serve from.
-- **In exchange, a stolen or compromised client device holds nothing.** There is no disk
-  artefact — cookie jar, local storage entry, or IndexedDB store — from which assessment
-  data, marks or the API key could be recovered after the browser closes. In-memory state
-  is short-lived and is not exfiltratable from disk. The accepted-risks document restates
-  this as a design decision ("The client is not trusted with data at rest") and the README
-  threat model attributes exactly this threat — data theft from a stolen or compromised
-  device — to this layer. See [accepted-risks.md](./accepted-risks.md).
+- **In exchange, no application-owned durable Web Storage exists for assessment data, marks
+  or the API key.** The verified absence is limited to those application-owned stores; other
+  browser-session artefacts and in-memory React state or React Query cache entries remain
+  residual risks. A compromised device or session can expose that state. The README threat model
+  attributes data theft from a stolen or compromised device to this layer.
 
 ## Server-side storage inventory
 
-What the backend _does_ persist is deliberately small. Four places hold data server-side.
+What the backend _does_ persist is confined to a small set of stores, each with a defined
+lifecycle. Five places hold data server-side.
 
-### GAS Script Properties (via `GASPropertiesUtils`)
+### GAS Script Properties
 
-All `PropertiesService` access goes through `GASPropertiesUtils`
-(`src/backend/Utils/00_GASPropertiesUtils.js`) per backend convention. Two stores live here:
+`GASPropertiesUtils` (`src/backend/Utils/00_GASPropertiesUtils.js`) is the backend
+convention for `PropertiesService` access — direct calls are migrated to it
+opportunistically. Two Script Properties stores live here:
 
-- **Backend configuration** — a single JSON blob under `__CONFIG_STORE_KEY__`
-  (`src/backend/ConfigurationManager/98_ConfigurationManagerClass.js`), whose contract is
-  [backend-config.md](../data-shapes/backend-config.md). It includes `authGroupEmail` and
-  the LLM `apiKey`. The raw API key is never transported to the frontend; the read
-  transport returns only the masked value defined by the
+- **Backend configuration** — a single JSON blob
+  (`src/backend/ConfigurationManager/98_ConfigurationManagerClass.js`); its key, shape and
+  validation contract are owned by
+  [backend-config.md](../data-shapes/backend-config.md#persistence). It includes
+  `authGroupEmail` and the LLM `apiKey`. The raw API key is never transported to the
+  frontend; the read transport returns only the masked value defined by the
   [BackendConfig masking contract](../data-shapes/backend-config.md#transport).
-- **Trigger context** — per-scheduled-trigger keys `trigger:<uid>:method` and
-  `trigger:<uid>:params`, written and cleared by `TriggerController`
-  (`src/backend/Triggers/TriggerController.js`:
-  `storeTriggerContext()`, `getTriggerContext()`, `clearTriggerContext()`). The `params`
-  value is a JSON string of **opaque identifiers only** — `assignmentId`, `definitionKey`,
-  `courseId` — never student content (see [trigger-context.md](../data-shapes/trigger-context.md)).
+- **Trigger context** — per-scheduled-trigger keys written and cleared by `TriggerController`
+  (`src/backend/Triggers/TriggerController.js`). The key format and lifecycle are owned by
+  [Contract: TriggerContext](../data-shapes/trigger-context.md#persistence); the security
+  consequence is that the stored params carry **opaque identifiers only**, never student
+  content.
 
-A related, bounded store: **RequestStore** (`src/backend/z_Api/requestStore.js`) tracks
-API request lifecycle (method, status, timestamps, error message) in **User Properties**
-under `AB_USER_REQUEST_STORE` for rate limiting and diagnostics. It is an internal
-backend-only mechanism with no transport, and it is size-bounded (compaction above 30
-entries; see [request-store.md](../data-shapes/request-store.md)).
+### GAS User Properties
 
-### CacheService script cache (via `CacheManager`)
+Per-user state lives in User Properties. Three stores live here:
 
-`CacheManager` (`src/backend/RequestHandlers/CacheManager.js`) wraps
-`CacheService.getScriptCache()`, an in-memory, TTL-bounded cache — **not durable
-storage**. Two kinds of entries:
+- **RequestStore** (`src/backend/z_Api/requestStore.js`) tracks API request lifecycle
+  (method, status, timestamps, error message) for rate limiting and diagnostics. It is an
+  internal backend-only mechanism with no transport, and the known exception to the
+  `GASPropertiesUtils` convention: it calls `PropertiesService.getUserProperties()`
+  directly. The key, store shape, compaction bound and lifecycle are owned by
+  [Contract: RequestStore](../data-shapes/request-store.md#persistence).
+- **Progress records** — one record per assessment run, written by `ProgressTracker`
+  (`src/backend/Utils/ProgressTracker.js`) so the frontend can poll run progress. The key
+  scheme, record shape and lifecycle are owned by
+  [Contract: ProgressTracker](../data-shapes/progress-tracker.md#persistence).
+- **Cleanup marker** — the per-user marker for the single pending progress-cleanup trigger,
+  written by `ProgressTrackerCleanup`
+  (`src/backend/Utils/02_ProgressTrackerCleanup.js`); owned by the same
+  [ProgressTracker contract](../data-shapes/progress-tracker.md#persistence).
 
-- **Auth results** — only successful authorisations, shaped `{ allowed: true, role }`,
-  keyed per user and group with a 6-hour TTL, written by
-  `AuthService.checkAccess()` (`src/backend/Utils/AuthService.js`). Denials are never
-  cached. See [auth-cache.md](../data-shapes/auth-cache.md).
-- **Assessment data** — validated numeric LLM results keyed by a versioned assessment identity
-  (literal `v1`, task type, and the reference/template/student content hashes), read and written
-  through the generic `CacheManager.get()`/`put()` with the explicit shared six-hour
-  `CacheManager.CACHE_EXPIRY_SECONDS` TTL. Only results that pass the same numeric validator as
-  live output are reused; malformed, `N` or `E` entries are logged misses and never cached. Old
-  key spaces are misses, with no purge. See
-  [assessment.md § LLM assessment outcomes and validated cache reuse](../data-shapes/assessment.md#llm-assessment-outcomes-and-validated-cache-reuse).
+Terminal records are deleted by the deferred cleanup sweep; in-flight records are kept and
+re-arm it, so retention is event-driven rather than a fixed upper bound. See
+[Contract: ProgressTracker § Cleanup behaviour](../data-shapes/progress-tracker.md#cleanup-behaviour).
+
+### CacheService (via `CacheManager`)
+
+`CacheManager` (`src/backend/RequestHandlers/CacheManager.js`) wraps CacheService caches —
+in-memory, TTL-bounded, **not durable storage**. Two caches are used:
+
+- **Script cache** (shared across users) holds two kinds of entries:
+  - **Auth results — Google Groups provider only.** Successful authorisations, written by
+    `GoogleGroupsAuthService._resolveAccess`
+    (`src/backend/Utils/GoogleGroupsAuthService.js`); denials are never cached. The key,
+    entry shape and TTL are owned by
+    [Contract: AuthCache](../data-shapes/auth-cache.md#persistence). The security consequence
+    is bounded revocation latency for that provider — a revoked user remains authorised until
+    their entry expires (an accepted risk; see
+    [accepted-risks.md § Auth revocation latency](./accepted-risks.md#auth-revocation-latency-is-bounded-by-the-six-hour-cache-ttl)).
+    The Script Properties provider keeps no success cache: it reads the stored list fresh on
+    every call.
+  - **Assessment data** — validated numeric LLM results, read and written through the generic
+    `CacheManager.get()`/`put()`. The cache identity, validation rule and TTL are owned by
+    [assessment.md § LLM assessment outcomes and validated cache reuse](../data-shapes/assessment.md#llm-assessment-outcomes-and-validated-cache-reuse);
+    the security consequence is that only results passing the same numeric validator as live
+    output are reused, and malformed entries are logged misses that are never cached.
+- **User cache** (per user) holds the progress-cleanup pending flag written by
+  `ProgressTrackerCleanup`; owned by the
+  [ProgressTracker contract](../data-shapes/progress-tracker.md#persistence).
 
 Writes are **best-effort**: `put()` catches and logs cache-service failures via `ABLogger`
 and does not throw, so a cache outage degrades performance (re-processing) rather than
@@ -109,14 +133,9 @@ crossing to that service remains an external trust boundary regardless of those 
 
 ## Logging hygiene
 
-### Policy
-
-The backend policy in
-[backend-logging-and-error-handling.md](../backend/backend-logging-and-error-handling.md)
-forbids logging secrets, credentials, tokens or API keys, prefers selective
-structured metadata over raw payloads, and asks for correlation context (`requestId`,
-method) where available. All backend developer diagnostics must go through `ABLogger`
-(`src/backend/Utils/ABLogger.js`).
+The governing logging policy is owned by
+[backend-logging-and-error-handling.md](../backend/backend-logging-and-error-handling.md).
+This section records only the security-specific exposures and their mitigations.
 
 ### Frontend
 
@@ -136,7 +155,7 @@ nested key name `apiKey` is not in the redaction set — so the raw key appears 
 browser console in development. This is a development-only exposure: in production the
 debug call is dropped by `isLevelEnabled()` before it reaches the console.
 
-### Backend — gated debug logging, still a known tension
+### Backend debug-log exposure
 
 This remains a real gap against the never-log-secrets policy:
 `ApiDispatcher.handle()` in `src/backend/z_Api/z_apiHandler.js` debug-logs the full
@@ -177,8 +196,13 @@ request-params log. This remains a candidate for future redaction at the transpo
 
 - [Security approach overview](./README.md) — the layering model, threat model and trust boundaries
 - [Layer 1 — platform security](./platform-security.md) — deployment mode, OAuth scopes, Drive sharing controls
-- [Layer 2 — application authentication](./application-authentication.md) — the group gate that protects every API call
+- [Layer 2 — application authentication](./application-authentication.md#the-api-auth-gate) — the application access gate through which every protected API call passes
 - [Layer 3 — attack-surface reduction](./attack-surface-reduction.md) — private-by-default functions and the sole-transport discipline
-- [Accepted risks and trade-offs](./accepted-risks.md) — the client-not-trusted design decision and revocation latency
+- [Accepted risks and trade-offs](./accepted-risks.md) — revocation latency, the bounded first-admin bootstrap claim and the other accepted trade-offs
 - [Backend logging and error handling](../backend/backend-logging-and-error-handling.md) — canonical logging and payload-hygiene policy
-- Data-shape contracts: [BackendConfig](../data-shapes/backend-config.md), [TriggerContext](../data-shapes/trigger-context.md), [AuthCache](../data-shapes/auth-cache.md), [RequestStore](../data-shapes/request-store.md), and the [INDEX](../data-shapes/INDEX.md)
+- Data-shape contracts: [BackendConfig](../data-shapes/backend-config.md),
+  [TriggerContext](../data-shapes/trigger-context.md),
+  [AuthCache](../data-shapes/auth-cache.md),
+  [RequestStore](../data-shapes/request-store.md),
+  [ProgressTracker](../data-shapes/progress-tracker.md), and the
+  [INDEX](../data-shapes/INDEX.md)

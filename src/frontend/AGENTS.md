@@ -15,7 +15,7 @@ opencode injects this file when you touch a frontend file. The docs it points to
 
 - Route every frontend-to-backend call through `callApi` in `src/frontend/src/services/apiService.ts`. Never use `google.script.run`, backend globals, or any other transport shortcut.
 - Never import runtime modules from `src/backend` into frontend code; treat the boundary as an API.
-- Keep `App.tsx` a thin composition root — compose feature entry components only. No feature state machines and no service calls.
+- Keep `src/frontend/src/App/App.tsx` a thin composition root — compose feature entry components only. No feature state machines and no service calls.
 - Keep feature code in `src/frontend/src/features/` and keep `src/frontend/src/pages/` as thin composition roots. No feature logic, state machines, or hooks in `pages/`.
 - Never import `features/classPage/**` from `features/taskHeatmap/**`. Share heatmap logic through `services/dataAnalysis/` instead.
 - Use Zod for all frontend validation: define the schema first, derive types with `z.infer`, and match the canonical data-shapes contract.

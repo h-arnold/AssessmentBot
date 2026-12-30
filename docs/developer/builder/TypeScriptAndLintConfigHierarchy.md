@@ -19,42 +19,19 @@ This project uses a shared configuration tree so TypeScript and linting standard
 
 ### 1) Single global base
 
-- `tsconfig.base.json`
-- Defines shared language and safety defaults used everywhere:
-  - `target`
-  - `strict`
-  - `noUnusedLocals`
-  - `noUnusedParameters`
-  - `forceConsistentCasingInFileNames`
-  - `skipLibCheck`
-  - `noFallthroughCasesInSwitch`
-  - `noUncheckedSideEffectImports`
-  - `erasableSyntaxOnly`
+- [`tsconfig.base.json`](../../../tsconfig.base.json) defines the shared language and safety defaults used everywhere.
 
 ### 2) Component leaf configs
 
-- `src/frontend/tsconfig.app.json`
-  - Extends `../../tsconfig.base.json`.
-  - Adds frontend app specifics only: DOM libs, JSX, Vite/Vitest types, app include paths.
-- `src/frontend/tsconfig.node.json`
-  - Extends `../../tsconfig.base.json`.
-  - Adds frontend tooling specifics only: include for `vite.config.ts`, build info path.
-- `src/frontend/tsconfig.e2e.json`
-  - Extends `../../tsconfig.base.json`.
-  - Adds E2E specifics only: `playwright/test` types, `e2e-tests` include, and the frontend path aliases.
-- `scripts/builder/tsconfig.json`
-  - Extends `../../tsconfig.base.json`.
-  - Adds builder specifics only: `rootDir`, `outDir`, JSON module resolution, include paths.
-  - Maps `#builder/*` to builder source for compilation; `scripts/builder/package.json` maps the same package import to emitted `dist/*` for Node runtime execution, and the builder Vitest config resolves it to source during tests.
-- `scripts/builder/tsconfig.vitest.json`
-  - Extends `../../tsconfig.base.json`.
-  - Type-checks the builder Vitest config (`vitest.config.ts`) under NodeNext resolution; `noEmit`.
-- `scripts/synthetic-test-data/tsconfig.json`
-  - Extends `../../tsconfig.base.json`.
-  - Type-checks the synthetic TypeScript suites (`tests/synthetic-analysis/**/*.ts`, `tests/synthetic-analysis-stress/**/*.ts`) and includes the synthetic generator JavaScript (`scripts/synthetic-test-data/**/*.js`, via `allowJs` with `checkJs: false`); `noEmit`.
-- `.opencode/tsconfig.json`
-  - Extends `../tsconfig.base.json`.
-  - Lint-only project (`noEmit`) backing the type-aware ESLint rules for the OpenCode plugin tree (`.opencode/plugins/**/*.ts`).
+Each leaf extends the shared base and adds its runtime settings; the linked config file is the source for its contents.
+
+- [`src/frontend/tsconfig.app.json`](../../../src/frontend/tsconfig.app.json) — frontend app compilation.
+- [`src/frontend/tsconfig.node.json`](../../../src/frontend/tsconfig.node.json) — frontend Node tooling; type-checks `vite.config.ts` and `playwright.config.ts`.
+- [`src/frontend/tsconfig.e2e.json`](../../../src/frontend/tsconfig.e2e.json) — E2E compilation, with the `playwright/test` types and the frontend path aliases.
+- [`scripts/builder/tsconfig.json`](../../../scripts/builder/tsconfig.json) — builder CLI compilation. Maps `#builder/*` to builder source for compilation; `scripts/builder/package.json` maps the same package import to emitted `dist/*` for Node runtime execution, and the builder Vitest config resolves it to source during tests.
+- [`scripts/builder/tsconfig.vitest.json`](../../../scripts/builder/tsconfig.vitest.json) — type-checks the builder Vitest config (`vitest.config.ts`); `noEmit`.
+- [`scripts/synthetic-test-data/tsconfig.json`](../../../scripts/synthetic-test-data/tsconfig.json) — type-checks the synthetic TypeScript suites and generator JavaScript; `noEmit`.
+- [`.opencode/tsconfig.json`](../../../.opencode/tsconfig.json) — lint-only project (`noEmit`) backing the type-aware ESLint rules for the OpenCode plugin tree (`.opencode/plugins/**/*.ts`).
 
 ### 3) Module-resolution aliases
 
@@ -71,7 +48,8 @@ Two alias families resolve non-relative module specifiers:
 | `#synthetic/*`      | `tests/__mocks__/data/synthetic-analysis/*` | root `package.json` `imports`                                                                                  | fixture corpus (no consumer yet)              |
 | `#synthetic-data/*` | `scripts/synthetic-test-data/*`             | root `package.json` `imports`                                                                                  | synthetic tests                               |
 | `#test-helpers/*`   | `tests/helpers/*`                           | root `package.json` `imports`                                                                                  | backend tests, synthetic tooling              |
-| `#builder/*`        | `scripts/builder/src/*`                     | `scripts/builder/package.json` `imports`, `scripts/builder/vitest.config.ts`                                   | builder source                                |
+| `#builder/*`        | `scripts/builder/dist/*` (Node runtime)     | `scripts/builder/package.json` `imports`                                                                       | builder runtime code                          |
+| `#builder/*`        | `scripts/builder/src/*` (compile and test)  | `scripts/builder/tsconfig.json` `paths`, `scripts/builder/vitest.config.ts`                                    | builder source and specs                      |
 
 The frontend aliases are declared in the places that must stay in step:
 
@@ -108,59 +86,51 @@ The alias convention for choosing between relative and alias imports is defined 
 - Exports two maps, preserving the original frontend scoping:
   - `unicornPreferenceRules` — general shared preferences, applied to backend source and, in the frontend config, unscoped across all frontend files.
   - `crossRuntimeUnicornPreferenceRules` — the four cross-runtime preferences (`catch-error-name`, `no-null`, `no-keyword-prefix`, `filename-case`), applied to backend source and to frontend TypeScript/TSX files only.
+- `unicorn/try-complexity` is currently disabled in `unicornPreferenceRules`: its default limit of one `try` block per function conflicts with the existing error-handling approach.
 - Keeps each rule's rationale, caveats and issue links beside the rule it explains.
 - Runtime-specific and file-scoped overrides stay local to their leaf config; only preferences shared across runtimes live here.
-- Parameter defaults outside constructors are permitted only where the shared ESLint configs explicitly exempt a site from `unicorn/prefer-default-parameters`. The exempted set is the file-scoped overrides in `eslint.config.js` and `src/frontend/eslint.config.js`; those sites keep their existing null, undefined and empty-value behaviour. This is a scoped exception to constructor-owned defaults (root `AGENTS.md` §2.1 rule 10).
+- Parameter defaults outside constructors are permitted only where the shared ESLint configs explicitly exempt a site from `unicorn/prefer-default-parameters`. The exempted set is the file-scoped overrides in `eslint.config.js` and `src/frontend/eslint.config.js`; those sites keep their existing null, undefined and empty-value behaviour. This is a scoped exception to constructor-owned defaults (root [`AGENTS.md` coding principles](../../../AGENTS.md#21-coding-principles)).
 
 ### 3) Component ESLint configs
+
+Shared preferences and their rationales live in the [shared Unicorn preference module](#2-shared-unicorn-preference-module); each leaf config composes them and adds only its own overrides, with rationales beside the rules in the config file.
 
 - `src/frontend/eslint.config.js`
   - Imports shared TS base rules.
   - Applies `unicorn.configs.all` as the frontend baseline.
   - Adds frontend-only rules/plugins (React hooks, Vite React refresh, browser globals).
-  - Applies shared Unicode hardening rules as errors for frontend test files, with a test-only suppression for `require-unicode-regexp` after false-positive triage.
-  - Globally disables `security/detect-object-injection` because its heuristic produced harmful workarounds; input sanitisation and validation are the preferred security controls.
+  - Applies the shared Unicode hardening rules as errors for `src/**/*.{spec,test}.{ts,tsx}` (globs relative to `src/frontend`), with `require-unicode-regexp` suppressed in that block.
+  - Disables `security/detect-object-injection` within the `**/*.{ts,tsx}` block; input sanitisation and validation at the trust boundaries are the preferred controls.
   - Uses targeted `unicorn/*` overrides only where current frontend conventions intentionally differ.
-  - Temporarily disables `unicorn/try-complexity` across frontend files pending the exception-boundary review in [issue #325](https://github.com/h-arnold/AssessmentBot/issues/325). Its default limit of one needs deliberate assessment against the existing error-handling approach before re-enabling it.
-  - Disables `unicorn/prefer-string-repeat`. Short blank-input fixtures (three or five spaces) are clearer as literals than `' '.repeat(n)` expressions; keeping the literal is a deliberate readability preference.
-  - Disables `unicorn/consistent-class-member-order`. Consistent member-category sorting would rearrange the existing constructor-first and public-entrypoint-first layouts; retaining logical member grouping is a deliberate readability preference, and no class members were reordered.
-  - Disables `unicorn/prefer-simple-condition-first`. Its syntactic simplicity heuristic does not measure runtime cost, and reordering short-circuit conditions can skip calls or getter side effects. Preserve semantic guard order instead of rearranging conditions solely for this rule.
-  - Disables `unicorn/prefer-default-parameters` only for `src/features/taskHeatmap/TaskPreviewCard.tsx`, preserving “No reasoning available” for empty reasoning. Destructuring defaults handle undefined only. The rule remains enabled elsewhere, including the nullable re-run identity hook.
-  - Disables `unicorn/no-array-front-mutation` only for `src/services/apiService.ts`, where FIFO head removal is clearer with `shift()`. `unicorn/no-unnecessary-splice` **remains enabled** everywhere, including this file, so replacing `shift()` with `splice(0, 1)` only moves the finding. The rule stays `error` for every other frontend file, and no inline disable was added.
+  - Disables `unicorn/prefer-default-parameters` only for `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx`.
+  - Disables `unicorn/no-array-front-mutation` only for `src/frontend/src/services/apiService.ts`.
 - `scripts/builder/eslint.config.js`
   - Imports shared TS base rules.
   - Adds builder-only parser/project context for Node-side TypeScript files.
   - Also governs the OpenCode plugin tree (`.opencode/plugins/**`) via the lint-only `.opencode/tsconfig.json` project.
   - Keeps `security/detect-non-literal-fs-filename` disabled because builder path resolution is already constrained to repo-root-safe paths, plus a small explicit `security/detect-object-injection` allowlist for triaged false positives.
 - `eslint.config.js` (repo root)
-  - Remains focused on backend JavaScript linting rules.
+  - Covers backend JavaScript linting rules; frontend and builder TypeScript linting live in their own leaf configs above.
   - Applies shared `eslint-plugin-security` and Unicode hardening rules as errors for backend source.
-  - Keeps `require-unicode-regexp` disabled for root `tests/**/*.js` and disables `security/detect-object-injection` backend-wide after full-audit triage showed only false positives; validation and input sanitisation at the trust boundaries are the preferred controls.
-  - Disables `unicorn/prefer-private-class-fields` for backend files only. The Apps Script script parser rejects private class fields, so `#` members cause parse errors at push time; see the upstream [V8 runtime class limitations](https://developers.google.com/apps-script/guides/v8-runtime#class_limitations). The rule also misreads `BaseSingleton._createInstance`, a factory hook subclasses intentionally override: a `#private` method cannot provide equivalent inheritance semantics. The frontend config retains the rule.
-  - Bans class field declarations and logical assignment operators in backend source via `no-restricted-syntax` (`PropertyDefinition`, `StaticBlock` and `AssignmentExpression[operator='||='|…]` selectors). The Apps Script script parser — not the V8 runtime — is the constraint: it rejects a class body field declaration with a parse error at push time (`ParseError: Unexpected token ;` for a bare field, `Unexpected token =` for a field with an initialiser), and rejects ES2021 logical assignment with `ParseError: Unexpected token =`. The deployed project therefore never compiles. Backend fields are declared in the constructor with a JSDoc `@type` annotation, and logical assignment is written as an explicit `if` statement. The ban covers instance fields, static fields and `#private` fields in one selector, and applies to `src/backend/**` only; Node-side test code is unaffected.
-  - Disables `unicorn/prefer-class-fields` for backend files only, alongside `unicorn/prefer-private-class-fields`. This rule recommends class field declarations and **autofixes** constructor assignments into them, which would rewrite valid backend code into syntax the Apps Script parser rejects and break the next `clasp push`. The frontend config retains the rule, where class fields are valid.
-  - Disables `unicorn/no-undeclared-class-members` for `src/backend/AssignmentProcessor/Assignment/index.js` only, because its five lazy sub-class helpers are installed as prototype getters (`Object.defineProperty(Assignment.prototype, ...)`) that the rule cannot trace; declaring them as class fields would shadow those getters and break lazy and constructor-free `Object.create(Assignment.prototype)` construction. Enforcement stays at `error` for all other backend classes.
-  - Disables `unicorn/no-global-object-property-assignment` through an explicit file-scoped override for the GAS export files that publish namespace or proxy properties on the global object. The exempted file list lives in `eslint.config.js`; use it rather than inline `eslint-disable` comments for these publications. The rule stays at `error` for every other backend file (including `src/backend/z_Api/z_apiHandler.js`) and for frontend files.
-  - Does not replace frontend/builder TypeScript lint configs.
-  - Temporarily disables `unicorn/try-complexity` for backend source pending the same [exception-boundary review](https://github.com/h-arnold/AssessmentBot/issues/325); existing logging and error-handling policy remains in force.
-  - Disables `unicorn/prefer-string-repeat`. Short blank-input fixtures (three or five spaces) are clearer as literals than `' '.repeat(n)` expressions; keeping the literal is a deliberate readability preference.
-  - Disables `unicorn/consistent-class-member-order`. Backend classes likewise keep logical member grouping rather than category-sorted order; no class members were reordered.
-  - Disables `unicorn/prefer-simple-condition-first` for the same semantic guard-order reason. For example, moving the missing-document-ID check ahead of the `_isAdmissibleImageUrl` call in `ImageManager` would skip URL admission when the ID is absent.
-  - Disables `unicorn/class-reference-in-static-methods` for backend files only. Explicit class references preserve fixed hydration prototypes, shared configuration fields and helper bindings, while singleton factories intentionally use receiver-relative `this`/`super` for inheritance. Enforcing either style everywhere can change inherited or unbound static calls; existing bindings are retained. Frontend enforcement remains enabled.
-  - Disables `unicorn/prefer-default-parameters` only for `src/backend/Models/ABClass.js` and `src/backend/y_controllers/AssignmentDefinition/AssignmentDefinitionValidation.js`. Their falsy normalisation preserves empty class names as null and prevents malformed persisted titles from falsely matching legitimate titles. Parameter defaults handle undefined only; enforcement remains enabled in other backend files.
-- Two file-scoped exceptions sit outside the shared preference module:
-  - `unicorn/no-unnecessary-global-this` stays enabled in both runtimes. It arrives through `unicorn.configs.all`, which both configs apply at `error`, so it is deliberately absent from the shared preference module and needs no override. Frontend findings use direct globals; reduced-motion availability checks stay guarded, and test setup targets the DOM Window through `document.defaultView` separately from the Vitest global.
-  - The frontend config disables `unicorn/no-top-level-side-effects` only for `eslint.config.js`, `playwright.config.ts`, `vite.config.ts` and `src/test/taskHeatmapPageMocks.ts`. The first three use standard configuration entry points evaluated at load time; the shared mock module must register Vitest factories before production imports. Application modules and other files retain enforcement.
+  - Keeps `require-unicode-regexp` disabled for root `tests/**/*.js` and disables `security/detect-object-injection` backend-wide; validation and input sanitisation at the trust boundaries are the preferred controls.
+  - Bans class field declarations, class static blocks and logical assignment operators in backend source via `no-restricted-syntax`, scoped to `src/backend/**` (Node-side test code is unaffected); see [GAS runtime constraints](#6-gas-runtime-constraints) for the parser constraint.
+  - Disables `unicorn/prefer-private-class-fields`, `unicorn/prefer-class-fields` and `unicorn/class-reference-in-static-methods` for backend files only; the frontend config retains all three. Rationales sit beside the rules in `eslint.config.js`; see also the upstream [V8 runtime class limitations](https://developers.google.com/apps-script/guides/v8-runtime#class_limitations).
+  - Disables `unicorn/no-undeclared-class-members` for `src/backend/AssignmentProcessor/Assignment/index.js` only; enforcement stays at `error` for all other backend classes.
+  - Disables `unicorn/no-global-object-property-assignment` through a file-scoped override for the GAS export files listed in `eslint.config.js`; use that list rather than inline `eslint-disable` comments. The rule stays at `error` for every other backend file and for frontend files.
+  - Disables `unicorn/prefer-default-parameters` only for `src/backend/Models/ABClass.js` and `src/backend/y_controllers/AssignmentDefinition/AssignmentDefinitionValidation.js`; enforcement remains enabled in other backend files.
+- Two rules are handled outside the shared preference module: one deliberately left to the preset, one file-scoped override.
+  - `unicorn/no-unnecessary-global-this` stays enabled in both runtimes through `unicorn.configs.all`, which both configs apply at `error`, so it is deliberately absent from the shared preference module and needs no override.
+  - The frontend config disables `unicorn/no-top-level-side-effects` only for `src/frontend/eslint.config.js`, `src/frontend/playwright.config.ts`, `src/frontend/vite.config.ts` and `src/frontend/src/test/taskHeatmapPageMocks.ts`. Application modules and other files retain enforcement.
 
 ### 4) Shared import-path depth rule
 
 - `config/eslint/import-path-rules.cjs`
-  - Holds the canonical import-path depth rule and its plugin wrapper as one shared definition, implementing root `AGENTS.md` §2.1 rule 11: relative imports may traverse at most one parent directory (`./x`, `../x`, `../sibling/x`); reaching two or more parents (`../../x`) must use a configured alias.
-  - A custom rule is used because the core rules cannot express the policy across every specifier form. `no-restricted-imports` only inspects static ESM `import`/`export`; `no-restricted-modules`, which covers `require()`, was deprecated in ESLint v7, is removed in v11, and cannot express a regex. The custom rule covers static ESM imports/exports, dynamic `import()`, CommonJS `require()`, and the Vitest mock family (`vi.mock`, `vi.doMock`, `vi.unmock`, `vi.importActual`, `vi.importMock`, `vi.requireActual`) from one definition.
+  - Holds the canonical import-path depth rule and its plugin wrapper as one shared definition, implementing the root [`AGENTS.md` coding principles](../../../AGENTS.md#21-coding-principles) import-depth rule: relative imports may traverse at most one parent directory (`./x`, `../x`, `../sibling/x`); reaching two or more parents (`../../x`) must use a configured alias.
+  - A custom rule is used because the core rules cannot express the policy across every specifier form: `no-restricted-imports` only inspects static ESM `import`/`export` and cannot cover CommonJS `require()` or the Vitest mock family. The custom rule covers static ESM imports/exports, dynamic `import()`, CommonJS `require()`, and the Vitest mock family (`vi.mock`, `vi.doMock`, `vi.unmock`, `vi.importActual`, `vi.importMock`, `vi.requireActual`) from one definition.
   - It is enabled in every enforced config: the frontend config (`src/frontend/eslint.config.js`), the Node-side `tests/**` scope in the root config, and the shared `nodeToolingRules` (builder source, `.opencode/plugins`, and the synthetic scripts).
   - It autofixes a flagged specifier to a canonical alias when the specifier resolves inside a configured alias target, preserving any `?raw` query suffix and the source quote style. It never invents an alias and never rewrites a specifier that no configured alias covers, so unresolved cases stay visible as errors. Node package-import aliases (`#…`) are emitted with the concrete file because Node resolves them without extension guessing.
-  - The canonical alias registry (`pathAliases` in the same module) is the single source the configs compose, keeping the rule in step with the alias table in section 3.
-  - The two frontend specs that read non-module assets with no canonical alias (`src/index.css.spec.ts`, `src/query/reactQueryFoundation.query.spec.tsx`) switch the rule off with a comment explaining why.
+  - The canonical alias registry (`pathAliases` in the same module) is the single source the configs compose, keeping the rule in step with the [Module-resolution aliases](#3-module-resolution-aliases) table.
+  - The two frontend specs that read non-module assets with no canonical alias (`src/frontend/src/index.css.spec.ts`, `src/frontend/src/query/reactQueryFoundation.query.spec.tsx`) switch the rule off with a comment explaining why.
 
 ### 5) Synthetic test scope
 
@@ -174,9 +144,9 @@ Three blocks cover the scope:
 | Synthetic suites (combined) | `tests/synthetic-analysis{,-stress}/**/*.{js,ts}` | Node-test baseline (Unicode security rules, `prefer-object-has-own`, `no-negated-condition`, `require-unicode-regexp` off), the full `sonarjs.configs.recommended` rule set, and `max-lines`. |
 | Synthetic TypeScript specs  | `tests/synthetic-analysis{,-stress}/**/*.test.ts` | Restores `require-unicode-regexp: 'error'` for TypeScript specs.                                                                                                                              |
 
-The combined block gives non-test helper modules in the suites a parser-bearing block and puts `.js` and `.test.ts` files under one rule regime. The full sonarjs set matches what SonarCloud enforces remotely, so local lint and the remote analysis agree.
+The combined block gives non-test helper modules in the suites a parser-bearing block and puts `.js` and `.test.ts` files under one rule regime. Its `sonarjs.configs.recommended` set is the same local recommended set the backend scope uses.
 
-Three per-file exclusions relax single sonarjs rules. Each carries a config comment; do not widen them or replace them with inline disables:
+Three rule-specific override blocks cover five files. Each carries a config comment; do not widen them or replace them with inline disables:
 
 | File                                                                                                                                                                                                                        | Rule                              | Reason                                                                                                                           |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -186,18 +156,19 @@ Three per-file exclusions relax single sonarjs rules. Each carries a config comm
 
 ### 6) GAS runtime constraints
 
-The Apps Script script parser, not the V8 runtime, constrains backend source. It rejects class field declarations and logical assignment operators, so the root `eslint.config.js` bans both (see §3). Two further constraints shape individual rules:
+The Apps Script script parser, not the V8 runtime, constrains backend source. It rejects class field declarations and logical assignment operators, so the root `eslint.config.js` bans both (see [Component ESLint configs](#3-component-eslint-configs)). Further constraints shape individual rules:
 
-- `unicorn/prefer-smaller-scope` keeps the GAS script-global `LOCK_WAIT_WARN_THRESHOLD_MS` at program top level because `src/backend/z_Api/z_apiHandler.js` reads it at script-evaluation time, before any dispatcher instance exists. The declaration in `src/backend/z_Api/apiConstants.js` carries `/* exported LOCK_WAIT_WARN_THRESHOLD_MS */`, the only use of this annotation in backend source; the established convention elsewhere in backend source is `/* global … */` on the consuming file. The annotation tells scope analysis that an external GAS consumer uses the binding. It does not disable the rule or change configuration. The documented GAS consumer is the API layer ([`docs/developer/backend/api-layer.md`](../backend/api-layer.md)).
-- `unicorn/prefer-iterator-to-array` is satisfied by collecting ordered `Map` values or keys with `Map.forEach`, which the shared iteration-style preference permits. Native `Iterator.prototype.toArray()` works on Node 24 but fails the current ES2024 frontend typings, and GAS support is unestablished. Do not add a library, polyfill, runtime fallback or Node wiring to satisfy it.
+- `unicorn/prefer-smaller-scope` keeps the GAS script-global `LOCK_WAIT_WARN_THRESHOLD_MS` at program top level because `src/backend/z_Api/z_apiHandler.js` reads it at script-evaluation time, before any dispatcher instance exists.
+- The declaration in `src/backend/z_Api/apiConstants.js` carries `/* exported LOCK_WAIT_WARN_THRESHOLD_MS */`, which tells scope analysis that an external GAS consumer uses the binding; elsewhere in backend source the convention is `/* global … */` on the consuming file. The documented GAS consumer is the API layer ([API layer](../backend/api-layer.md)).
+- `unicorn/prefer-iterator-to-array` is satisfied by collecting ordered `Map` values or keys with `Map.forEach`, which the shared iteration-style preference permits. Native `Iterator.prototype.toArray()` is absent from the ES2024 lib typings the projects compile against, so `npm run typecheck:all` rejects it, and GAS support is unestablished. Do not add a library, polyfill, runtime fallback or Node wiring to satisfy it.
 
 One backend API choice is **unverified in the Apps Script V8 runtime** and is explicitly accepted pending live testing:
 
-- `Object.groupBy` in `src/backend/RequestHandlers/ImageManager.js`. Node lint and tests do not establish Apps Script availability, and Google's V8 overview names neither this API nor a guaranteeing engine version. The result is a **null-prototype** dictionary, so reserved keys such as `__proto__` and `constructor` become ordinary keys rather than throwing as the previous plain-object dictionary did; normal Drive-ID string keys are unaffected.
+- `Object.groupBy` in `src/backend/RequestHandlers/ImageManager.js` returns a **null-prototype** dictionary, so reserved keys such as `__proto__` and `constructor` become ordinary keys; normal Drive-ID string keys are unaffected. Node lint and tests do not establish Apps Script availability, and Google's V8 overview names neither this API nor a guaranteeing engine version.
 
 Do not add feature detection, polyfills or runtime fallbacks to make these APIs work, and do not treat Node or browser results as evidence that Apps Script supports them. Do not describe these APIs as confirmed supported.
 
-The Apps Script parser **rejects** logical assignment with `ParseError: Unexpected token =`, so the affected sites use an explicit falsy-check `if` instead. At `98_ConfigurationManagerClass.js`, `||=` and `??=` are not interchangeable: `||=` falls through on every falsy value, while `??=` falls through on `null` and `undefined` only (the differentiating inputs are `false`, `0` and `''`).
+The Apps Script parser **rejects** logical assignment with `ParseError: Unexpected token =`, so the affected sites use an explicit falsy-check `if` instead. At `src/backend/ConfigurationManager/98_ConfigurationManagerClass.js`, `||=` and `??=` are not interchangeable: `||=` falls through on every falsy value, while `??=` falls through on `null` and `undefined` only (the differentiating inputs are `false`, `0` and `''`).
 
 ## Running lint and type checks
 
@@ -249,10 +220,10 @@ Run all lint checks across the codebase from repo root:
 
 ```bash
 npm run lint        # every scope, fixing issues in place
-npm run lint:check  # every scope, zero-warning budget, no file modification
+npm run lint:check  # every scope, no file modification
 ```
 
-The plain variants pass `--fix` and rewrite files. Use the `:check` variants when verifying rather than fixing.
+The plain variants pass `--fix` and rewrite files. Use the `:check` variants when verifying rather than fixing. The backend, builder and synthetic `:check` variants enforce a zero-warning budget (`--max-warnings 0`); the frontend `:check` variant reports warnings without failing on them.
 
 Run lint for a specific module:
 
@@ -284,7 +255,7 @@ npm run lint:synthetic
 npm run lint:synthetic:check
 ```
 
-The shared import-path depth rule runs as part of every scope above; there is no separate discovery command.
+The shared import-path depth rule applies to frontend source, builder source, `.opencode/plugins`, the synthetic scripts and the Node-side `tests/**` suites; production backend GAS source under `src/backend` is outside its scope. There is no separate discovery command.
 
 ## Change policy
 
@@ -295,9 +266,9 @@ When updating TypeScript or lint standards:
 3. Run affected validation commands:
    - `npm run typecheck:all`
    - `npm run build:production`
-   - `npm run lint:builder`
+   - `npm run lint:builder:check`
    - `node src/frontend/node_modules/@typescript/native/bin/tsc -b src/frontend/tsconfig.json`
    - `npm run build:frontend`
-   - `npm run lint:frontend`
+   - `npm run lint:frontend:check`
 
 If a proposed change does not clearly belong to a specific runtime, prefer placing it in a shared root config.

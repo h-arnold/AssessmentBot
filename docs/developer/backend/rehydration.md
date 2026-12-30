@@ -71,7 +71,7 @@ generated-bundle order depends on the builder's lexicographic filename sort.
 `scripts/builder/src/steps/backend-copy.spec.ts` asserts that order against the real backend tree,
 and `tests/setupGlobals.js` registers the same global order for Node tests.
 
-## Goals
+## Hydration goals
 
 - Keep `ABClassController.loadClass()` fast (only summary / partial assignments)
 - Hydrate **only when explicitly requested** (e.g. re‑running an assessment, export, audit)
@@ -79,15 +79,15 @@ and `tests/setupGlobals.js` registers the same global order for Node tests.
 - Maintain a single, stable schema (partial vs full differ only in payload weight)
 - Fail loudly (throw) if the authoritative full assignment collection is missing or corrupt
 
-## Terminology
+## Partial, full and hydration definitions
 
 | Term               | Meaning                                                                                                                     |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | Partial Assignment | Assignment object inside `ABClass.assignments[]` with heavy fields elided (e.g. `artifact.content === null`).               |
-| Full Assignment    | Same shape, but every field populated (artifacts contain `content`, metadata complete, feedback/assessments fully present). |
+| Full Assignment    | Same shape, but every field populated (artefacts contain `content`, metadata complete, feedback/assessments fully present). |
 | Hydration          | Replacing a partial assignment with its authoritative full version.                                                         |
 
-## Responsibilities
+## Component responsibilities
 
 | Component              | Responsibility                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -114,19 +114,7 @@ can re-emit the marker only when it was actually stored. It is never serialised 
 
 ## Collection Naming Convention
 
-Full (authoritative) assignment documents are stored in a per-assignment collection distinct from the class collection. Recommended pattern:
-
-```
-assign_full_<courseId>_<assignmentId>
-```
-
-Rationale:
-
-- Clear prefix (`assign_full_`) avoids collisions
-- Easy to grep/debug
-- Stable and deterministic
-
-(If your environment already enforces namespacing, adapt the prefix accordingly.)
+Full (authoritative) assignment documents are stored in a per-assignment collection named `assign_full_<courseId>_<assignmentId>`, distinct from the class collection (see `src/backend/y_controllers/ABClassController/ABClassAssignmentOps.js`). The `assign_full_` prefix avoids collisions with the class collection and keeps the full documents easy to grep and debug.
 
 ## Factory Pattern & Polymorphism
 
@@ -134,28 +122,11 @@ We use a **Factory Pattern** to handle polymorphic assignment types (`SlidesAssi
 
 ### Creation
 
-Use `Assignment.create()` instead of `new Assignment()`:
-
-```javascript
-const definition = new AssignmentDefinition({
-  documentType: 'SLIDES',
-  referenceDocumentId: refDocId,
-  templateDocumentId: templateDocId,
-  primaryTitle: 'Essay 1',
-  primaryTopic: 'English',
-  yearGroupKey: '10',
-});
-const assignment = Assignment.create(definition, courseId, assignmentId);
-```
+Use `Assignment.create(assignmentDefinition, courseId, assignmentId)` (see `src/backend/AssignmentProcessor/Assignment/01_AssignmentFactory.js`) instead of `new Assignment()`. The factory selects the `SlidesAssignment` or `SheetsAssignment` subclass from the definition's `documentType`.
 
 ### Rehydration / Deserialisation
 
-Use `Assignment.fromJSON()` which routes to the correct subclass based on the `documentType` field:
-
-```javascript
-const assignment = Assignment.fromJSON(jsonPayload);
-// Returns instance of SlidesAssignment or SheetsAssignment
-```
+Use `Assignment.fromJSON()` (see `src/backend/AssignmentProcessor/Assignment/index.js`), which routes to the correct subclass based on the `documentType` field.
 
 **Note**: The factory pattern centralises type discrimination but does not eliminate all conditionals. Controllers may still need to branch logic based on type (e.g., different processing pipelines for Slides vs Sheets), but the _instantiation_ and _deserialisation_ logic is encapsulated.
 
@@ -175,8 +146,8 @@ transient `_hydrationLevel` marker.
 
 We use a **Split Persistence Model**:
 
-1.  **Full Persistence**: The complete assignment object (with all artifacts and content) is serialised via `toJSON()` and written to the dedicated `assign_full_...` collection.
-2.  **Partial Summary**: A lightweight summary is generated via `toPartialJSON()` and stored in the `ABClass.assignments` array.
+1. **Full Persistence**: The complete assignment object (with all artefacts and content) is serialised via `toJSON()` and written to the dedicated `assign_full_...` collection.
+2. **Partial Summary**: A lightweight summary is generated via `toPartialJSON()` and stored in the `ABClass.assignments` array.
 
 This ensures `ABClass` remains small and fast to load, while the full data is preserved safely in a separate document.
 
@@ -188,7 +159,7 @@ Classes and primary methods (in call order):
 
 2. **ABClassController.persistAssignmentRun()** — writes the full assignment, then the updated class with the embedded partial, then the partials registry. See [Contract: Assignment](../data-shapes/assignment.md).
 
-3. **ABClassController.loadClass()** (not changed)
+3. **ABClassController.loadClass()**
    - Returns the lightweight `ABClass` with only partial assignments (heavy fields already stripped).
 
 4. **AssignmentController.processSelectedAssignment()**
@@ -196,7 +167,7 @@ Classes and primary methods (in call order):
 
 5. **ABClassController.readRehydrateAssignment(courseId, assignmentId)**
    - Read-only operation: loads the full document from `assign_full_<courseId>_<assignmentId>` without refreshing roster data or mutating ABClass.
-   - Reconstructs the typed instance via `Assignment.fromJSON()`; this cascades into `AssignmentDefinition.fromJSON()`, which in turn strictly hydrates tasks (`_hydrateTasks` requires `taskTitle` and instantiates `TaskDefinition`, whose artifacts are materialised via `ArtifactFactory.fromJSON`).
+   - Reconstructs the typed instance via `Assignment.fromJSON()`; this cascades into `AssignmentDefinition.fromJSON()`, which in turn strictly hydrates tasks (`_hydrateTasks` requires `taskTitle` and instantiates `TaskDefinition`, whose artefacts are materialised via `ArtifactFactory.fromJSON`).
    - Resolves partial definitions via `AssignmentDefinitionController.getDefinitionByKey(definitionKey, { form: 'full' })`.
    - Marks `_hydrationLevel = 'full'` on the returned instance.
    - For a marker-1 record, restores submissions in one validated pass. For a legacy record (marker missing, `null`, or unsupported), restores the stored submissions into `submissions` and the marker into instance state, and does not rehydrate historical items.
@@ -208,36 +179,11 @@ Classes and primary methods (in call order):
 
 - Task payloads must include `taskTitle`; `_hydrateTasks` fails fast via `ProgressTracker.logAndThrowError` if a task is missing it.
 - Parser outputs are normalised back into `TaskDefinition` instances before persistence so `toPartialJSON()` is available and consistent.
-- Artifact redaction relies on artifact classes’ `toPartialJSON()`; no legacy plain-object fallback exists.
+- Artefact redaction relies on artefact classes’ `toPartialJSON()`; no legacy plain-object fallback exists.
 
 ## Rehydration Algorithm (Read-Only)
 
-The read-only rehydration path uses `readRehydrateAssignment` which loads and hydrates an assignment without requiring an ABClass instance or triggering a roster refresh.
-
-```javascript
-readRehydrateAssignment(courseId, assignmentId) {
-  // 1. Validate inputs
-  if (typeof courseId !== 'string' || !courseId.trim()) throw new TypeError(...);
-  if (typeof assignmentId !== 'string' || !assignmentId.trim()) throw new TypeError(...);
-
-  // 2. Read full document from dedicated collection
-  const document = this._loadFullAssignmentDocument(courseId, assignmentId);
-
-  // 3. Validate document structure
-  this._validateAssignmentDocument(document);
-
-  // 4. Reconstruct typed instance
-  const hydratedAssignment = Assignment.fromJSON(document);
-
-  // 5. Resolve partial definition if needed
-  this._ensureFullDefinition(hydratedAssignment);
-
-  // 6. Mark as full
-  hydratedAssignment._hydrationLevel = 'full';
-
-  return hydratedAssignment;
-}
-```
+The read-only rehydration path uses `readRehydrateAssignment` (see `src/backend/y_controllers/ABClassController/ABClassAssignmentOps.js`), which validates its inputs, loads the full document from the dedicated collection, reconstructs the typed instance through `Assignment.fromJSON()`, resolves any partial definition, and marks `_hydrationLevel = 'full'`. It requires no ABClass instance and triggers no roster refresh.
 
 `getAssignment_` serialises the returned instance with `Assignment.toReadJSON()`, not
 `toJSON()`. A marker-1 record keeps its serialised submissions and marker; a legacy record receives
@@ -323,16 +269,7 @@ values; those stay corrupted until rewritten from a correct source.
 
 ## Restoration and projection ownership
 
-The backend legacy persistence/read slice, the current-format restoration path, the
-frontend read-normalisation activation and the regenerated canonical corpus are implemented in
-`02_AssignmentRehydration.js`, `02_AssignmentCurrentRestoration.js`,
-`02_AssignmentLegacyRead.js`, `00_AssignmentSerialisation.js` and both frontend read services.
-Generated-bundle load order is asserted by
-`scripts/builder/src/steps/backend-copy.spec.ts`. The definition-write artefact invariant and the
-existing blank-grid model rule are documented below. The acquisition/extraction boundary producers
-are recorded in [Component Shape: Student Submission § Acquisition and extraction outcomes](../data-shapes/student-submission.md#acquisition-and-extraction-outcomes); read restoration
-preserves their valid `E` placeholders rather than re-diagnosing the cause. The `ImageManager`
-hydration boundary is summarised below, as are the prepared write projections.
+Restoration ownership sits in `02_AssignmentRehydration.js` (facade), `02_AssignmentCurrentRestoration.js` (marker-1 records), `02_AssignmentLegacyRead.js` (legacy read preparation) and `00_AssignmentSerialisation.js` (read serialisation) under `src/backend/AssignmentProcessor/Assignment/`. Generated-bundle load order is asserted by `scripts/builder/src/steps/backend-copy.spec.ts`; file-size decomposition follows [backend-file-organisation.md](backend-file-organisation.md), the owner of the enforced backend `max-lines` rule. The acquisition/extraction boundary producers are recorded in [Component Shape: Student Submission § Acquisition and extraction outcomes](../data-shapes/student-submission.md#acquisition-and-extraction-outcomes); read restoration preserves their valid `E` placeholders rather than re-diagnosing the cause.
 
 - **Single restoration pass.** `AssignmentRehydration._baseFromJSON()` and
   `AssignmentRehydration._rehydrateSubmission()` (delegating to `AssignmentCurrentRestoration`)
@@ -345,8 +282,7 @@ hydration boundary is summarised below, as are the prepared write projections.
   before its submission facade. `scripts/builder/src/steps/backend-copy.spec.ts` asserts that order
   against the real backend tree, including that `02_AssignmentCurrentRestoration.js` precedes
   `02_AssignmentLegacyRead.js`, which precedes `02_AssignmentRehydration.js`;
-  `tests/setupGlobals.js` mirrors the item/submission order. Each
-  file stays within the ≤320-line target.
+  `tests/setupGlobals.js` mirrors the item/submission order.
 - **Completed-item coverage materialisation.** The backend is authoritative for completed-item
   coverage on marker-1 reads. `AssignmentCurrentRestoration._rehydrateCurrentSubmission()`
   materialises a terminal `CORRUPT_RECORD` E item for every known task missing from an identified
