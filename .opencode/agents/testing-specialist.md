@@ -1,7 +1,7 @@
 ---
 description: Creates, maintains, and debugs Vitest unit/component tests and backend tests
 mode: all
-model: mistral/zai-glm-5-3-flash
+model: vibe-agent/mistral-large-4-0
 steps: 100
 permissions:
   - action: edit
