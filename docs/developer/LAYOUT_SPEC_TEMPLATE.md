@@ -12,13 +12,16 @@ This document should define layout hierarchy, visible regions, component choices
 - Do not prescribe frontend file structure unless a hard ownership boundary is itself part of the agreed UI contract.
 - Prefer concrete component and state language over vague design commentary.
 - State what is intentionally out of scope so the layout surface does not expand implicitly.
-- Use British English in all prose.
+- Follow the [documentation style guide](./documentation-style-guide.md) for writing style.
 
 ## Suggested companion documents
 
 - `SPEC.md` for domain rules, contracts, and scope boundaries
 - `ACTION_PLAN.md` for implementation sequencing
-- feature-specific frontend testing or navigation docs where relevant
+- [frontend-loading-and-width-standards.md](frontend/frontend-loading-and-width-standards.md) for loading, empty, error and responsive states
+- [frontend-spacing-and-padding-standards.md](frontend/frontend-spacing-and-padding-standards.md) for spacing and layout tokens
+- [frontend-shell-navigation-and-motion.md](frontend/frontend-shell-navigation-and-motion.md) for navigation, accessibility and motion
+- feature-specific frontend testing docs where relevant
 
 ---
 
@@ -118,6 +121,8 @@ Reason:
 
 ### 2. `[Spacing or layout component]`
 
+Follow [frontend-spacing-and-padding-standards.md](frontend/frontend-spacing-and-padding-standards.md) for spacing and layout tokens.
+
 Use `[component]` for:
 
 - [stacking, grouping, or responsive arrangement]
@@ -144,21 +149,23 @@ Add or remove subsections so they match the real layout.
 
 Create one subsection for each major visible region.
 
-## 1. [Region name]
+### 1. [Region name]
 
-### Components
+#### Components
 
 - `[component]`
 - `[component]`
 
-### Content
+#### Content
 
 List what belongs in this region:
 
 - [content item]
 - [content item]
 
-### States
+#### States
+
+Follow [frontend-loading-and-width-standards.md](frontend/frontend-loading-and-width-standards.md) for loading, empty and error states.
 
 1. **Initial loading**
    - [what should render]
@@ -172,20 +179,20 @@ List what belongs in this region:
 5. **Blocking failure**
    - [error treatment]
 
-### Notes
+#### Notes
 
 - [ordering rule]
 - [visibility or persistence rule]
 - [interaction rule]
 
-## 2. [Region name]
+### 2. [Region name]
 
-### Components
+#### Components
 
 - `[component]`
 - `[component]`
 
-### Recommended structure
+#### Recommended structure
 
 ```text
 [Region]
@@ -193,7 +200,7 @@ List what belongs in this region:
 └── [Child]
 ```
 
-### States
+#### States
 
 1. **No selection / inactive / unavailable**
    - [disabled behaviour]
@@ -205,7 +212,7 @@ List what belongs in this region:
 4. **Post-mutation**
    - [reset or persistence rule]
 
-### Notes
+#### Notes
 
 - [selection reset rule]
 - [controlled-state rule]
@@ -257,23 +264,23 @@ Use this section when the layout contains a table, list, grid, or other data sur
 
 Create one subsection for each modal, drawer, inline expansion, or secondary workflow that materially affects layout.
 
-## [Workflow name]
+### [Workflow name]
 
-### Surface type
+#### Surface type
 
 - `[Modal | Drawer | Inline panel | Popover]`
 
-### Trigger
+#### Trigger
 
 - [where the user launches it]
 - [eligibility rule]
 
-### Components
+#### Components
 
 - `[component]`
 - `[component]`
 
-### Layout structure
+#### Layout structure
 
 ```text
 [Workflow surface]
@@ -282,7 +289,7 @@ Create one subsection for each modal, drawer, inline expansion, or secondary wor
 └── [Footer actions]
 ```
 
-### States
+#### States
 
 1. **Closed**
    - [default trigger state]
@@ -295,7 +302,7 @@ Create one subsection for each modal, drawer, inline expansion, or secondary wor
 5. **Completed**
    - [close, remain open, or rebase behaviour]
 
-### Notes
+#### Notes
 
 - [modal hierarchy rule]
 - [destructive-action copy rule]
@@ -329,12 +336,16 @@ Document the top-level visible states for the feature as a whole.
 
 ## Responsive behaviour
 
+Follow [frontend-loading-and-width-standards.md](frontend/frontend-loading-and-width-standards.md) for width tokens and responsive behaviour.
+
 - [stacking rule for narrow widths]
 - [scroll behaviour rule]
 - [column collapse or wrap rule]
 - [minimum action visibility rule]
 
 ## Accessibility and motion
+
+Follow [frontend-shell-navigation-and-motion.md](frontend/frontend-shell-navigation-and-motion.md) for accessibility and motion.
 
 - [focus-management rule]
 - [keyboard interaction rule]
@@ -348,11 +359,12 @@ Document the top-level visible states for the feature as a whole.
 - Do not duplicate domain rules here that belong in `SPEC.md`.
 - Do not add bespoke layout abstractions when existing Ant Design primitives are sufficient.
 - Do not hide important error, warning, or destructive-operation outcomes inside transient surfaces only.
-- Keep layout decisions aligned with existing frontend shell and navigation guidance.
+- Keep layout decisions aligned with [frontend-shell-navigation-and-motion.md](frontend/frontend-shell-navigation-and-motion.md).
 
-## Open questions
+## Authorised deferrals
 
-Use this section only for unresolved layout questions that still need a product or engineering decision.
+Resolve every open layout question before finalising the layout spec. Record only deliberate deferrals explicitly authorised by the user via the question tool, with the user's decision.
 
-1. [Open question]
-2. [Open question]
+- [authorised deferral and user decision]
+
+If there are no authorised deferrals, delete this section before finalising the layout spec.

@@ -29,6 +29,8 @@ Do not scatter ad-hoc array literals through feature code.
 
 Current shared keys:
 
+- `applicationAccess`
+- `authenticationSettings`
 - `authorisationStatus`
 - `backendConfig`
 - `classPartials`
@@ -41,6 +43,8 @@ Current shared keys:
 - `yearGroups`
 - `googleClassrooms`
 - `googleClassroomAssignments`
+
+The authoritative key inventory lives in `src/frontend/src/query/queryKeys.ts`.
 
 Keep future invalidation and warm-up work aligned to these helpers.
 
@@ -92,10 +96,10 @@ post-admission prefetch: a warm-up failure is logged and its status published th
 `StartupWarmupStateProvider`, but it does **not** fail the shell closed or withhold the
 admitted dashboard.
 
-`assignmentTopics` is now part of the startup warm-up surface because the same reference-data set supports the assignment-definition wizard modal workflow. The `yearGroupKey` and `yearGroupLabel` contract is used throughout, with resolved labels provided for display while authoritative keys are persisted.
+`assignmentTopics` is part of the startup warm-up surface because the same reference-data set supports the assignment-definition wizard modal workflow. The `yearGroupKey` and `yearGroupLabel` contract is used throughout, with resolved labels provided for display while authoritative keys are persisted.
 
-`googleClassrooms` remains a view-entry prefetch for the Classes tab rather than a startup-prefetched dataset.
-`backendConfig` remains an on-demand shared query owned by the Backend settings panel rather than a startup-prefetched dataset.
+`googleClassrooms` is a view-entry prefetch for the Classes tab.
+`backendConfig` is an on-demand shared query owned by the Backend settings panel.
 
 ## Prefetch decision framework for future features
 
@@ -116,11 +120,11 @@ Do not add startup prefetch only to exercise React Query.
 ## Freshness and invalidation expectations
 
 Background-refresh rules are owned by
-[Frontend Loading and Width Standards](frontend-loading-and-width-standards.md#4-background-refresh-rules).
+[Frontend Loading and Width Standards](frontend-loading-and-width-standards.md#background-refresh-rules).
 The query-client defaults avoid eager refetch on focus or reconnect and refetch on mount
 only when data is stale.
 
-Deferred presentation does not move fetch timing. Where a surface defers its expensive derivation from the user's selection (see [Deferred derivation behind urgent controls](frontend-loading-and-width-standards.md#41-deferred-derivation-behind-urgent-controls)), its per-assignment queries still key off the urgent selection, so fetches start on the interaction and deduplicate while the derivation waits.
+Deferred presentation does not move fetch timing. Where a surface defers its expensive derivation from the user's selection (see [Deferred derivation behind urgent controls](frontend-loading-and-width-standards.md#deferred-derivation-behind-urgent-controls)), its per-assignment queries still key off the urgent selection, so fetches start on the interaction and deduplicate while the derivation waits.
 
 Current invalidation rules:
 
@@ -132,7 +136,7 @@ Current invalidation rules:
 - assignment-definition delete and manual refresh flows should target the shared `assignmentDefinitionPartials` query key only
 - assignment-definition create (stage-one), final save, and document-change re-parse flows should invalidate both `assignmentDefinitionPartials` and the scoped `assignmentDefinitionByKey` query for the affected definition so the Assignments table and open modal remain trustworthy
 
-Refresh failures follow the [fail-closed degraded-data rules](frontend-loading-and-width-standards.md#5-fail-closed-degraded-data-rules), which apply to owned surfaces including the Classes table.
+Refresh failures follow the [fail-closed degraded-data rules](frontend-loading-and-width-standards.md#fail-closed-degraded-data-rules), which apply to owned surfaces including the Classes table.
 
 Do not add speculative invalidation wiring beyond the feature contracts that exist.
 
@@ -156,84 +160,46 @@ cache updates reuse the completed attempt instead of invalidating again.
 
 ## Mutation and invalidation patterns
 
-### Preferred Pattern: Let Invalidation Trigger Background Refetch
+### Invalidation triggers the background refetch; do not call queryClient.query in mutation cleanup
 
-**Preferred Pattern:** Use React Query's `invalidateQueries` to trigger background refetch. Do not call `queryClient.query` explicitly in mutation cleanup or after invalidation.
+Use `invalidateQueries` to trigger background refetch. Explicit `queryClient.query` calls in
+mutation cleanup cause errors to propagate to the wrong scope (for example, modal instead of page).
 
 ```typescript
-// ✅ CORRECT: Let React Query background refetch handle it
 await queryClient.invalidateQueries({ queryKey: queryKeys.assignmentDefinitionPartials() });
 await queryClient.invalidateQueries({
   queryKey: queryKeys.assignmentDefinitionByKey(definitionKey),
 });
 ```
 
-**Rationale:** React Query's invalidation automatically triggers background refetches for active observers. Explicit `queryClient.query` calls are unnecessary and can cause errors to propagate incorrectly.
+### Create mode never checks the query cache for assignmentDefinitionByKey
 
-### Anti-Pattern: Explicit Imperative Query in Mutation Cleanup
-
-**Anti-Pattern:** Calling `queryClient.query` explicitly after invalidation causes errors to propagate to the wrong scope (e.g., modal instead of page).
-
-```typescript
-// ❌ AVOID: Explicit queryClient.query causes errors to propagate incorrectly
-await queryClient.invalidateQueries({ queryKey: queryKeys.assignmentDefinitionPartials() });
-await queryClient.query({ queryKey: queryKeys.assignmentDefinitionPartials() }); // ← Error propagates here
-```
-
-**Why this fails:** When `queryClient.query` fails, the error is thrown at the call site. In modal contexts, this causes the modal's error handler to catch it instead of the page-level query error handler. Let React Query's automatic background refetch handle cache updates.
-
-### Cache Check Anti-Pattern: Create Mode
-
-**Anti-Pattern:** Query for `assignmentDefinitionByKey` is disabled in create mode — never check it for cached data.
+The `assignmentDefinitionByKey` query is disabled in create mode, so its cache is never populated.
+In create mode, always use the parsed baseline reference instead of checking query cache. In update
+mode, check the cache only when the query is enabled.
 
 ```typescript
-// ❌ AVOID: Query is disabled in create mode, cache is never populated
-const cached = queryClient.getQueryData(queryKeys.assignmentDefinitionByKey(localDefinitionKey));
-// In create mode, this will always be undefined
-```
-
-**Context:** The `useQuery` in `features/assignmentWizard/useAssignmentDefinitionWizard.ts` spreads `getAssignmentDefinitionQueryOptions(definitionKey ?? '')` and sets `enabled: open && !isCreateMode && definitionKey !== null && startupWarmupState.isDatasetReady('assignmentDefinitionPartials')`. In create mode, this query never runs and never populates the cache.
-
-**Correct Approach:** In create mode, always use the parsed baseline reference instead of checking query cache:
-
-```typescript
-// ✅ CORRECT: In create mode, use parse baseline reference
 if (!isCreateMode && localDefinitionKey) {
-  // Only check cache in update mode
   const cached = queryClient.getQueryData(queryKeys.assignmentDefinitionByKey(localDefinitionKey));
   if (cached) {
     return buildBaselineFromCached(cached);
   }
 }
-// In create mode: always use parse baseline reference
 return parsedCreateBaselineReference.current;
 ```
 
 ## Data contract patterns
 
-### Preferred Pattern: yearGroupKey/yearGroupLabel Pair
+### Year-group key contract
 
-**Preferred Pattern:** Use `yearGroupKey` (string) and `yearGroupLabel` (string) pair, not numeric `yearGroup`.
-
-```typescript
-// ✅ CORRECT: Use yearGroupKey/yearGroupLabel pair
-interface AssignmentDefinitionPartial {
-  yearGroupKey: string; // Authoritative key for persistence
-  yearGroupLabel: string; // Resolved display label
-  // ... other fields
-}
-```
-
-**Rationale:** Assignment definitions should store the selected year-group reference-data key rather than the numeric `yearGroup` value. This ensures:
-
-- Consistent reference to authoritative year-group records
-- Display labels can be resolved from cached reference-data datasets
-- Persisted records store keys, not display values that may change
+Assignment definitions store the selected year-group reference-data key. See the
+[YearGroupKey ADR](../../architecture/YearGroupKey.md) and the
+[reference-data contract](../data-shapes/reference-data.md) for the full contract.
 
 ## Sensitive data and cache persistence
 
-Frontend cache persistence is intentionally disabled.
-Cached data remains in memory only for the current session because the app handles sensitive student-related data and should not persist shared query payloads in browser storage by default.
+Cache persistence is disabled (see [Baseline contract](#baseline-contract)). The app handles
+sensitive student-related data, so shared query payloads are not persisted in browser storage.
 
 ### Disabled query pattern: use `skipToken`
 
@@ -244,13 +210,13 @@ instead of providing a dummy async function that returns an empty value.
 ```typescript
 import { skipToken, useQuery } from '@tanstack/react-query';
 
-// ✅ Correct — idiomatic, intent is clear, never executes
+// Correct — intent is clear, never executes
 const { data } = useQuery({
   queryKey: queryKeys.assignmentDefinitionPartials(),
   queryFn: skipToken,
 });
 
-// ❌ Wrong — dummy queryFn is unnecessary and misleading
+// Wrong — dummy queryFn is unnecessary and misleading
 const { data } = useQuery({
   queryKey: queryKeys.assignmentDefinitionPartials(),
   queryFn: () => Promise.resolve([]),

@@ -43,11 +43,7 @@ than write a rival.
 
 One tutorial covers one teacher goal from start to finish.
 
-- Open with one sentence naming the outcome.
-- List prerequisites before the steps.
-- Use numbered steps with one action or decision per step.
-- Put a screenshot immediately after the step it illustrates.
-- End with a check that tells the teacher the goal succeeded, and a link to the next guide.
+Follow the [teacher-audience row](./documentation-style-guide.md#audience-and-writing-style) and [formatting rules](./documentation-style-guide.md#formatting) in the documentation style guide.
 
 ## Write an explainer
 
@@ -68,16 +64,15 @@ Give the `playwright` agent the journey, the exact UI states to capture, and the
 scenario or mock setup to use. Screenshot volume and selection follow the
 [documentation style guide](./documentation-style-guide.md).
 
-The Playwright agent can capture to a scratch location but cannot write under `docs/`. The
-Docs agent moves the chosen PNGs into the tutorial's `images/` folder and writes the prose.
-An allow rule for `docs/howTos/**/images/*.png` would let Playwright place captures
-directly; it still must not write Markdown.
+The Playwright agent may write PNGs directly under `docs/howTos/**/images/` but must not
+write Markdown under `docs/`; the Docs agent writes the prose. The permission block in
+`.opencode/agents/playwright.md` owns these rules.
 
 ## File and image layout
 
-Put each tutorial in its own folder with an `index.md` and an `images/` folder:
+Put each tutorial in its own folder with an `index.md`; where a tutorial uses screenshots, keep them in its own `images/` folder:
 
-```
+```text
 docs/howTos/run-an-assessment/
 ├── index.md
 └── images/
@@ -104,8 +99,8 @@ captures that no tutorial references.
 
 ## Journey inventory
 
-Each guide's images live in its own `images/` folder with the journey name as the filename
-prefix.
+Where a guide uses screenshots, its images live in its own `images/` folder with the
+journey name as the filename prefix.
 
 | Teacher goal                     | Guide                                                                             | Surfaces                                                |
 | -------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------- |

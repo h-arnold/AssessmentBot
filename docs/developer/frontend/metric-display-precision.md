@@ -18,14 +18,11 @@ These two tiers keep the heatmap matrix compact (no unnecessary `.00` noise) whi
 | `INDIVIDUAL_SCORE_PRECISION` | `0`   | `src/frontend/src/features/taskHeatmap/taskHeatmapTableColumns.tsx`   | Controls precision for individual student task scores in both the visible heatmap score text and the cell `aria-label`, both formatted via `formatMetricDisplayText`. |
 | `DEFAULT_PRECISION`          | `2`   | `src/frontend/src/services/dataAnalysis/metricDisplay/MetricPill.tsx` | Default precision for all `MetricPill` instances. Used by average-display components.                                                                                 |
 
-## How It Works
+## Where each precision tier applies
 
 - `MetricPill` accepts an optional `precision` prop (default: `DEFAULT_PRECISION = 2`).
 - The **heatmap** does not render `MetricPill`; `taskHeatmapTableColumns.tsx` formats its visible score text and `aria-label` at `INDIVIDUAL_SCORE_PRECISION = 0`.
-- The **task-preview card** header (`TaskPreviewCard`) renders a single individual task score with the compact pill at `precision={0}`:
-  ```tsx
-  <MetricPill metric={metricResult} precision={0} compact />
-  ```
+- The **task-preview card** header (`TaskPreviewCard`) renders a single individual task score with the compact pill at 0 dp; see `TASK_SCORE_PRECISION` in `src/frontend/src/features/taskHeatmap/TaskPreviewCard.tsx`.
 - **Assignments table metric cells** (`RecentAssignmentsSection`) omit the `precision` prop and rely on the default 2 dp:
   ```tsx
   <MetricPill metric={getStudentMetric(record.metrics, key)} analysisMode={analysisMode} />
@@ -40,7 +37,7 @@ When creating a new component that renders a `MetricResult`, follow the precisio
 1. **Individual task score display** — format at `0` dp (`formatMetricDisplayText(..., 0)`, or `precision={0}` on `MetricPill`).
 2. **Aggregate / average display** — format at `2` dp (`formatMetricDisplayText(..., 2)`, or omit the `precision` prop on `MetricPill` to use the default).
 
-Fractional individual scores are supported by the backend and accepted by the shared assessment schemas. The existing 0 dp presentation convention remains unchanged; revisit it only if product requirements change.
+Fractional individual scores are supported by the backend and accepted by the shared assessment schemas. Individual task scores render at 0 dp; revisit this convention only if product requirements change.
 
 ## Keeping `aria-label` in Sync
 

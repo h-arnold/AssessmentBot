@@ -79,6 +79,7 @@ For the full tracked check set, see [`.ts-regression-checker/regression.config.j
 - `reportDirectory`:
   - Report root, relative to repository root.
   - Must stay inside repository root.
+- `parallel` is optional. When omitted, it defaults to `{ enabled: true, maxWorkers: min(4, logicalCpuCount) }`; set `enabled: false` for serial execution.
 - `parallel.enabled`:
   - `true` enables bounded parallel scheduling.
   - `false` forces serial execution.
@@ -94,7 +95,7 @@ For the full tracked check set, see [`.ts-regression-checker/regression.config.j
 - `checks[].id`: Stable identifier used in report sections and artefact paths.
 - `checks[].tool`: One of `eslint`, `vitest`, `playwright`, `tsc`.
 - `checks[].cwd`: Working directory for that check, relative to repository root.
-- `checks[].timeoutMs` (optional): Integer timeout in milliseconds for command execution.
+- `checks[].timeoutMs` (optional): Integer `>= 1`, in milliseconds, for command execution.
 - `checks[].reporterMode` (optional):
   - Allowed only for tools with supported modes.
   - Supported values in current implementation: `json` for `eslint`, `vitest`, `playwright`.
@@ -152,13 +153,11 @@ If no baseline exists for `sessionId`, the checker:
 1. Creates session baseline storage.
 2. Runs all configured checks.
 3. Writes baseline manifest and raw artefacts.
-4. Prints a baseline report with:
-   - `mode: baseline`
-   - `baselineCreatedThisRun: true`
-   - `baselineTimestamp: N/A`
-   - `This run creates the baseline; comparison begins on the next run.`
+4. Prints a baseline report, also persisted as `baseline/baseline.txt`, whose bracketed header (see [Reading `comparison.txt`](#reading-comparisontxt)) shows `Mode: baseline`, `Baseline Created This Run: true` and `Baseline Timestamp: N/A`.
 
-Exit code is `0` when baseline creation completes successfully.
+The report covers this run only; comparison against the baseline begins on the next run with the same session ID.
+
+Baseline mode exits `0` only when every check passes, and exits `1` when any check fails or has an execution error.
 
 ### Compare flow (subsequent run for same session)
 
@@ -172,12 +171,14 @@ If a baseline exists, the checker:
 
 ### Exit codes
 
-CLI exit codes from `run-regression-checker`:
+Exit codes mapped by `runRegressionCheckerCli`:
 
-- `0`: no regressions (`GREEN`) or baseline created successfully.
-- `1`: regressions detected (`FAILING`).
-- `2`: invalid regression config.
-- `3`: unexpected failure, including baseline incompatibility and other runtime failures.
+- `0`: all checks passing (`GREEN`), or a baseline run in which every check passed.
+- `1`: one or more non-passing checks (`FAILING`), including current failures and execution errors as well as regressions; a baseline run also exits `1` when any check fails or errors.
+- `2`: invalid regression config handled by `runRegressionCheckerCli`.
+- `3`: unexpected failure handled by `runRegressionCheckerCli`, including baseline incompatibility and other runtime failures.
+
+The direct `run-regression-checker` entrypoint loads and parses config and discovers package scripts before calling `runRegressionCheckerCli`. Setup failures there bypass the mapper and follow Node's uncaught-error path: the error is printed and the process exits `1`.
 
 Note: `npm run regression-checker` runs `npm run builder:compile` first; if compile fails, the wrapper command exits before running the checker CLI.
 
@@ -196,6 +197,7 @@ Layout:
   session-<key>/
     baseline/
       manifest.json
+      baseline.txt
       checks/<checkId>/raw.json|raw.txt
       checks/<checkId>/derived.json
     runs/<timestamp>/
@@ -207,7 +209,7 @@ Layout:
 ```
 
 Each `manifest.json` records both the logical `sessionId` and the derived filesystem-safe
-`sessionStorageKey`.
+`sessionStorageKey`. `baseline.txt` under `baseline/` is the human-readable baseline report.
 
 ### Manifest and compatibility checks
 
@@ -226,27 +228,28 @@ If incompatible, overall status becomes `BASELINE-INCOMPATIBLE` and the process 
 
 ### Reading `comparison.txt`
 
-Header is deterministic and bracketed:
+The header is deterministic and bracketed by `=== REGRESSION HEADER START ===` and
+`=== REGRESSION HEADER END ===`. Fields appear as Title Case labels: `Session ID`,
+`Session Storage Key`, `Session ID Source`, `Mode`, `Baseline Created This Run`,
+`Baseline Timestamp`, `Current Timestamp`, `Overall Status`, `Total Checks`,
+`Checks Passing`, `Checks Failing`, `Regressions Count`, `New Failures Count`,
+`Fixes Count` and `Tool Summary`.
 
-- `=== REGRESSION HEADER START ===`
-- `=== REGRESSION HEADER END ===`
+After the header:
 
-Key fields include:
+- `--- PER-COMMAND SUMMARY ---` lists one line per check as `<checkId> (<counts>): <status>`,
+  where the parenthesised counts (for example `2 regressions, 1 new failure`) appear only
+  when non-zero.
+- `--- FAILED CHECKS ---` gives a numbered section for each non-passing check only, headed
+  `N. <checkId> (<tool>)` with `Status:` and `Exit Code:` lines plus that check's failure
+  details. The section is omitted when every check passes.
 
-- Session identity and source.
-- Mode and timestamps.
-- Overall status.
-- Aggregate totals (`regressionsCount`, `newFailuresCount`, `fixesCount`).
-- `toolSummary`.
+The baseline report (`baseline.txt`) uses the same header and section markers, with summary
+lines in the form `<checkId>: <status>`.
 
-After the header, each check has a section:
+### Reading `comparison.json`
 
-- `checkId`
-- `status`
-- `tool`
-- `regressions`
-- `newFailures`
-- `fixes`
+`comparison.json` serialises `ComparisonResult` directly: `checks[]` entries use `id`, and aggregate counts live under `totals` (including `totals.regressionsCount`). The model has no `mode` or `checkId` field; `mode` is a CLI/header concept, while the text report uses the Title Case labels above.
 
 ### Raw artefact formats
 

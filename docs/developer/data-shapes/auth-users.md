@@ -78,18 +78,18 @@ values are strings, consistent with the BackendConfig blob conventions.
 - Interactive caller: resolution options carry `neverClaim: false` (default). Trigger
   execution passes `neverClaim: true` and never claims.
 - Non-blank server-resolved identity: `Session.getActiveUser().getEmail()` is non-blank;
-  `checkAccess` normalises it to trimmed/lowercase so the stored canonical email matches
+  `checkAccess` normalises it to trimmed/lowercase so the stored normalised email matches
   later membership resolution. A blank resolved email denies without claiming.
 
 **Successful same-resolution result:** `{ allowed: true, role: 'admin' }` returned
 within the same access-resolution call (no client invalidation step). The single atomic
 locked write commits exactly the auth-only blob:
 
-| Field          | Persisted value                             | Notes                                                             |
-| -------------- | ------------------------------------------- | ----------------------------------------------------------------- |
-| `authMode`     | `'scriptProperties'`                        | Written by the claim; no silent getter fallback.                  |
-| `authUsers`    | JSON string of `[{ email, role: 'admin' }]` | Canonical sole-admin entry; `email` normalised trimmed/lowercase. |
-| `authRevision` | `'1'`                                       | Seeded by the claim.                                              |
+| Field          | Persisted value                             | Notes                                                              |
+| -------------- | ------------------------------------------- | ------------------------------------------------------------------ |
+| `authMode`     | `'scriptProperties'`                        | Written by the claim; no silent getter fallback.                   |
+| `authUsers`    | JSON string of `[{ email, role: 'admin' }]` | Normalised sole-admin entry; `email` normalised trimmed/lowercase. |
+| `authRevision` | `'1'`                                       | Seeded by the claim.                                               |
 
 No default/non-auth seeding: the claim writes only those three auth fields;
 non-auth getters fall back to `DEFAULTS` without invoking `ensureDefaultConfiguration()`.
@@ -186,12 +186,12 @@ The following save failures carry a stable, safe `error.code` (owned by
 `AUTH_SETTINGS_STALE_REVISION`, `AUTH_SETTINGS_REVISION_REQUIRED`,
 `AUTH_SETTINGS_LAST_ADMIN`, `AUTH_SETTINGS_INVALID_CANDIDATE`, or
 `AUTH_SETTINGS_SAVING_ADMIN_DENIED`. A candidate Google Group lookup that fails at
-the external Groups service — and configuration-lock contention — is instead a
+the external Groups service, and configuration-lock contention, map instead to a
 retriable `RATE_LIMITED` envelope, distinguishing a transient service failure from
-a genuine saving-admin role denial. Save-failure paths outside that list — a broken
+a genuine saving-admin role denial. Save-failure paths outside that list (a broken
 stored configuration, `authUsers` supplied in `googleGroups` mode, an invalid/blank
 candidate group email, an over-cap blob, and the transport-level request-shape
-rejections (non-object payload or unknown field) — still map to the generic
+rejections such as a non-object payload or unknown field) still map to the generic
 non-retriable `INVALID_REQUEST` code.
 
 - Provider-switch validation checks the saving admin against the **candidate**
@@ -222,14 +222,14 @@ registry.
 
 - `src/backend/ConfigurationManager/01_configKeysAndSchema.js`:
   - `authMode` accepts only `googleGroups` and `scriptProperties`. Stored `'none'` is unrecognised and denies.
-  - `validateAuthUsersJson_` is a thin canonical-JSON wrapper over `parseAuthUsersJson_`.
+  - `validateAuthUsersJson_` is a thin normalised-JSON wrapper over `parseAuthUsersJson_`.
   - It accepts only a JSON string array of `{ email, role }` entries with trimmed, lowercased, unique emails and roles limited to `admin`|`user`.
   - Each entry must have no unknown keys; the array must contain at least one entry and at least one admin.
-  - Unnormalised input is rejected rather than normalised; the canonical JSON string is returned.
+  - Unnormalised input is rejected rather than normalised; the normalised JSON string is returned.
   - A zero-admin violation is tagged `error.reason === 'ZERO_ADMINS'` so callers can distinguish a last-admin conflict from another invalid candidate.
   - `validateAuthRevision_` accepts only positive-integer strings (`'1'`, `'42'`) and rejects `'0'`, `'abc'`, `''`, negatives, fractions, and non-string types.
   - `validateAuthStateStrict_` applies the single absent/blank-`authMode`-with-non-blank-group leniency and throws on every other broken auth state.
-  - The resolved `scriptProperties` state carries `authUsersParsed` alongside the canonical `authUsers` JSON string, so consumers reuse the entry array from the single `parseAuthUsersJson_` pass instead of re-parsing.
+  - The resolved `scriptProperties` state carries `authUsersParsed` alongside the normalised `authUsers` JSON string, so consumers reuse the entry array from the single `parseAuthUsersJson_` pass instead of re-parsing.
   - The `googleGroups` state returns the raw stored `authUsers`/`authRevision` unchanged, which may be `undefined` on legacy installs.
   - The forgiving transport getter `getAuthMode()` never throws. It resolves absent/blank+group to `googleGroups` and resolves to `null` otherwise.
   - The 8KB blob cap constant (`MAX_CONFIG_BLOB_BYTES`, 8192) is exported for the locked write path.
@@ -264,7 +264,7 @@ registry.
 - `SetAuthenticationSettingsRequestSchema` — `z.discriminatedUnion('authMode', ...)`:
   - `ScriptPropertiesSaveRequestSchema`: `authMode: z.literal('scriptProperties')`,
     `authUsers: ScriptPropertiesCandidateUsersSchema` (an `AuthUserEntrySchema[]` refined to
-    require at least one `admin`, mirroring the backend last-admin invariant),
+    require at least one `admin`, mirroring the backend last-admin rule),
     `expectedAuthRevision: z.string().optional()`; `.strict()` (omits `authGroupEmail`).
   - `GoogleGroupsSaveRequestSchema`: `authMode: z.literal('googleGroups')`,
     `authGroupEmail: z.string().trim().min(1)`; `.strict()` (omits `authUsers`/`expectedAuthRevision`).
@@ -315,7 +315,7 @@ None.
 
 ## File Index
 
-```
+```text
 Persistence:                 src/backend/ConfigurationManager/
   ├── 01_configKeysAndSchema.js     — CONFIG_KEYS/CONFIG_SCHEMA
   └── 98_ConfigurationManagerClass.js  — freshness detection method; locked write path

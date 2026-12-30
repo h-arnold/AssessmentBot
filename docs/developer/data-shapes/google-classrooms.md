@@ -4,6 +4,8 @@ Upstream Google Classroom API passthroughs for listing active courses and their
 coursework. There is no backend persistence — data is fetched live from the
 Google Classroom API and normalised for the transport boundary.
 
+Backend model: None — upstream Google Classroom API passthrough
+Collections: None — no backend persistence
 Backend handler: `src/backend/z_Api/googleClassrooms.js`, `src/backend/z_Api/googleClassroomAssignments.js`
 API handlers: Registered in `ALLOWLISTED_METHOD_HANDLERS` within `src/backend/z_Api/z_apiHandler.js`
 Response mapper: None (handlers return plain objects directly)
@@ -19,12 +21,17 @@ Sibling contracts:
 
 ---
 
+## Persistence
+
+None — upstream API passthrough. Both endpoints fetch data live from the Google
+Classroom API; no backend persistence collection exists for this contract.
+
+---
+
 ## Transport
 
-This contract has **no persistence layer** — both endpoints fetch data live from the
-Google Classroom API and normalise it for the frontend. The transport envelope is
-documented in [`transport-envelope.md`](transport-envelope.md). This section documents
-the `data` payload only.
+The transport envelope is documented in [`transport-envelope.md`](transport-envelope.md).
+This section documents the `data` payload only.
 
 ### `getGoogleClassrooms` (read)
 
@@ -92,7 +99,7 @@ Key contract notes:
 - The backend validates `parameters` is a plain object (not null, not array, not primitive).
 - `classId` is validated defensively: must be a non-empty string, already trimmed, with no
   path-traversal characters (`/`, `\`, `..`), and no ASCII control characters (delegated to
-  the shared `hasControlCharacters_()` helper from `assignmentDefinition/assignmentDefinitionValidation.js`).
+  the shared `hasControlCharacters_()` helper from `src/backend/z_Api/assignmentDefinition/assignmentDefinitionValidation.js`).
   The handler reuses the same error code (`INVALID_REQUEST`) via `ApiValidationError` for
   all validation failures.
 - Each coursework row is validated: `cw.id` and `cw.title` must be truthy (non-null,
@@ -127,13 +134,13 @@ with no embedded sub-entities.
 **Frontend Zod (`googleClassrooms.zod.ts`):**
 
 - `NonEmptyStringSchema` — `z.string().trim().min(1)` (shared-internal constant, not exported).
-- `GoogleClassroomSchema` — `z.object({ classId, className })` — no `.strict()` — tolerates
+- `GoogleClassroomSchema` — `z.object({ classId, className })`, no `.strict()`: tolerates
   extra fields. Both fields use `NonEmptyStringSchema` (trimmed, non-empty).
 - `GoogleClassroomsResponseSchema` — `z.array(GoogleClassroomSchema)`.
 
 **Frontend Zod (`googleClassroomAssignments.zod.ts`):**
 
-- `GoogleClassroomAssignmentSchema` — `z.object({...}).strict()` — **rejects** extra fields.
+- `GoogleClassroomAssignmentSchema` — `z.object({...}).strict()`: **rejects** extra fields.
   - `assignmentId: z.string().min(1)` — note: no `.trim()`, unlike the classrooms schema.
   - `title: z.string().min(1)` — note: no `.trim()`.
   - `creationTime: z.string().nullable().default(null)` — accepts ISO string or `null`.
@@ -167,6 +174,7 @@ with no embedded sub-entities.
    - The classrooms endpoint tolerates extra fields; the assignments endpoint rejects unknown
      fields to catch accidental data leaks (such as `updateTime`, which is fetched but not
      included in the transport response).
+     Classification: **Aligned** — the endpoint-specific strictness is deliberate.
 
 2. **`NonEmptyStringSchema` vs bare `z.string().min(1)` — inconsistent trimming.**
    - The classrooms schema uses `NonEmptyStringSchema` which applies `.trim().min(1)`.
@@ -175,6 +183,7 @@ with no embedded sub-entities.
      is not a runtime issue for `classId` — but `assignmentId` and `title` are not trimmed
      in the Zod schema, meaning leading/trailing whitespace would pass frontend validation
      even though the backend does not expect it.
+     Classification: **Misaligned** — frontend validation accepts whitespace the backend does not expect for `assignmentId` and `title`.
 
 3. **Backend validation uses `!classroom.id` (truthy check); frontend uses `NonEmptyStringSchema` (`.trim().min(1)`).**
    - Backend `getGoogleClassrooms_()` treats `id` as a truthiness check (`!classroom.id`).
@@ -183,12 +192,13 @@ with no embedded sub-entities.
    - The backend calls `classroom.id` from the GAS `Classroom`
      API which always returns a non-whitespace string when present. The frontend's stricter
      validation provides defence-in-depth.
+     Classification: **Aligned** — the frontend deliberately applies stricter defence-in-depth validation.
 
 ---
 
 ## File Index
 
-```
+```text
 Backend handlers:         src/backend/z_Api/
   ├── googleClassrooms.js
   │     └── getGoogleClassrooms_()          — lists active Google Classroom courses

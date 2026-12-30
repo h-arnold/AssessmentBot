@@ -1,10 +1,10 @@
-# AssessmentBot – Core Agent Contract
+# Assessment Bot – Core Agent Contract
 
 This file defines cross-component rules only; component-specific rules live in the component `AGENTS.md` files.
 
 ## 1. Project Overview
 
-AssessmentBot is a Google Apps Script tool that marks student submissions to Google Classroom assignments across three criteria — Completeness, Accuracy, and SPaG — for each task. For the project overview, see `README.md`; for the scoring model, see `docs/pedagogy/data-analysis-scoring.md`.
+Assessment Bot is a Google Apps Script tool that marks student submissions to Google Classroom assignments across three criteria — Completeness, Accuracy, and SPaG — for each task. For the project overview, see `README.md`; for the scoring model, see `docs/pedagogy/data-analysis-scoring.md`.
 
 **Stack**
 

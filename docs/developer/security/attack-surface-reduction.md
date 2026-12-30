@@ -14,7 +14,7 @@ and what leaks when it fails.
 In Google Apps Script, every top-level function whose name does **not** end in an
 underscore is automatically exposed to `google.script.run`. The official specification
 excludes trailing-underscore functions from the callable surface (see
-`src/backend/AGENTS.md` §4), which makes the underscore the platform's only
+[api-layer.md § Non-callable transport helpers](../backend/api-layer.md#non-callable-transport-helpers-trailing-underscore-private-pattern)), which makes the underscore the platform's only
 built-in privacy switch. A developer who forgets the underscore ships a public endpoint
 that bypasses every application-level check — including the auth gate — because the gate
 lives _inside_ `apiHandler`, not in front of the deployment.
@@ -24,8 +24,10 @@ necessary rather than merely stylistic.
 
 ## Private-by-default convention
 
-The backend convention is documented in `src/backend/AGENTS.md` §2: **every top-level
-backend function must have a trailing underscore**. The only public entrypoints are:
+The universal backend rule is owned by the
+[backend private-by-default non-negotiable](../../../src/backend/AGENTS.md#2-non-negotiables).
+This page records the GAS exposure consequence and the entrypoint inventory. The only public
+entrypoints are:
 
 | Entrypoint       | File                                     | Purpose                                     |
 | ---------------- | ---------------------------------------- | ------------------------------------------- |
@@ -33,65 +35,35 @@ backend function must have a trailing underscore**. The only public entrypoints 
 | `doGet`          | `src/backend/z_Api/WebApp.js`            | Serves the built React HtmlService template |
 | `triggerHandler` | `src/backend/Triggers/triggerHandler.js` | Sole scheduled-trigger execution entrypoint |
 
-No other top-level `function` declaration may exist in the backend without a trailing
-underscore.
-
-The API allowlist methods need no special treatment because they are already private: they
-are registered in `ALLOWLISTED_METHOD_HANDLERS` (`src/backend/z_Api/z_apiHandler.js`) as
-keys of a frozen `const` object whose values are anonymous closures, or closures that
-delegate to trailing-underscore helpers such as `getBackendConfig_` or `getABClass_`.
-Anonymous closures in a `const` object are not globals, so they are not exposed to
-`google.script.run` (see `src/backend/AGENTS.md` §4).
+The [sole transport registry](../backend/api-layer.md#dispatch-and-allowlist-pattern) keeps
+allowlisted API methods off the top-level GAS surface.
 
 ## The guard test
 
-The convention is enforced mechanically by `tests/api/apiHandler/globalExposure.test.js`,
-a static source scan that fails the build if it regresses.
+The [global-exposure guard test](../../../tests/api/apiHandler/globalExposure.test.js)
+enforces the private-by-default convention.
 
-- The scan walks every `**/*.js` file under `src/backend` and flags any top-level
-  `function <name>(…)` whose name does not end in `_` and is not in the explicit
-  allowlist `ALLOWED_PUBLIC_FUNCTIONS` — exactly `['apiHandler', 'doGet',
-'triggerHandler']`.
-- **Scan precision:** matches are anchored to line starts (`/^function\s+(…)/`), so
-  indented nested declarations inside classes or functions are not false-flagged. The test
-  includes a fixture asserting that an indented `safeSet` inside `apiConfig.js` is _not_
-  flagged while a top-level `accidentallyExposedHelper` is.
-- **Vendored code is excluded by construction.** The glob root is `src/backend`, and the
-  helper additionally skips any path containing a `node_modules` or `vendor` segment, so
-  vendored assets are never scanned. The build wraps the vendored `JsonDbApp` source in an
-  IIFE that leaves only the `JsonDbApp` namespace global; its functions are not callable
-  through `google.script.run` (see [accepted-risks.md](./accepted-risks.md) risk 1 and
-  [builder-script.md](../builder/builder-script.md) Stage 7).
-
-Because the test runs in the normal test suite, adding a new public function to the
-backend without an explicit justification breaks the build immediately, rather than
-silently widening the surface.
+**Known limitation.** The matcher is anchored to column zero, so an indented top-level
+public declaration is not matched; the scan is not complete enforcement. The control owner
+should consider an AST/lint check or a fixture covering indented top-level declarations.
+Until then, review must not rely on the scan alone for indented declarations.
+Vendored code sits outside the scan root; its isolation from `google.script.run` is recorded
+in
+[accepted-risks.md § Vendored JsonDbApp isolation](./accepted-risks.md#vendored-jsondbapp-code-is-isolated-from-googlescriptrun).
 
 ## Sole-transport discipline
 
-The private-by-default convention reduces the surface to three entrypoints. Two of them
-then funnel every meaningful operation through exactly one dispatch path each:
-
-- **Frontend transport:** `apiHandler` is the sole transport entrypoint for frontend
-  calls (backend AGENTS §4). On the frontend side the hard rule is that _all_
-  frontend-to-backend calls must route through `callApi` in
-  `src/frontend/src/services/apiService.ts` — never `google.script.run` directly from
-  feature code (frontend AGENTS §2). The two halves meet at the allowlisted method name:
-  the frontend passes a method string and `apiHandler` looks it up in
-  `ALLOWLISTED_METHOD_HANDLERS`.
-- **Sole transport registry:** `ALLOWLISTED_METHOD_HANDLERS` in `z_apiHandler.js` is the
-  single authoritative registry for frontend-callable methods. Backend AGENTS §4
-  explicitly forbids parallel method-name registries. A method is reachable from the
-  frontend if and only if it has an entry in this object.
-- **Trigger equivalent:** scheduled work funnels through the single `triggerHandler`
-  entrypoint and the `TRIGGER_METHOD_HANDLERS` registry. This is covered in detail by
-  [Layer 2 — application authentication](./application-authentication.md); this document
-  only notes that the same one-registry-per-transport pattern applies.
-
-The value of sole-transport discipline is that security controls have one choke point.
-The auth gate (`AuthService.checkAccess`), admission control (lock acquisition, stale
-pruning, `ACTIVE_LIMIT`) and error mapping all live inside `apiHandler`'s dispatch path
-in `z_apiHandler.js`; there is no second path a caller can use to skip them.
+The private-by-default convention reduces the surface to three entrypoints. The frontend
+`callApi` rule is owned by the
+[frontend non-negotiables](../../../src/frontend/AGENTS.md#2-non-negotiables), and response
+deserialisation by the
+[frontend backend-transport guidance](../../../src/frontend/AGENTS.md#5-backend-transport).
+This page records only the security consequence: security controls have one choke point. The
+auth gate (`AuthService.checkAccess`), admission control (lock acquisition, stale pruning,
+`ACTIVE_LIMIT`) and error mapping all live inside `apiHandler`'s dispatch path in
+`z_apiHandler.js`; there is no second path a caller can use to skip them. Scheduled work
+funnels through the single `triggerHandler` entrypoint and its registry; see
+[Layer 2 — application authentication § Trigger auth](./application-authentication.md#trigger-auth).
 
 ## Envelope and error hygiene
 
@@ -99,23 +71,18 @@ When a call does reach `apiHandler` and fails, the response must reveal as littl
 possible about the backend:
 
 - **Stable envelope, no internals.** Every response uses the transport envelope documented
-  in [transport-envelope.md](../data-shapes/transport-envelope.md). `_mapErrorToFailureEnvelope`
-  in `z_apiHandler.js` maps recognised error types to fixed codes and falls back to
-  `INTERNAL_ERROR` with the generic message "Internal API error." for anything else. Raw
-  exception details, stack traces and internal error payloads are never sent to callers; the
-  full thrown value is preserved in GAS execution logs via one boundary `ABLogger.error(...)`
-  call (see [apiHandler boundary standards](../backend/backend-logging-and-error-handling.md#apihandler-boundary-standards)).
-- **Secrets never echo in config errors.** The configuration write handler returns
-  `{ success: false, error: "Failed to save some configuration values: …" }`, aggregating
-  failures as `` `${field}: ${error.message ?? 'REDACTED'}` `` per field. Validator messages are
-  generic and never echo the submitted value; `REDACTED` is the fallback when an error has no
-  message. See [backend-config.md](../data-shapes/backend-config.md).
-- **API keys are masked at the transport boundary.** `getBackendConfig_` emits
-  `apiKey: maskApiKey_(rawApiKey)` and `hasApiKey: !!rawApiKey` from
-  `src/backend/z_Api/apiConfig.js`. The raw key never crosses the transport boundary, and the
-  frontend `isMaskedBackendApiKeyValue` validator enforces that the returned value matches
-  exactly the documented masked shapes. See the
-  [masking contract](../data-shapes/backend-config.md#transport).
+  in [transport-envelope.md](../data-shapes/transport-envelope.md), which owns the error-code
+  mapping. Raw exception details, stack traces and internal error payloads are never sent to
+  callers; the full thrown value is preserved in GAS execution logs via one boundary
+  `ABLogger.error(...)` call (see
+  [apiHandler boundary standards](../backend/backend-logging-and-error-handling.md#apihandler-boundary-standards)).
+- **Secrets never echo in config errors.** The configuration write handler aggregates
+  per-field failures into a generic error; validator messages never echo submitted values.
+  The [aggregate-error redaction contract](../data-shapes/backend-config.md#setbackendconfig-write)
+  owns the messageless-error fallback.
+- **API keys are masked at the transport boundary.** The raw key never crosses the
+  transport boundary; the masked shapes and the frontend validator that enforces them are
+  owned by the [masking contract](../data-shapes/backend-config.md#transport).
 - **Prohibited types stay out of the transport.** `google.script.run` prohibits live
   `Date`, `Function` and DOM element values in request parameters. `apiHandler` returns a
   JSON string, so a `Date` in a response payload reaches GAS already converted to an ISO
@@ -127,16 +94,14 @@ possible about the backend:
   for the rules and
   [rehydration.md § Stored-read Date revival](../backend/rehydration.md#stored-read-date-revival)
   for the stored-read conversion.
-- **Logging hygiene.** `ABLogger` is the mandatory logging primitive for backend code,
-  and the policy forbids logging secrets, credentials, tokens or API keys
-  ([sensitive data and payload hygiene](../backend/backend-logging-and-error-handling.md#sensitive-data-and-payload-hygiene)). The masking and redaction above keep
-  secrets out of **error envelopes and transport payloads**. One caveat applies to logs:
-  the dispatcher debug log stringifies incoming request params, which for
-  `setBackendConfig` can include a newly-entered API key. That call goes through
-  `ABLogger.debug()`, which emits only when `globalThis.DEBUG_UI` is truthy and is silent
-  otherwise, so the exposure requires explicit debug logging rather than occurring on
-  every deployment. It remains a known tension against the never-log-secrets policy,
-  documented honestly in [Layer 4 — data handling](./data-handling.md).
+- **Logging hygiene.** The mandatory `ABLogger` primitive and the never-log-secrets policy
+  are owned by
+  [backend-logging-and-error-handling.md](../backend/backend-logging-and-error-handling.md#sensitive-data-and-payload-hygiene).
+  The masking and redaction above keep secrets out of **error envelopes and transport
+  payloads**. One security-specific caveat applies to logs — the dispatcher debug log can
+  stringify a newly-entered API key when debug logging is explicitly enabled — and is
+  recorded with its mitigation in
+  [Layer 4 — data handling](./data-handling.md#backend-debug-log-exposure).
 
 ## Related documentation
 
@@ -153,5 +118,5 @@ possible about the backend:
   envelope contract
 - [BackendConfig contract](../data-shapes/backend-config.md) — API key masking and
   `REDACTED` error aggregation
-- [`src/backend/AGENTS.md`](../../../src/backend/AGENTS.md) — §2 (private-by-default convention)
-  and §4 (sole-transport pattern and API entry layer)
+- [Frontend architecture](../frontend/frontend-architecture.md) — serialisation boundary
+  and frontend structural conventions

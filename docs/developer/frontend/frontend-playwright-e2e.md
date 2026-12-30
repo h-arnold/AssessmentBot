@@ -59,12 +59,11 @@ npm run test:frontend:e2e
 ```
 
 > **Note on `--with-deps`:** `playwright install --with-deps` installs the OS-level
-> system dependencies and requires root. It is only valid on a fresh machine,
-> dev container, or CI runner where the command runs as root. Inside the Docker
-> container the system dependencies are already installed at image build time and
-> opencode runs as a non-root user, so use the plain `playwright install chromium`
-> form above. The CI workflow and dev container post-create script install system
-> dependencies separately with `--with-deps`.
+> system dependencies and requires root. Use the plain `playwright install chromium`
+> form when system dependencies are already present, as installed by
+> [`.devcontainer/post-create.sh`](../../../.devcontainer/post-create.sh) and
+> [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml). Use `--with-deps` only on a
+> fresh machine or CI runner where the command runs as root.
 
 ## Test File Structure
 
@@ -96,8 +95,8 @@ another valid canonical record whose content no journey asserts.
 
 ## Behaviour split: Vitest vs Playwright
 
-For when a journey justifies Playwright, see the [E2E policy](../testing/testing-policy.md#e2e-policy) and its critical-journey inventory. For the behaviour split, decision matrix and examples, see
-[Behaviour split: Vitest vs Playwright](frontend-testing.md#behaviour-split-vitest-vs-playwright).
+For the generic test-level and browser-only rules and the critical-journey inventory, see [Test levels and the test of record](../testing/testing-policy.md#test-levels-and-the-test-of-record) and [E2E policy](../testing/testing-policy.md#e2e-policy).
+For frontend-specific decision examples, see [Behaviour split: Vitest vs Playwright](frontend-testing.md#behaviour-split-vitest-vs-playwright).
 
 ---
 
@@ -125,12 +124,13 @@ type RuntimeScenario = {
 
 Each `ResponseItem` has a `kind` field that controls how the mock behaves:
 
-| Kind               | Behaviour                                                       |
-| ------------------ | --------------------------------------------------------------- |
-| `success`          | Resolves with `data` as the successful response                 |
-| `failureEnvelope`  | Rejects with a structured API error (`code`, `message`)         |
-| `transportFailure` | Calls the failure handler with an `Error`                       |
-| `deferredSuccess`  | Holds the promise open until `releaseNextDeferredSuccess(page)` |
+| Kind               | Behaviour                                                             |
+| ------------------ | --------------------------------------------------------------------- |
+| `success`          | Resolves with `data` as the successful response                       |
+| `failureEnvelope`  | Rejects with a structured API error (`code`, `message`)               |
+| `transportFailure` | Calls the failure handler with an `Error`                             |
+| `deferredSuccess`  | Holds the promise open until `releaseNextDeferredSuccess(page)`       |
+| `deferredFailure`  | Holds the promise open, then rejects with `code`/`message` on release |
 
 **Void/delete response rule:** For backend methods that return no data (for example `deleteAssignmentDefinition`), every response entry kind (`success`, `deferredSuccess`) in a `RuntimeScenario` must include `data: null`. Omitting `data` or using `data: undefined` causes the frontend `ApiSuccessResponseSchema.superRefine` to reject the envelope with `"Success response envelope must include a data field."` `startAssessmentRun` is not void: it returns `{ requestId: string }`, validated by `StartAssessmentRunResponseSchema`, so its mocks must use that payload rather than `null` (see [ProgressTracker](../data-shapes/progress-tracker.md)). For the backend `_success()` coercion and the `JSON.stringify` cause, see [Void/delete response guidance: `data: null` required](frontend-testing.md#voiddelete-response-guidance-data-null-required).
 
@@ -266,10 +266,10 @@ E2E tests run against the Vite dev server, so **StrictMode is always active**.
 (one for each StrictMode replay).
 
 ```typescript
-// ❌ Single entry — second StrictMode call fails with "Unexpected call index"
+// Wrong: Single entry — second StrictMode call fails with "Unexpected call index"
 getGoogleClassroomAssignments: [{ kind: 'success', data: [{ id: 'cw-1', title: 'HW' }] }],
 
-// ✅ Two identical entries — both calls succeed, component stabilises
+// Correct: Two identical entries — both calls succeed, component stabilises
 getGoogleClassroomAssignments: [
   { kind: 'success', data: [{ id: 'cw-1', title: 'HW' }] },
   { kind: 'success', data: [{ id: 'cw-1', title: 'HW' }] },
@@ -319,13 +319,11 @@ await page.keyboard.insertText(optionLabel);
 ```
 
 `Locator.focus()` is a no-op on a disabled control, so keystrokes go to whichever input
-was focused previously. The observed failure was assignment search text landing in the
-Class combobox while the assignment control was still disabled awaiting the class query.
-Do not paper over this with sleeps, extra retries or weaker assertions.
+was focused previously. Do not paper over this with sleeps, extra retries or weaker assertions.
 
 antd Select's search value is a controlled React value. `page.keyboard.type()` sends one key
 event per character; under load a re-render can restore the value between keystrokes and swallow
-a character (a trace showed "Deinition" for "Definition"). The query then matches no option and
+a character. The query then matches no option and
 the test times out in a way that looks like a missing active option. `page.keyboard.insertText()`
 sends a single input event, so the whole label is set in one step and cannot be truncated. It
 sends no keydown, so open the popup first with a keydown such as `ArrowDown`. Keep the path
@@ -383,7 +381,7 @@ Ant Design handles mask clicks on `.ant-modal-wrap`. Click near the edge of the 
 element:
 
 ```typescript
-// ✅ Use .ant-modal-wrap with position offset
+// Correct: Use .ant-modal-wrap with position offset
 await page.locator('.ant-modal-wrap').click({ position: { x: 10, y: 10 } });
 await expect(page.getByRole('dialog')).toHaveCount(0);
 ```
@@ -400,10 +398,10 @@ to a human user. `toBeVisible()` assertions on `Typography.Text` elements can th
 Prefer structural locators that do not depend on visibility checks:
 
 ```typescript
-// ❌ May resolve as hidden — flaky
+// Wrong: May resolve as hidden — flaky
 await expect(dialog.getByText('Algebra Homework').first()).toBeVisible();
 
-// ✅ Structural check — reliable
+// Correct: Structural check — reliable
 await expect(dialog.locator('.ant-typography-secondary').getByText('Algebra Homework')).toHaveCount(
   1
 );
@@ -411,147 +409,16 @@ await expect(dialog.locator('.ant-typography-secondary').getByText('Algebra Home
 
 ### Select Placeholder Text
 
-Ant Design attaches `role="combobox"` to a void `<input type="search">` element. Void elements
-have no `textContent`, so `expect(select).toHaveTextContent('placeholder')` always fails.
-Use `getByText` or a class-based locator instead:
-
-```typescript
-// ❌ Fails — void element has no textContent
-expect(page.getByRole('combobox')).toHaveTextContent('Select an assignment');
-
-// ✅ Works
-await expect(page.getByText('Select an assignment')).toBeVisible();
-```
+See [Select placeholder text](frontend-testing.md#select-placeholder-text) for the antd Select
+query-semantics rule. In Playwright, use `page.getByText(...)` rather than `screen.getByText(...)`.
 
 ### Sticky Table Split Render
 
-The three student-table surfaces — Student Averages on the Class page overview, the Class page
-assignment heatmap view, and the standalone Heatmaps page — render Ant Design tables in `sticky`
-mode. Each splits into a header table, a body table and a bar:
-
-- `.ant-table-header.ant-table-sticky-holder` holds the header table. Base every `columnheader`
-  query here.
-- `.ant-table-body` holds the body table and is the horizontal scroll region. Base every row and
-  cell query here.
-- `.ant-table-sticky-scroll` renders only while the body overflows horizontally and its scroll
-  region crosses the viewport bottom; its thumb is `.ant-table-sticky-scroll-bar`. Poll for its
-  presence rather than asserting synchronously.
-
-Use the shared helper in [Shared Helpers and Imports](#shared-helpers-and-imports) for these
-bases instead of repeating the selectors.
-
-Never resolve a sticky student table by accessible name. Both sticky student tables supply an
-`aria-label`, and Ant Design copies it onto both tables, so `getByRole('table', { name: 'Task Heatmap' })`,
-`getByRole('table', { name: 'Student Averages' })` and `getByLabelText` each match two elements and
-violate strict mode. Scope by the owning `.ant-card` (Student Averages) or the page (both heatmap
-surfaces), then use the structural bases. Wrapper-scoped queries remain valid only for roles whose
-occurrence count the split leaves unchanged, such as a named column header, and for ancestor probes.
-
-The body `tbody` starts with an `aria-hidden` `tr.ant-table-measure-row` that repeats the column
-titles as text. Count data rows with `tbody tr.ant-table-row`; a bare `tbody tr` includes the
-measure row. For the same reason, assert headers by role inside the holder rather than by text.
-
----
-
-## Playwright Best Practices
-
-### Use Web-First Assertions
-
-Web-first assertions (`toBeVisible()`, `toBeEnabled()`, `toBeDisabled()`) automatically wait
-for the expected state. Always prefer them:
-
-```typescript
-// ✅ Auto-waits for element to be visible
-await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
-
-// ✅ Auto-waits for element to be enabled
-await expect(page.getByRole('button', { name: 'Submit' })).toBeEnabled();
-
-// ✅ Auto-waits for element to be disabled
-await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
-```
-
-Never use manual assertions that don't await:
-
-```typescript
-// ❌ No auto-wait — checks immediately and likely fails
-expect(await page.getByText('welcome').isVisible()).toBe(true);
-```
-
-### Use Role-Based Locators
-
-Prefer `page.getByRole(...)` over CSS or XPath selectors. Role-based locators are more
-resilient to DOM changes and reflect how users interact with the page:
-
-```typescript
-// ✅ Resilient
-page.getByRole('button', { name: 'Submit' });
-page.getByRole('dialog');
-page.getByRole('combobox');
-page.getByRole('alert');
-page.getByRole('menuitem', { name: 'Classes' });
-
-// ❌ Fragile — breaks on DOM/class changes
-page.locator('button.buttonIcon.episode-actions-later');
-page.locator('#some-dynamic-id');
-```
-
-Use chaining and filtering to narrow locators:
-
-```typescript
-const product = page.getByRole('listitem').filter({ hasText: 'Product 2' });
-await product.getByRole('button', { name: 'Add to cart' }).click();
-```
-
-### Never Use Hard-Coded Timeouts
-
-```typescript
-// ❌ Anti-pattern — always waits full duration, flaky
-await page.waitForTimeout(1000);
-await expect(page.getByText('Loaded')).toBeVisible();
-
-// ✅ Let Playwright auto-wait
-await expect(page.getByText('Loaded')).toBeVisible();
-```
-
-### Assertion Order Must Match Code Execution
-
-When code closes a modal before showing a message, assert in that order:
-
-```typescript
-// Code: close modal → refetch → show success message
-
-// ✅ Match execution order
-await expect(page.getByRole('dialog')).toHaveCount(0); // Modal closed first
-await expect(page.getByText(/deleted\./i)).toBeVisible(); // Then message appears
-```
-
-### Test Isolation
-
-Each test must be independently runnable with its own scenario and mock install. Tests should
-not depend on state from previous tests. Use `test.describe` blocks for grouping.
-
-### Mock External Dependencies
-
-Never make real backend calls in E2E tests. Always use `installRuntimeMock` to provide
-deterministic responses. This keeps tests fast and eliminates flakiness from external services.
-
-### Summary of Anti-Patterns
-
-| Anti-Pattern                                                 | Why It's Bad                                                                                                                             | Correct Approach                                                                |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `page.waitForTimeout(N)`                                     | Always waits full duration, causes flakiness                                                                                             | Use web-first assertions                                                        |
-| CSS/XPath selectors                                          | Break on DOM/class changes                                                                                                               | Use `getByRole`, `getByLabel`                                                   |
-| Manual `isVisible()` assertions                              | No auto-wait, fails immediately                                                                                                          | Use `expect(...).toBeVisible()`                                                 |
-| Single-entry StrictMode queues                               | Second effect call gets "Unexpected index"                                                                                               | Double every queue entry                                                        |
-| `selectOption` on antd Select                                | antd uses custom dropdown, not `<select>`                                                                                                | Use `selectVisibleOption(page, ...)`                                            |
-| `keyboard.type()` into a controlled antd Select search value | One key event per character; a re-render under load can swallow a character, so no option matches                                        | Open the popup with a keydown, then `keyboard.insertText(label)`                |
-| Clicking an antd Select option during entrance motion        | The body-portalled popup can realign between pointerdown and pointerup, so the click misses the option                                   | Call `waitForSelectPopupReady(option)` first at the affected seams              |
-| `.ant-modal-mask` click                                      | Ant Design uses `.ant-modal-wrap` for mask                                                                                               | Click `.ant-modal-wrap` edge                                                    |
-| `toBeVisible` on Typography.Text                             | Playwright may resolve as hidden                                                                                                         | Use `toHaveCount(1)` or structural                                              |
-| Mocks installed AFTER `page.goto`                            | Component renders with stale defaults                                                                                                    | Install mocks before `page.goto`                                                |
-| `{ kind: 'success' }` without `data: null` for void methods  | Backend `_success` sends `data: null`; `JSON.stringify` strips `undefined`, and `ApiSuccessResponseSchema` requires `data` to be present | Always use `{ kind: 'success', data: null }` for void/delete responses          |
-| Object response entry carrying a required `null` field       | The runtime mock serialises the envelope itself, so `null` properties survive                                                            | Queue the entry normally; do not hand a raw envelope object to `successHandler` |
+See [Sticky student tables render as a split](frontend-testing.md#sticky-student-tables-render-as-a-split)
+for the shared DOM structure and accessible-name rules. The Playwright-specific delta: the
+`.ant-table-sticky-scroll` bar renders only while the body overflows horizontally and its scroll
+region crosses the viewport bottom, so poll for its presence rather than asserting synchronously.
+Use the shared locators in [Shared Helpers and Imports](#shared-helpers-and-imports).
 
 ---
 
@@ -586,14 +453,6 @@ npm run test:frontend:e2e -- --headed --debug
 npm run test:frontend:e2e -- --headed --debug e2e-tests/auth-status.spec.ts -g "shows Authorised"
 ```
 
-### VS Code Extension
-
-Install the Playwright Test extension for VS Code. It allows:
-
-- Running and debugging individual tests from the Testing panel
-- Live locator editing and validation
-- Breakpoint-based debugging in the browser
-
 ### Trace Viewer
 
 Traces are configured as `on-first-retry` in `playwright.config.ts`. To force trace collection:
@@ -620,7 +479,7 @@ unauthorised, backend error, delayed loading) to quickly verify usability during
 - Classes E2E helpers: `src/frontend/e2e-tests/helpers/classes-page-end-to-end-helpers.ts` (cross-page constants and scenario builders) and `src/frontend/e2e-tests/helpers/classes-assess-task-journeys.ts` (assess-task dialog and definition-picker interactions). The assess-task specs live under `src/frontend/e2e-tests/classes-page-assess-task/`.
 - Select popup readiness helper: `src/frontend/e2e-tests/helpers/select-popup-readiness.ts` — exports `waitForSelectPopupReady(option)`, called before each ready-sensitive option click listed in [Select Popup Readiness Before Option Clicks](#select-popup-readiness-before-option-clicks).
 - Sticky-table locators: `src/frontend/e2e-tests/helpers/sticky-table-locators.ts` — structural bases for the three sticky student tables: `stickyTableWrapper(scope)`, `stickyTableHeaderHolder(scope)`, `stickyTableBody(scope)`, `stickyTableScrollBar(scope)` and `stickyScrollBarThumb(scope)`, plus the exported selector constants for passing into `evaluate` snapshots, which cannot close over imports. Each takes a `StickyTableScope` (`Page | Locator`) containing exactly one sticky table: the `Page` on either heatmap surface, the owning `.ant-card` for Student Averages on the Class page overview. Use them instead of resolving a sticky table by accessible name; see [Sticky Table Split Render](#sticky-table-split-render).
-- Sticky-table geometry helpers: `src/frontend/e2e-tests/helpers/sticky-table-scroll-geometry.ts` — the measurement and scroll primitives extracted from `sticky-table-scroll.spec.ts` (geometry snapshots, name-column probes, pinning, panning and end-of-range steps); the spec's journeys remain the single consumer. Apply the [large-file decomposition rule](frontend-architecture.md#4-large-file-decomposition) when a touched spec needs splitting.
+- Sticky-table geometry helpers: `src/frontend/e2e-tests/helpers/sticky-table-scroll-geometry.ts` — the measurement and scroll primitives extracted from `sticky-table-scroll.spec.ts` (geometry snapshots, name-column probes, pinning, panning and end-of-range steps); the spec's journeys remain the single consumer. Apply the [large-file decomposition rule](frontend-architecture.md#large-file-decomposition) when a touched spec needs splitting.
 - Sticky-table coverage: `src/frontend/e2e-tests/sticky-table-scroll.spec.ts` covers the student-table surfaces at narrow and wide viewports and is the first consumer of `stickyTableScrollBar`. The narrow journeys pin the bar and header, pan (programmatically or by dragging the thumb), prove the fixed name columns hold their viewport position, sort while pinned on the Class page overview, and assert the bar unmounts once the scroll region's bottom edge reaches the viewport bottom. The Class page journeys collapse the shell navigation before resizing: the expanded sider otherwise squeezes the cards at 390px. The wide journeys assert no bar, no region overflow and no document overflow.
   - Document-overflow encoding: at 390px the Class page chrome already overflows the document independently of the tables, so the Class-page journeys fall back to the table's contribution invariant — document `scrollWidth` is identical with the table's card hidden and shown. The strict `scrollWidth <= clientWidth` assertion applies to the Heatmaps page and the wide journeys.
 - Heatmaps selection-bar controls: `src/frontend/e2e-tests/helpers/shell-controls.ts` — exports `CLASS_CONTROL_INDEX = 0`, `TOPICS_CONTROL_INDEX = 1` and `ASSIGNMENTS_CONTROL_INDEX = 2`, the indices of the Class, Topics and Assignments comboboxes in the Heatmaps selection bar's fixed control order. Shared by the specs that pan or select assignments: `heatmaps.spec.ts`, `heatmaps-layout.spec.ts`, `heatmaps-multi-class.spec.ts`, `assessment-error-merged-previews.spec.ts` and `sticky-table-scroll.spec.ts`.

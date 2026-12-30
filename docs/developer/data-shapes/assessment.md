@@ -18,7 +18,7 @@ Frontend Zod (shared owner): `src/frontend/src/services/assignmentAssessment/ass
 
 Sibling contracts:
 
-- [Contract: Assignment](assignment.md) — **origin**. `StudentSubmissionItem.assessments` holds this shape; the `assessmentContractVersion` marker, write boundary and legacy read preparation live there.
+- [Contract: Assignment](assignment.md) — **origin**. `StudentSubmissionItem.assessments` holds this shape; assignment.md documents the marker as a field and links here for the full marker, write-boundary and legacy-read-preparation rules.
 - [Contract: Student Submission](student-submission.md) — owns `StudentSubmissionItem`, whose `setError()` is the atomic all-three-criteria failure primitive this shape's catalogue feeds.
 - [Contract: BaseTaskArtifact](base-task-artifact.md) — supplies the `contentHash` this shape's cache identity and template-match `N` decisions depend on.
 - [Contract: ABClass](abclass.md) — embeds the partial assessment entry inside class-embedded assignment partials.
@@ -81,13 +81,15 @@ Key notes:
   `E` directly with the same valid cause and its own non-blank reasoning.
 - `fromJSON()` ignores unrelated extra fields but still validates `score`, `reasoning`
   and `error`; it never silently repairs an invalid result.
-- `SheetsAssessor` writes no non-Assessment `assessments.formulaComparison` value.
-  Transient formula-comparison results remain assessor-local, and existing
-  cell-reference feedback remains in `feedback` (`CellReferenceFeedback`).
-- Definition parse failures stay outside Assessment: duplicate reference/template title
-  tags continue to block definition parsing on the existing definition error surface and
-  safe cause; no student-level `DUPLICATE_TAG` `E` is introduced under the first-match
-  policy.
+- `SheetsAssessor` records formula-task outcomes as `Assessment` entries under
+  `assessments`; raw formula-comparison results stay assessor-local, and cell-reference
+  feedback is recorded under `feedback` (`CellReferenceFeedback`).
+- Definition parse failures use the definition error surface with a safe cause; duplicate
+  `#` title tags within one role throw in `SlidesParser.ensureTaskDefinition()`.
+- Student-submission matching applies tag/type preference and first-match order, with
+  ambiguous matches logged as warnings in `SlidesParserSubmissionMatcher`. The detailed
+  rule lives in
+  [Component Shape: Student Submission § Acquisition and extraction outcomes](student-submission.md#acquisition-and-extraction-outcomes).
 
 ### Legacy `submissions` preservation
 
@@ -145,9 +147,6 @@ None. This shape embeds no other shape; `error` is an inline `{ stage, code }` o
   `AssessmentSchema` aliases `assessmentResultSchema`.
 - `src/frontend/src/services/googleClassrooms/classDetail/classDetailService.zod.ts` →
   `PartialAssessmentEntrySchema` aliases `partialAssessmentResultSchema`.
-  `classDetailService.zod.ts` declares no `MAX_ASSESSMENT_SCORE`,
-  `PartialAssessmentScoreSchema` or `PartialAssessmentScore`; the shared owner is the
-  single declaration.
 
 **Backend validation:**
 
@@ -213,7 +212,7 @@ LLM outcomes are recorded through `StudentSubmissionItem.setError()`.
 | SPREADSHEET task                                                                                                                         | task          | none — not dispatched by the LLM                                                     | unchanged                            | Handled locally by `SheetsAssessor`.                                                                                                                                                                                                                                                                                                                                      |
 | Valid cache hit                                                                                                                          | task          | numeric `Assessment` results                                                         | content/hash retained                | Validated by the same successful-result validator as live output, then assigned without HTTP.                                                                                                                                                                                                                                                                             |
 | Malformed, `N` or `E` cache hit                                                                                                          | task          | logged miss, then the live outcome                                                   | content/hash retained                | Only validated numeric results are accepted from cache; the live validated result is written back at the retained key and shared TTL.                                                                                                                                                                                                                                     |
-| Cache-service read or write outage                                                                                                       | run           | logged best-effort miss or write failure; assessment result unaffected               | unchanged                            | Generic `CacheManager` behaviour is unchanged. Actual wiring, model-mutation and serialisation faults propagate with their original identity.                                                                                                                                                                                                                             |
+| Cache-service read or write outage                                                                                                       | run           | logged best-effort miss or write failure; assessment result unaffected               | unchanged                            | `CacheManager` provides generic best-effort `get`/`put`. Wiring, model-mutation and serialisation faults propagate with their original identity.                                                                                                                                                                                                                          |
 | Unknown or duplicate request UID                                                                                                         | run           | none — fail loudly                                                                   | —                                    | Rejected before arbitrary routing or mutation; duplicate input UIDs are rejected before dispatch.                                                                                                                                                                                                                                                                         |
 
 **Cache identity (internal, not a persisted or wire shape):**
@@ -223,8 +222,8 @@ LLM outcomes are recorded through `StudentSubmissionItem.setError()`.
   student content hashes. It is computed once during request generation and retained on
   the request entry through writeback, so later fingerprint changes do not recompute it.
 - Reads and writes use generic `CacheManager.get()` / `put()`; writeback passes
-  `CacheManager.CACHE_EXPIRY_SECONDS` explicitly. That constant remains the single shared
-  six-hour TTL owner. Old key spaces are misses; there is no purge or migration.
+  `CacheManager.CACHE_EXPIRY_SECONDS` explicitly. That constant is the single shared
+  six-hour TTL owner. Old key spaces read as misses and age out under that TTL.
 - The key, the retained identity and the run-stop latch are runtime state only. None is
   stored in `assign_full_*`, transported, or represented as a schema version or persisted
   run status.
@@ -292,7 +291,7 @@ Both assignment serialisers consequently emit marker `1` on newly completed/reas
 results. Legacy records are untouched by this write path: their stored body and exact
 marker presence/value are re-emitted from ordinary instance state, and read-time
 preparation never enters persistence. Genuine no-submission (null parent document and empty item map) remains
-valid. Storage writes keep the existing full-assignment → class → `abclass_partials`
+valid. Storage writes persist in full-assignment → class → `abclass_partials`
 order and are non-transactional.
 
 ### `assessmentContractVersion` result marker
@@ -319,8 +318,8 @@ Persistence rules:
   [§ Legacy `submissions` preservation](#legacy-submissions-preservation).
 - A successful reassessment replaces the full result and embedded partial with a fresh
   current result carrying version `1`; it does not carry the legacy state.
-- Read-time preparation does not write repaired results back to storage; there
-  is no bulk migration, deletion, reset or guessed historical cause.
+- Read-time preparation is read-only: persistence retains each legacy record's
+  original stored body, marker value and recorded cause.
 - `AssignmentSerialisation._applyContractMarker()` writes the marker only when the instance
   carries `1`, or when the restored record had the marker present (then the stored value is
   re-emitted); an absent marker stays absent in persistence.
@@ -384,9 +383,11 @@ Preparation rules:
 | Error propagation   | Identity failures, unknown-task associations and injected constructor faults propagate unchanged; they are never relabelled `E`.                                                                                                                                                                         |
 | Mutation            | The restored instance, its saved raw submissions and later persistence output are unchanged.                                                                                                                                                                                                             |
 
-Stored explicit `REASSESSMENT_REQUIRED` errors remain supported: they are served as stored on
-both read paths and are not regenerated. There is no all-criteria placeholder producer; the
-catalogue entry remains accepted for previously stored errors.
+Current per-item outcomes are recorded through `StudentSubmissionItem.addAssessment()`
+(LLM and formula-task results) and `StudentSubmissionItem.setError()` (task-wide catalogue errors).
+Valid stored explicit `REASSESSMENT_REQUIRED` errors are accepted by the catalogue and
+served as stored on both read paths; contradictory source states follow the
+`CORRUPT_RECORD` isolation rule above.
 
 Format gate and persistence preservation:
 
@@ -441,7 +442,7 @@ described in
 
 ## File Index
 
-```
+```text
 Assessment model:          src/backend/Models/Assessment.js
   └── Assessment.toJSON()                — full assessment shape (score/reasoning/error)
   └── Assessment.createError()           — catalogue E construction

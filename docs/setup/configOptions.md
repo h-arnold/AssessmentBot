@@ -43,22 +43,20 @@ This is the URL of your deployed Assessment Bot LLM Service. It should look some
 
 ### Authentication (admin only)
 
-The **Authentication** tab holds the email address of the Google Group whose members can access Assessment Bot. It is hidden for non-admins, so ask an administrator if you cannot see it.
+The **Authentication** tab controls who can access Assessment Bot. It is hidden for non-admins, so ask an administrator if you cannot see it.
 
-Open **Settings → Authentication** to set the group email.
+Open **Settings → Authentication** to configure access. The tab offers two authentication modes:
 
-- **Default:** empty (unset).
-- While the group email is empty, the application is in _bootstrap mode_: anyone who can reach the app within your Google Workspace domain is granted access. This lets the first administrator reach the settings page.
-- Once a group email is set, only members of that Google Group can use the application.
-- The value is compulsory once set. You can change it to a different group email, but you cannot clear it back to empty from this page.
+- **Google Groups:** access is verified against membership of a Google Group. The group email is required (non-blank) in this mode.
+- **Script Properties:** access is verified against the app-managed user list, which stores each user's email and role. The user list is required in this mode; the group email does not apply.
+
+On a fresh install, the first person to open the app becomes the sole administrator; everyone else is locked out until that admin configures access.
 
 ---
 
 ### Advanced Options Section
 
 These values are optional, but can be tuned for throughput and reliability.
-
-The default values and accepted ranges below are the authoritative settings for this guide.
 
 #### Backend Assessor Batch Size
 

@@ -39,53 +39,17 @@ in GAS User Properties. Each key is a `requestId` string (V4 UUID), each value i
 
 ### Record lifecycle
 
-The store is managed by seven functions in `requestStore.js`. Lifecycle steps are
-orchestrated by `ApiDispatcher` in `z_apiHandler.js`:
-
-1. **`createStartedRecord_(requestId, method, startedAtMs?)`** — Pure factory function.
-   Returns a new record with `status: 'started'` and the given (or current) timestamp.
-   Validates `requestId` and `method` via `Validate.requireParams`; validates `startedAtMs`
-   is a finite number. Does not read or write to PropertiesService.
-
-2. **`loadStore_()`** — Reads the JSON blob from `PropertiesService.getUserProperties()`.
-   Returns `{}` when:
-   - The stored value is `null` (no prior store exists).
-   - `JSON.parse` throws (malformed data).
-   - The parsed value is `null`, not a plain object, or is an array.
-     Logs a warning via `ABLogger` for the latter two cases.
-
-3. **`saveStore_(store)`** — Serialises the store object to JSON and writes it to
-   `PropertiesService.getUserProperties()`. Validates `store` via `Validate.requireParams`.
-
-4. **`markSuccess_(store, requestId)`** — Sets `status` to `'success'` and `finishedAtMs` to
-   `Date.now()` on the record identified by `requestId`. Mutates and returns the store.
-   Validates `store` and `requestId` via `Validate.requireParams`.
-
-5. **`markError_(store, requestId, errorMessage)`** — Sets `status` to `'error'`,
-   `finishedAtMs` to `Date.now()`, and `errorMessage` to the provided string on the record
-   identified by `requestId`. Mutates and returns the store. Validates `store`, `requestId`,
-   and `errorMessage` via `Validate.requireParams`.
-
-6. **`pruneStaleEntries_(store, stalenessThresholdMs, referenceTimeMs?)`** — Removes entries
-   whose `status` is `'started'` and whose `startedAtMs` is older than `referenceTimeMs -
-stalenessThresholdMs`. Completed entries (`'success'` / `'error'`) are never removed by
-   this function. Mutates the store in place and returns `{ store, prunedIds }`, where
-   `store` is the (same) mutated store object and `prunedIds` is an array of the entry IDs
-   that were removed (status `'started'` and older than the threshold). Validates `store`
-   and `stalenessThresholdMs` via `Validate.requireParams`; validates `referenceTimeMs` is
-   a finite number. `ApiDispatcher._runAdmissionPhase` (`src/backend/z_Api/z_apiHandler.js`)
-   consumes `prunedIds` to log each pruned entry.
-
-7. **`compactStore_(store)`** — When the total number of entries exceeds `MAX_TRACKED_REQUESTS`,
-   removes the oldest completed entries (sorted by `startedAtMs` ascending) until the store
-   fits within the limit. Active (`'started'`) entries are always preserved. Mutates and
-   returns the compacted store. Validates `store` via `Validate.requireParams`.
+The store is managed by seven functions in `src/backend/z_Api/requestStore.js`
+(`createStartedRecord_`, `loadStore_`, `saveStore_`, `markSuccess_`, `markError_`,
+`pruneStaleEntries_`, `compactStore_`); see the JSDoc on each symbol for its contract.
+Lifecycle steps are orchestrated by `ApiDispatcher` in `z_apiHandler.js`: the admission
+phase loads the store, prunes stale entries, checks the active limit, creates a started
+record and saves; the completion phase loads the store, marks success or error, compacts
+and saves. The phase sequences are shown below.
 
 ### Constants
 
-Defined in `src/backend/z_Api/apiConstants.js`:
-
-`src/backend/z_Api/apiConstants.js` is the source of truth for the values.
+Defined in `src/backend/z_Api/apiConstants.js`, which is the source of truth for the values.
 
 | Constant                      | Notes                                                                   |
 | ----------------------------- | ----------------------------------------------------------------------- |
@@ -98,6 +62,10 @@ Defined in `src/backend/z_Api/apiConstants.js`:
 
 ### Key persistence notes
 
+- Property access calls `PropertiesService.getUserProperties()` directly rather than going
+  through `GASPropertiesUtils`; this store is the documented exception to the
+  trigger-context wrapper convention (see
+  [Contract: TriggerContext](trigger-context.md)).
 - The store is loaded at the start of `ApiDispatcher._runAdmissionPhase()` and saved
   immediately after pruning stale entries. It is loaded again in
   `ApiDispatcher._runCompletionPhase()`, mutated (mark + compact), and saved.
@@ -115,7 +83,7 @@ Defined in `src/backend/z_Api/apiConstants.js`:
 
 ### Admission-phase usage in `ApiDispatcher`
 
-```
+```text
 _runAdmissionPhase(requestId, method):
   1. Acquire user lock (LockService.getUserLock().tryLock(LOCK_TIMEOUT_MS))
   2. store = loadStore_()
@@ -129,7 +97,7 @@ _runAdmissionPhase(requestId, method):
 
 ### Completion-phase usage in `ApiDispatcher`
 
-```
+```text
 _runCompletionPhase(requestId, method, handlerFailed, handlerError):
   1. Acquire user lock (LockService.getUserLock().tryLock(LOCK_TIMEOUT_MS))
   2. store = loadStore_()
@@ -164,14 +132,8 @@ None — RequestStore is a single flat key-value dictionary with no embedded sub
 
 **Backend validation** (all in `src/backend/z_Api/requestStore.js`):
 
-- `createStartedRecord_()`: validates `requestId` and `method` via `Validate.requireParams`.
-  Validates that `startedAtMs` is a finite number via `Validate.isNumber()`.
-- `saveStore_()`: validates `store` via `Validate.requireParams`.
-- `markSuccess_()`: validates `store` and `requestId` via `Validate.requireParams`.
-- `markError_()`: validates `store`, `requestId`, and `errorMessage` via `Validate.requireParams`.
-- `compactStore_()`: validates `store` via `Validate.requireParams`.
-- `pruneStaleEntries_()`: validates `store` and `stalenessThresholdMs` via `Validate.requireParams`.
-  Validates that `referenceTimeMs` is a finite number via `Validate.isNumber()`.
+Each function validates its parameters via `Validate.requireParams` and `Validate.isNumber()`
+as documented in its JSDoc; see the symbols for the per-function contract.
 
 **Key domain rules:**
 
@@ -203,7 +165,7 @@ None — RequestStore is a single flat key-value dictionary with no embedded sub
 
 ## File Index
 
-```
+```text
 Implementation:       src/backend/z_Api/requestStore.js
   ├── createStartedRecord_()      — pure factory (no I/O)
   ├── loadStore_()                — read from PropertiesService
