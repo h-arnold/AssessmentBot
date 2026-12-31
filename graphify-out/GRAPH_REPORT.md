@@ -1,17 +1,17 @@
 # Graph Report - quiet-circuit  (2026-12-31)
 
 ## Corpus Check
-- 1736 files · ~1,802,954 words
+- 1735 files · ~1,802,377 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 16 file(s) not represented in the graph (top: (none) 9, .css 3, .properties 2)
 
 ## Summary
-- 12395 nodes · 31312 edges · 617 communities (335 shown, 282 thin omitted)
+- 12393 nodes · 31299 edges · 621 communities (344 shown, 277 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 873 edges (avg confidence: 0.86)
 - Token cost: 900 input · 1,200 output
 
 ## Graph Freshness
-- Built from commit: `6e5e0110`
+- Built from commit: `f457e296`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -41,7 +41,7 @@
 - run-patch-coverage.ts
 - ManageTopicsModal.tsx
 - BackendSettingsPanel.tsx
-- antd
+- react
 - @tanstack/react-query
 - postAnalysis.zod.ts
 - classSummaryAnalyser.ts
@@ -51,7 +51,7 @@
 - Classes Page End
 - Classes Management View
 - Derived Summaries And
-- previewFixtures.ts
+- AssignmentFull
 - setupGlobals.js
 - assignmentDefinitionTestFixtures.ts
 - classPageAdapter.ts
@@ -71,7 +71,7 @@
 - frontend/package.json
 - Mutation Summary
 - referenceData.zod.ts
-- builder-fixture-test-helpers.ts
+- ref_node_fs
 - Ab Class Metadata
 - @testing-library/react
 - Fixture Writer
@@ -82,7 +82,7 @@
 - heatmapSelectionBarHarness.ts
 - Assignment Controller
 - ref_vitest
-- AssignmentLegacyRead
+- ClassFull
 - assignmentReadNormalisation.ts
 - Configuration Manager Class
 - Bulk Mutation Resolution
@@ -93,7 +93,7 @@
 - Scripts Lint Backend
 - Assignment Read Normalisation
 - useHeatmapsAnalysis.ts
-- AppAuthGate.applicationAccess.spec.tsx
+- startupWarmupState.ts
 - sharedQueries.query.spec.tsx
 - Validate Output
 - recentAssignmentsSectionTestHelpers.tsx
@@ -109,8 +109,8 @@
 - DbManager
 - Settings Backend Journey
 - ClassesManagementPanel.tsx
-- AuthService
-- class-page-baseline-mode.spec.ts
+- triggerHandler.test.js
+- post-analysis-metadata-scenarios.ts
 - Auth Users
 - Build Build Permissions
 - Legacy Assessment Parity
@@ -118,8 +118,8 @@
 - Session Storage
 - Assignment Read Single
 - ClassFull
-- assignmentReadNormalisation.ts
-- heatmapAdapterTestSetup.ts
+- ABClassController
+- ClassesPage.refresh.spec.tsx
 - averagingAnalyser.rows.ts
 - dataAnalysis.zod.ts
 - heatmapBuilderSurfaceTestHelpers.ts
@@ -127,7 +127,7 @@
 - Run Regression Checker
 - modalTestHelpers.tsx
 - Synthetic Assessment Validation
-- BuildStageError
+- build-gas-bundle.ts
 - Scripts Builder Jsondbapp
 - bulkDelete.spec.tsx
 - Reference Controller
@@ -139,9 +139,9 @@
 - classes-page-end-to-end-helpers.ts
 - V0 Release Notes
 - Document Operations
-- TaskPreviewCard.sourceLink.spec.tsx
+- createComputedMetricResult
 - syntheticAssessmentValidationOwners.js
-- ref_zod
+- sharedQueries.ts
 - Api Handler
 - Synthetic Tooling Commands
 - Action Plan Implementer
@@ -163,7 +163,7 @@
 - ClassesManagementPanel.bulkMetadataFailure.spec.tsx
 - Query Engine
 - backendConfiguration.zod.ts
-- loadSyntheticAnalysisProfile
+- syntheticABClassMetadataRoundTrip.test.ts
 - heatmapAdapter.ts
 - Scripts Builder Jsondbapp
 - Db Logger
@@ -205,16 +205,16 @@
 - Node Gyp Undici
 - Id Generator
 - Cohort Year Group
-- TaskPreviewCard.tsx
+- previewFixtures.ts
 - Progress Tracker
 - Large Representative
 - Type And Lint
-- abclassMetadataErrors.test.js
+- z_apiHandler.js
 - Regression Cli
 - Ascreenshot 52732ff0
 - Mkdocs Release Notes
 - Query Engine Matcher
-- AppAuthGate.tsx
+- ApiTransportError
 - Code Reviewer Agent Instructions
 - Mkdocs Frontend Frontend
 - Database Lifecycle
@@ -224,7 +224,7 @@
 - Assignment Definition Upsert
 - createComputedMetricResult
 - Performance Measurement
-- createComputedMetricResult
+- heatmapAdapter.merged.spec.ts
 - toTransportViews.js
 - View Results Class
 - BaseTaskArtifact
@@ -240,19 +240,19 @@
 - SheetsAssessor
 - AssignmentAssessmentBase
 - Slides Parser Submission
-- assignmentReadNormalisation.partial.spec.ts
+- classesManagementBulkDescriptors.ts
 - authService.zod.ts
 - Ab Class Roster
 - Assignment Definition Persistence
-- frontend-htmlservice-transform.ts
+- classPartials.zod.ts
 - Tsconfig Node
-- taskHeatmapTableColumns.tsx
+- syntheticAssessmentDefinitionSourceMatrices.js
 - Configuration Manager Locked
 - User Cropped Screenshot
 - Mkdocs Markdown Extensions
 - Query Engine Validation
 - AssessTaskRecoverySurface.tsx
-- progressTrackerCleanup.test.js
+- ClassesPage.tsx
 - main.architecture.spec.tsx
 - Mocks Synthetic Analysis
 - Mocks Synthetic Analysis
@@ -263,7 +263,7 @@
 - Update Engine Field
 - Master Conflict Resolver
 - Assignment Definition Validation
-- TriggerController
+- ClassesTableColumns.tsx
 - importPathDepth.test.js
 - metadataEvidenceOracle.ts
 - AssignmentTimestamps
@@ -293,7 +293,7 @@
 - Regression Checker How
 - Assignment Definition
 - assignmentDefinitionUpsertTransportValidation.test.js
-- AppAuthGate.warmup.spec.tsx
+- AppThemeShell.tsx
 - Run An Assessment
 - View Results Task
 - Testing Specialist
@@ -311,7 +311,7 @@
 - syntheticAssessmentFullNumericReasoning.test.ts
 - Developer Backend Rehydration
 - Ant Design Cache
-- ABClass
+- mutationSummary.spec.tsx
 - syntheticAssessmentCauseCatalogueSupport.js
 - Run An Assessment
 - V0 Release Notes
@@ -319,9 +319,9 @@
 - task-preview-source-link-geometry.ts
 - Db Lock Service
 - Collection Read Operations
-- syntheticAssessmentCauseShape.test.ts
+- SpreadsheetTaskArtifact
 - Sheets Assignment
-- usePagePostAnalysisTasksForClasses.spec.tsx
+- googleScriptRunHarness.ts
 - Sheets Feedback
 - Drive Manager Folder
 - Year Group
@@ -333,7 +333,7 @@
 - assignmentReadApi.test.js
 - Developer Shapes Assignment
 - Metric Display Precision
-- previewSourceActionTestHelpers.ts
+- generateClassMetadata.js
 - Frontend Max Lines
 - V0 Release Notes
 - Ascreenshot 02fab587
@@ -368,7 +368,7 @@
 - Assignment Definition Task
 - DocumentParser
 - MockABClassController
-- authenticationSettingsTestHelpers.tsx
+- ClassesTableColumns.spec.tsx
 - TestCellReferenceFeedback
 - Run An Assessment
 - V1 Task Preview
@@ -386,12 +386,12 @@
 - imageManager.integration.test.js
 - Code Reviewer
 - Opencode Skills Agent
-- ExistingClassState
+- assignmentRehydration.legacyAuthority.test.js
 - Database Master Operations
 - Drive Manager File
 - Backend Arrayutils Arrayutils
 - Assignment Definition Response
-- AssignmentDefinitionsTable.tsx
+- classesPageWarmupFixtures.ts
 - Classroom Assignments
 - Backend Api Googleclassrooms
 - 03_validators.js
@@ -400,11 +400,11 @@
 - Type And Lint
 - Frontend Analysis Response
 - Page Header Navigation
-- useStartupWarmupCycle.ts
+- syntheticGraphOwnershipValidation.test.ts
 - Documentation Style Guide
 - Run An Assessment
 - View Results Preview
-- post-analysis-metadata-scenarios.ts
+- batchUpdateUtilityTestHelpers.js
 - V1 Heatmap Error
 - Ascreenshot 9e86a4fa
 - Images Ascreenshot Slides
@@ -422,10 +422,10 @@
 - queryInvalidation.ts
 - Frontend Public Logo
 - setupGlobalGASMocks
-- ApiDispatcher
+- pages.spec.tsx
 - usePostAnalysisTasksForClasses.feedback.spec.tsx
 - Contributing Command Reference
-- map-error-to-ui.ts
+- assignmentWizardMutation.ts
 - 02_ProgressTrackerCleanup.js
 - Assignment Definition
 - Developer Shapes Assessment
@@ -494,7 +494,7 @@
 - Planner Reviewer
 - Opencode Commands Reconcile
 - Install Scc
-- TaskHeatmapTable.merged.spec.tsx
+- assessmentResult.zod.ts
 - Backend Runtimeconstants
 - Backend Agents Line
 - Backend Agents Singleton
@@ -504,7 +504,7 @@
 - Llm Seed Phase
 - SelectAllDropdownHeader.tsx
 - Frontend Public Vite
-- AssignmentDefinitionWizardReviewContent.spec.tsx
+- App.navigation.spec.tsx
 - Agents Lint Command
 - Agents Temporary Workspace
 - Developer Shapes Abclass
@@ -522,7 +522,7 @@
 - Frontend Analysis Response
 - Developer Shapes Classrooms
 - Developer Shapes Classrooms
-- useClassPagePipelineDiagnostics.ts
+- usePageDataset.hook.spec.ts
 - Developer Shapes Transport
 - Progress Tracker
 - Developer Shapes Reference
@@ -572,12 +572,16 @@
 - Requirements Mkdocs
 - Requirements Mkdocs Material
 - Frontend Agents Domain
-- sortYearGroups
+- classesPageModel.ts
 - AssignmentDefinitionTaskParser
 - apiAuth.js
-- Utils.js
-- useDebounce.ts
+- syntheticRosterNaming.test.ts
+- classroomApiClientTestHelpers.js
 - MockLLMManager
+- driveManager.facadeContract.test.js
+- reactQueryFoundation.query.spec.tsx
+- assignmentAssessmentService.spec.ts
+- vitest.config.js
 - assignmentAssessment.js
 
 ## God Nodes (most connected - your core abstractions)
@@ -601,8 +605,8 @@
   tests/configurationManager/configurationManagerSection1aRed.test.js → src/backend/ConfigurationManager/98_ConfigurationManagerClass.js
 - `makeManager()` --calls--> `ConfigurationManager`  [EXTRACTED]
   tests/configurationManager/configurationManagerStorageCollaborator.test.js → src/backend/ConfigurationManager/98_ConfigurationManagerClass.js
-- `loadSources()` --calls--> `loadSyntheticAnalysisProfile()`  [EXTRACTED]
-  tests/synthetic-analysis/syntheticLegacyScenarios.test.ts → scripts/synthetic-test-data/loadSyntheticAnalysisProfile.js
+- `loadCommittedEditableDefinitions()` --calls--> `loadSyntheticAnalysisProfile()`  [EXTRACTED]
+  tests/synthetic-analysis/syntheticEditableDefinitionsView.test.ts → scripts/synthetic-test-data/loadSyntheticAnalysisProfile.js
 
 ## Import Cycles
 - 2-file cycle: `src/frontend/src/features/assignmentWizard/AssignmentDefinitionWizardReviewContent.tsx -> src/frontend/src/features/assignmentWizard/AssignmentDefinitionWizardReviewFooter.tsx -> src/frontend/src/features/assignmentWizard/AssignmentDefinitionWizardReviewContent.tsx`
@@ -657,159 +661,159 @@
 - **Template sheet copy flow in copyTemplateSheet** — docs_setup_images_user_cropped_screenshot_75fd23b9_copytemplatesheet_function, docs_setup_images_user_cropped_screenshot_75fd23b9_template_sheet_id_placeholder, docs_setup_images_user_cropped_screenshot_75fd23b9_destination_folder_id, docs_setup_images_user_cropped_screenshot_75fd23b9_driveapp_getfilebyid, docs_setup_images_user_cropped_screenshot_75fd23b9_driveapp_getfolderbyid, docs_setup_images_user_cropped_screenshot_75fd23b9_makecopy [INFERRED 0.85]
 - **Worker script to AIAssess library delegation pattern** — docs_setup_images_ascreenshot_52732ff0_placeholder_functions, docs_setup_images_ascreenshot_52732ff0_assessassignment_wrapper, docs_setup_images_ascreenshot_52732ff0_createassignmentdropdownhtml_wrapper, docs_setup_images_ascreenshot_52732ff0_openreferenceslidemodal_wrapper, docs_setup_images_ascreenshot_52732ff0_aiassess_library [INFERRED 0.85]
 
-## Communities (617 total, 282 thin omitted)
+## Communities (621 total, 277 thin omitted)
 
 ### Community 0 - "AssignmentsManagementSurface.tsx"
-Cohesion: 0.11
-Nodes (19): AssignmentsDeleteModal(), AssignmentsManagementSurface(), handleConfirmDelete(), handleRetryAssignmentsData(), AssignmentsSurfaceState, DeleteOutcome, getAssignmentsSurfaceState(), isAssignmentsSurfaceBusyState() (+11 more)
+Cohesion: 0.07
+Nodes (33): AssignmentDefinitionsTable(), ASSIGNMENTS_FILTER_DESCRIPTORS, AssignmentsFilterColumnKey, AssignmentsFilterDescriptor, AssignmentsFilterDropdown(), AssignmentsFilterOption, AssignmentsFilterState, createFilterDropdownRenderer() (+25 more)
 
 ### Community 1 - "task-preview-source-link-fixtures.ts"
 Cohesion: 0.04
-Nodes (95): CANONICAL_SHEETS_CELL, CANONICAL_SLIDES_CELL, COMPLETENESS_METRIC_KEY, deriveEditorSourceUrl(), deriveSourceLinkBodySelection(), deriveSourceLinkCell(), deriveUnavailableSourceLinkCell(), EDITOR_PATH_SEGMENT (+87 more)
+Nodes (99): HEATMAP_UNSUPPORTED_ARTIFACT_CONTENT, CANONICAL_SHEETS_CELL, CANONICAL_SLIDES_CELL, COMPLETENESS_METRIC_KEY, deriveEditorSourceUrl(), deriveSourceLinkBodySelection(), deriveSourceLinkCell(), deriveUnavailableSourceLinkCell() (+91 more)
 
 ### Community 2 - "useAssessTaskRecoveryFlow.ts"
-Cohesion: 0.08
-Nodes (42): mapErrorToUserMessage(), hydrateFormFromDefinition(), CANONICAL_EDITABLE_DEFINITIONS, PENDING_DOCUMENT_URLS, renderSequence(), RESOLVED_DOCUMENT_CHANGE, SequenceRender, upsertMock (+34 more)
+Cohesion: 0.15
+Nodes (27): ApprovalUpsertResult, buildRecoveryApprovalRequest(), findResumeTitle(), hasSettledApprovalFailure(), isApprovalNotReady(), isGenerationObsolete(), isSaveBlocked(), isStaleResumeRejection() (+19 more)
 
 ### Community 3 - "sticky-table-scroll.spec.ts"
-Cohesion: 0.11
-Nodes (34): classColumnCells(), selectClasses(), selectSharedDefinition(), studentRow(), selectClass(), ASSIGNMENTS_CONTROL_INDEX, CLASS_CONTROL_INDEX, TOPICS_CONTROL_INDEX (+26 more)
+Cohesion: 0.12
+Nodes (34): fillForm(), classColumnCells(), selectClasses(), selectSharedDefinition(), studentRow(), selectClass(), ASSIGNMENTS_CONTROL_INDEX, CLASS_CONTROL_INDEX (+26 more)
 
 ### Community 4 - "assignmentLegacyReadPreparationSupport.js"
 Cohesion: 0.09
-Nodes (26): AssignmentCurrentRestoration, AssignmentRehydration, ABClassResponseMapper, expectCorruptPlaceholder(), singleDocumentSubmissionRecord(), documentSubmissionWithoutSibling(), classRead(), classView() (+18 more)
+Nodes (26): AssignmentCurrentRestoration, AssignmentLegacyRead, AssignmentRehydration, expectCorruptPlaceholder(), singleDocumentSubmissionRecord(), documentSubmissionWithoutSibling(), classRead(), classView() (+18 more)
 
 ### Community 5 - "fixtures.ts"
-Cohesion: 0.11
-Nodes (53): createMalformedOutputZodError(), INPUT, createClassWithPartialError(), buildAbsoluteModeInput(), analyseSingleTask(), analyseWithUnknownSubmissionTask(), AveragingAnalyser, buildAnalysisInput() (+45 more)
+Cohesion: 0.10
+Nodes (57): ACCURACY_SCORES, ASSIGNMENT_IDS, INPUT, selectedHeatmap(), selectedHeatmapFrom(), buildAbsoluteModeInput(), analyseSingleTask(), analyseWithUnknownSubmissionTask() (+49 more)
 
 ### Community 6 - "AssessTaskModal.recovery-helpers.ts"
 Cohesion: 0.04
-Nodes (132): @testing-library/user-event, AssessTaskModal(), setupReopenInPlace(), START_ASSESSMENT_RUN_RESPONSE, CREATE_PATH_ASSIGNMENTS, CREATE_PATH_TOPIC, CREATE_PATH_UPSERT_RESULT, setupWizardTest() (+124 more)
+Nodes (149): @testing-library/user-event, AssessTaskModal(), renderAssignmentsContent(), renderBody(), renderLinkingBody(), renderStatusBody(), AssessTaskModalProperties, setupReopenInPlace() (+141 more)
 
 ### Community 7 - "classes-crud.shared.ts"
 Cohesion: 0.04
-Nodes (68): @playwright/test, linkedClassPartial, linkedGCR, notCreatedGCR, filterableColumnHeaderNames, setUpBackgroundRefreshScenario(), startSetActiveRefreshWorkflow(), manageCohortsCohorts (+60 more)
+Nodes (69): linkedClassPartial, linkedGCR, notCreatedGCR, filterableColumnHeaderNames, setUpBackgroundRefreshScenario(), startSetActiveRefreshWorkflow(), manageCohortsCohorts, openClassesTabWithCohortManagementScenario() (+61 more)
 
 ### Community 8 - "TaskDefinition"
 Cohesion: 0.06
 Nodes (20): StudentSubmission, TaskDefinition, TestAssessment, TestCellReferenceFeedback, prepare(), assignmentHarness(), createTaskDefinition(), canonicalInput() (+12 more)
 
 ### Community 9 - "StudentAveragesTableCard.spec.tsx"
-Cohesion: 0.08
-Nodes (37): ClassPageAdapterResultSchema, ClassPageDisplayMetric, ClassPageDisplayMetricSchema, ClassPageNoDataMetric, ClassPageNoDataMetricSchema, RecentAssignmentCardModelSchema, StudentAverageRowModel, StudentAverageRowModelSchema (+29 more)
+Cohesion: 0.06
+Nodes (48): renderAveragesBasisControlExtra(), ClassPageAdapterResultSchema, ClassPageDisplayMetric, ClassPageDisplayMetricSchema, ClassPageNoDataMetric, ClassPageNoDataMetricSchema, RecentAssignmentCardModelSchema, StudentAverageRowModel (+40 more)
 
 ### Community 10 - "LLM Request Manager Tests"
 Cohesion: 0.03
-Nodes (115): createConnectedOutcomeRun(), CRITERIA, NOT_ATTEMPTED, OUTCOME_FIXTURES, createCompletedRun(), createConnectedStopRun(), deriveExpectedBatchLengths(), expectStopCompletionBoundaries() (+107 more)
+Nodes (118): DateUtils, Utils, restoredItem(), createConnectedOutcomeRun(), CRITERIA, NOT_ATTEMPTED, OUTCOME_FIXTURES, createCompletedRun() (+110 more)
 
 ### Community 11 - "heatmapAdapter.merged.multiClass.ts"
 Cohesion: 0.05
-Nodes (48): UNNAMED_CLASS_LABEL, buildClassColumn(), ClassHeatmapTableRow, buildColumn(), Row, RowSorter, buildCollisionMergedResult(), buildCollisionRowForClass() (+40 more)
+Nodes (52): UNNAMED_CLASS_LABEL, buildCollisionMergedResult(), buildCollisionRowForClass(), openPopoverForAccessibleLabel(), buildTiedClassNamesMergedResult(), buildTiedClassProjection(), getRenderedRowLabelPrefixes(), getRowLabelPrefix() (+44 more)
 
 ### Community 12 - "metadataProjection.merge.spec.ts"
 Cohesion: 0.07
-Nodes (53): AverageScore, AverageScores, MAX_LIST_ENTRIES, RecentAssignment, StudentStanding, StudentStandings, computed(), controlledBaselineScores() (+45 more)
+Nodes (59): AverageScores, isTrimmed(), MAX_LIST_ENTRIES, RecentAssignment, StudentStanding, StudentStandings, MetadataRefreshInput, refreshABClassMetadataInQueue() (+51 more)
 
 ### Community 13 - "ABClass Persistence Controller"
-Cohesion: 0.04
-Nodes (66): ABClassAssignmentOps, ABClassPersistence, ABClassValidation, captureSelectedEmbeddedEntry(), expectRejectedBeforeAnyMutation(), ABClassAssignmentOps, expectPersistFailureDiagnostics(), imageItem() (+58 more)
+Cohesion: 0.03
+Nodes (69): ABClassAssignmentOps, ABClassMutationOps, ABClassPersistence, ABClassValidation, captureSelectedEmbeddedEntry(), expectRejectedBeforeAnyMutation(), ABClassAssignmentOps, expectPersistFailureDiagnostics() (+61 more)
 
 ### Community 14 - "AssignmentDefinitionWizardModal.test-harness.ts"
 Cohesion: 0.04
-Nodes (120): getAssignmentDefinitionMock, getAssignmentTopicsMock, getCohortsMock, getYearGroupsMock, pendingDocumentUrlChanges, upsertAssignmentDefinitionMock, useStartupWarmupStateMock, getAssignmentDefinitionMock (+112 more)
+Nodes (109): getAssignmentDefinitionMock, getAssignmentTopicsMock, getCohortsMock, getYearGroupsMock, pendingDocumentUrlChanges, upsertAssignmentDefinitionMock, useStartupWarmupStateMock, getAssignmentDefinitionMock (+101 more)
 
 ### Community 15 - "appNavigation.tsx"
-Cohesion: 0.07
-Nodes (37): @ant-design/icons, @ant-design/icons@6.3.4, expectBreadcrumbLabels(), expectedNavigationLabels, getBreadcrumbElement(), pageHeadingNames, previousPageKeys, rapidNavigationSequenceKeys (+29 more)
+Cohesion: 0.13
+Nodes (22): @ant-design/icons, AppShell(), AppShellProperties, toMenuItems(), appBreadcrumbBaseLabel, AppBreadcrumbDefinition, AppNavigationDefinition, AppNavigationItem (+14 more)
 
 ### Community 16 - "Assessment Error Preview E2E"
 Cohesion: 0.04
-Nodes (101): ABSENT_CELL, alternatingQueue(), classQueue(), ERROR_CELL, HEALTHY_CELL, openMergedCell(), openMergedSharedDefinition(), openSharedInstances() (+93 more)
+Nodes (103): ABSENT_CELL, alternatingQueue(), classQueue(), ERROR_CELL, HEALTHY_CELL, openMergedCell(), openMergedSharedDefinition(), openSharedInstances() (+95 more)
 
 ### Community 17 - "fail"
 Cohesion: 0.06
-Nodes (101): assertArtefactHash(), assertDefinitionRoleArtefacts(), assertDefinitionTaskArtefacts(), assertDocumentItemArtefact(), assertFullDefinitionArtefacts(), assertItemArtefactSource(), assertNullArtefactField(), assertNullContentDocumentPlaceholder() (+93 more)
+Nodes (98): assertArtefactHash(), assertDefinitionRoleArtefacts(), assertDefinitionTaskArtefacts(), assertDocumentItemArtefact(), assertFullDefinitionArtefacts(), assertItemArtefactSource(), assertNullArtefactField(), assertNullContentDocumentPlaceholder() (+90 more)
 
 ### Community 18 - "Assess Task Flow Hooks"
-Cohesion: 0.04
-Nodes (78): AssessmentAlertType, AssessmentFetchState, AssessmentState, AssessTaskAssignment, CacheValidationError, CapturedStartContext, deriveLinkableDefinitions(), deriveWizardInitialValues() (+70 more)
+Cohesion: 0.05
+Nodes (66): @tanstack/react-query, AssessmentAlertType, AssessmentFetchState, AssessmentState, AssessTaskAssignment, CacheValidationError, CapturedStartContext, deriveLinkableDefinitions() (+58 more)
 
 ### Community 19 - "generateSyntheticAnalysisGraph"
 Cohesion: 0.04
-Nodes (63): createSeededFaker(), generateAssignments(), applyClassMetadata(), applyMetadata(), buildStanding(), buildStandings(), COMPACT_MATRIX, COMPACT_MATRIX_BY_PROFILE (+55 more)
+Nodes (66): createSeededFaker(), generateAssignments(), buildClassDocument(), buildStudentId(), buildStudents(), buildTeacher(), generateClassRosters(), stripLeadingHonourific() (+58 more)
 
 ### Community 20 - "classesPageTestHelpers.ts"
-Cohesion: 0.04
-Nodes (96): ClassSelectionContext, ClassSelectionContextValue, useClassSelection(), StartupWarmupStatus, ClassPageHeaderProperties, ClassPageProperties, ClassPageHeaderActions(), ClassPageHeaderActionsProperties (+88 more)
+Cohesion: 0.13
+Nodes (34): YearGroup, createQueryClientWithClassesData(), renderClassesPage(), RenderClassesPageOptions, renderEmptyClassesPage(), renderInvalidClassesPage(), assertBlockingAlert(), assertClassCardExists() (+26 more)
 
 ### Community 21 - "abClassMetadataFixtures.ts"
-Cohesion: 0.04
-Nodes (74): parsedEntry(), ParsedRecentEntry, ParsedSnapshot, perturbInput(), perturbParsed(), entryWithTimestamp(), withEntries(), AlignmentBasis (+66 more)
+Cohesion: 0.03
+Nodes (81): ABClassMetadata, ABClassMetadataSchema, AverageScore, parsedEntry(), ParsedRecentEntry, ParsedSnapshot, perturbInput(), perturbParsed() (+73 more)
 
 ### Community 22 - "run-patch-coverage.ts"
 Cohesion: 0.05
 Nodes (63): CommandRunner, decodeGitPath(), decodeGitQuotedPath(), flushLiteralRun(), readOctalEscape(), SIMPLE_ESCAPES, addChangedLines(), buildHunkRange() (+55 more)
 
 ### Community 23 - "ManageTopicsModal.tsx"
-Cohesion: 0.10
-Nodes (42): BlockingLoadErrorState, getBlockingLoadErrorMessage(), InlineDialog(), DefaultReferenceDataDeleteDialogRenderer(), DefaultReferenceDataFormDialogRenderer(), ReferenceDataDeleteDialog(), ReferenceDataDeleteDialogProperties, ReferenceDataFormDialog() (+34 more)
+Cohesion: 0.09
+Nodes (47): antd, InlineDialog(), DefaultReferenceDataDeleteDialogRenderer(), DefaultReferenceDataFormDialogRenderer(), ReferenceDataDeleteDialog(), ReferenceDataDeleteDialogProperties, ReferenceDataFormDialog(), ReferenceDataFormDialogProperties (+39 more)
 
 ### Community 24 - "BackendSettingsPanel.tsx"
-Cohesion: 0.17
-Nodes (18): BackendSettingsFieldDescriptor, backendSettingsFieldDescriptors, BackendSettingsFieldName, backendSettingsFieldNames, BackendSettingsFieldSection, backendSettingsSectionOrder, createBackendSettingsFieldValidator(), jsonDatabaseLogLevelOptions (+10 more)
+Cohesion: 0.19
+Nodes (17): BackendSettingsFieldDescriptor, backendSettingsFieldDescriptors, BackendSettingsFieldName, backendSettingsFieldNames, BackendSettingsFieldSection, backendSettingsSectionOrder, createBackendSettingsFieldValidator(), jsonDatabaseLogLevelOptions (+9 more)
 
-### Community 25 - "antd"
-Cohesion: 0.08
-Nodes (30): antd, PageNavCardProperties, PageTitleCardProperties, renderNavigation(), TitleLevel, AssignmentDiscardConfirmProperties, AssignmentSelectSkeletonProperties, ClassesManagementPanelLoadingState() (+22 more)
+### Community 25 - "react"
+Cohesion: 0.05
+Nodes (44): react, AveragesBasisControl(), AveragesBasisControlProperties, resolveBaselineOptionTooltip(), ImageRenderer(), ImageRendererProperties, PageNavCard(), PageNavCardProperties (+36 more)
 
 ### Community 26 - "@tanstack/react-query"
-Cohesion: 0.05
-Nodes (80): @tanstack/react-query, adaptClassPageToViewModel(), buildNoDataStudent(), buildPerTaskLookup(), buildRecentAssignment(), computeAverageMetric(), findFirstDuplicate(), noDataMetric() (+72 more)
+Cohesion: 0.09
+Nodes (51): ClassPageAdapterResult, _analysisService, mockAdaptClassPageToViewModel, mockGetABClassQueryOptions, mockUsePageDataset, mockUseQuery, createNonAttemptMetric(), createRoster() (+43 more)
 
 ### Community 27 - "postAnalysis.zod.ts"
 Cohesion: 0.07
-Nodes (41): NormalisedError, toError(), NotificationHost, OwnedNotice, PostAnalysisFeedback, completePostAnalysisInvalidation(), AttachedClass, AttemptKey (+33 more)
+Nodes (38): NotificationHost, OwnedNotice, PostAnalysisFeedback, completePostAnalysisInvalidation(), createAnalysedEntries(), HostProbe(), OWNED_CLASS_IDS, { probeRun, probeTaskId, createDescriptorsSpy } (+30 more)
 
 ### Community 28 - "classSummaryAnalyser.ts"
-Cohesion: 0.08
-Nodes (37): CardCriterionRollups, rollCriteria(), rollupCardCriteria(), rollupCriterion(), DEFAULT_CRITERION_WEIGHTINGS, convertToBaselineExcluded(), accumulateComputed(), AccumulatedState (+29 more)
+Cohesion: 0.07
+Nodes (45): CardCriterionRollups, rollCriteria(), rollupCardCriteria(), rollupCriterion(), AttemptBaselineDerivationInput, deriveBaselineTaskKeySet(), ClassBaseline, CriterionWeightings (+37 more)
 
 ### Community 29 - "useHeatmapsAnalysisTestSupport.ts"
-Cohesion: 0.04
-Nodes (81): FAILING_CLASS_LABEL, HEALTHY_CLASS_LABEL, SHARED_DEFINITION_LABEL, FAILING_CLASS_LABEL, HEALTHY_CLASS_LABEL, OTHER_DEFINITION_LABEL, SHARED_DEFINITION_LABEL, _analysisService (+73 more)
+Cohesion: 0.05
+Nodes (76): FAILING_CLASS_LABEL, HEALTHY_CLASS_LABEL, renderWithClassWaves(), SHARED_DEFINITION_LABEL, FAILING_CLASS_LABEL, HEALTHY_CLASS_LABEL, installTwoLoadedClasses(), OTHER_DEFINITION_LABEL (+68 more)
 
 ### Community 30 - "Session Resolution"
-Cohesion: 0.05
-Nodes (76): addCount(), assertRegressionTool(), buildBaselineModeResult(), buildCapturedArtefactContent(), buildCheckCounts(), buildCombinedCommandOutput(), buildCompareModeResult(), buildRunContext() (+68 more)
+Cohesion: 0.04
+Nodes (78): isErrnoExceptionWithCode(), addCount(), assertRegressionTool(), buildBaselineModeResult(), buildCapturedArtefactContent(), buildCheckCounts(), buildCombinedCommandOutput(), buildCompareModeResult() (+70 more)
 
 ### Community 31 - "react"
-Cohesion: 0.04
-Nodes (83): react, AveragesBasisControl(), AveragesBasisControlProperties, resolveBaselineOptionTooltip(), renderAveragesBasisControlExtra(), PageNavCard(), PageTitleCard(), BlockingConfig (+75 more)
+Cohesion: 0.06
+Nodes (53): PageTitleCard(), BlockingConfig, resolveBlockingResultConfig(), areAllSelectedClassesFailed(), BlockingResult(), computeBuilderTitle(), ContentRegion(), HeatmapBuilderSurface() (+45 more)
 
 ### Community 32 - "Classes Page End"
-Cohesion: 0.05
-Nodes (53): assertDisabled(), assertDocumentUrlInputsStillEditable(), assertEnabled(), assertLockedWhileUrlChangePending(), assertPendingUrlChangeDismissesWithoutConfirmation(), assertUnlocked(), fillForm(), getFooterCancel() (+45 more)
+Cohesion: 0.06
+Nodes (50): assertDisabled(), assertDocumentUrlInputsStillEditable(), assertEnabled(), assertLockedWhileUrlChangePending(), assertPendingUrlChangeDismissesWithoutConfirmation(), assertUnlocked(), getFooterCancel(), getFooterSave() (+42 more)
 
 ### Community 33 - "Classes Management View"
-Cohesion: 0.09
-Nodes (31): FulfilledRowResult, RejectedRowResult, RowMutationResult, runQueuedBatchMutationMock, bulkCreate(), filterBulkCreateRows(), bulkMetadataUpdate(), BulkMetadataUpdatePayload (+23 more)
+Cohesion: 0.07
+Nodes (43): FulfilledRowResult, RejectedRowResult, RowMutationResult, bulkMetadataUpdate(), getUpdatePayload(), getVerbForKey(), loadBulkSetCohortFlow(), runQueuedBatchMutationMock (+35 more)
 
 ### Community 34 - "Derived Summaries And"
 Cohesion: 0.05
 Nodes (70): BaselineCompatibility, CheckPair, CheckRun, CompareModule, ComparisonResult, loadCompareModule(), Tool, assertNever() (+62 more)
 
-### Community 35 - "previewFixtures.ts"
-Cohesion: 0.06
-Nodes (53): EmbeddedAssignmentQueueOptions, MergedAssignmentQueueOptions, ArtifactContentByType, ArtifactType, Assessment, buildCellPreviewLookup(), buildEditorBaseUrl(), CellPreviewLookup (+45 more)
+### Community 35 - "AssignmentFull"
+Cohesion: 0.11
+Nodes (21): buildCellPreviewLookup(), CellPreviewLookup, AssignmentSubmissionItem, CANONICAL_ASSIGNMENTS, canonicalSubmissionItem(), expectCanonicalArtifactBody(), createCellPreviewData(), MEDIUM_ASSIGNMENTS (+13 more)
 
 ### Community 36 - "setupGlobals.js"
 Cohesion: 0.06
 Nodes (13): _activeUserEmail, fetchAllStudents(), _groupMemberRoles, _projectTriggers, { randomUUID }, _registerGroup(), _resetGroups(), _scriptCache (+5 more)
 
 ### Community 37 - "assignmentDefinitionTestFixtures.ts"
-Cohesion: 0.05
-Nodes (52): { useQueryMock, useStartupWarmupStateMock }, AssignmentsPage(), {
+Cohesion: 0.04
+Nodes (56): { useQueryMock, useStartupWarmupStateMock }, AssignmentsPage(), {
   getAssignmentDefinitionPartialsMock,
   getAssignmentDefinitionMock,
   getAssignmentTopicsMock,
@@ -830,11 +834,11 @@ Nodes (52): { useQueryMock, useStartupWarmupStateMock }, AssignmentsPage(), {
   upsertAssignmentDefinitionMock,
   useStartupWarmupStateMock,
   refetchAfterStaleInvalidateMock,
-}, migratedContractRows, readyRows (+44 more)
+}, migratedContractRows, readyRows (+48 more)
 
 ### Community 38 - "classPageAdapter.ts"
-Cohesion: 0.20
-Nodes (22): buildResultWithMetricAtLocation(), validClassPageAdapterResult(), validComputedMetric, validNotAttemptedMetric, validRecentAssignmentCard(), validStudentAverageRow(), renderNavActions(), PerTaskRow (+14 more)
+Cohesion: 0.15
+Nodes (30): adaptClassPageToViewModel(), buildNoDataStudent(), buildPerTaskLookup(), buildRecentAssignment(), computeAverageMetric(), findFirstDuplicate(), noDataMetric(), validateUpdatedAt() (+22 more)
 
 ### Community 39 - "assignmentDefinitionUpsertTestHelpers.js"
 Cohesion: 0.12
@@ -842,7 +846,7 @@ Nodes (27): PersistError, extractSheetsTaskDefinitionsMock, extractSlidesTaskDef
 
 ### Community 40 - "Api Handler"
 Cohesion: 0.06
-Nodes (37): createApiHandlerRoundTripBridge(), createBridgeVi(), dispatch(), fs, ORDINARY_WRITABLE_FIELDS, buildStartedStore(), callAuthorisationStatus(), getApiDispatcherInstance() (+29 more)
+Nodes (35): createApiHandlerRoundTripBridge(), createBridgeVi(), canonical, registryRows, selectedClass, selectedPartial, createCollection(), setupRealAbclassDispatcher() (+27 more)
 
 ### Community 41 - "assignmentDefinitionPartialsTestHelpers.js"
 Cohesion: 0.07
@@ -853,32 +857,32 @@ Cohesion: 0.16
 Nodes (8): computeFailedSetKey(), describeExclusion(), PartialClassNoticeEntry, PartialClassNoticeHost, PartialClassNoticeKind, PartialClassNoticeOwner, FailureKind, NotificationHostDouble
 
 ### Community 43 - "dataAnalysisService.ts"
-Cohesion: 0.16
+Cohesion: 0.18
 Nodes (13): AssignmentSummaryAnalyser, countNotAttempted(), indexStudentMetrics(), summariseTask(), AssignmentSummary, AssignmentSummarySchema, AssignmentSummaryThresholds, AssignmentSummaryThresholdsSchema (+5 more)
 
 ### Community 44 - "taskHeatmapTableTestHelpers.ts"
-Cohesion: 0.10
-Nodes (45): BASELINE_CAPTION, BASELINE_MARKER, BASELINE_OFF_EXPLANATION, buildTaskHeaderPresentation(), EXCLUDED_COLUMN_FIRST_CLASS, EXCLUDED_COLUMN_GROUP_CLASS, EXCLUDED_COLUMN_LAST_CLASS, EXCLUDED_COLUMN_TOOLTIP_TARGET_CLASS (+37 more)
+Cohesion: 0.07
+Nodes (59): @testing-library/react, CLASS_AVERAGE_ROW, PreviewStatus, BASELINE_CAPTION, BASELINE_MARKER, BASELINE_OFF_EXPLANATION, buildTaskHeaderPresentation(), EXCLUDED_COLUMN_FIRST_CLASS (+51 more)
 
 ### Community 45 - "useAssignmentDefinitionWizard.ts"
-Cohesion: 0.07
-Nodes (52): ErrorCode, canWizardReparseDocuments(), derivePendingUpdateCloseAction(), deriveWizardCloseAction(), hasChangedCreateStageOneValues(), isWizardPrimaryActionDisabled(), shouldPromptForCreateWizardDismissal(), WizardCloseAction (+44 more)
+Cohesion: 0.12
+Nodes (35): canWizardReparseDocuments(), derivePendingUpdateCloseAction(), deriveWizardCloseAction(), hasChangedCreateStageOneValues(), isWizardPrimaryActionDisabled(), shouldPromptForCreateWizardDismissal(), WizardCloseAction, FormInitializationOptions (+27 more)
 
 ### Community 46 - "Classes Table"
-Cohesion: 0.07
-Nodes (49): compareRowsByDefaultPriority(), STATUS_ORDER, ClassesNoActiveClassroomsEmptyState(), ClassesTable(), applyColumnFilters(), ClassesTableFilterState, EMPTY_FILTER_STATE, getActiveColumnFilters() (+41 more)
+Cohesion: 0.12
+Nodes (28): compareRowsByDefaultPriority(), ClassesNoActiveClassroomsEmptyState(), ClassesTable(), ClassesTableProperties, ActiveColumnFilter, applyColumnFilters(), ClassesTableFilterState, EMPTY_FILTER_STATE (+20 more)
 
 ### Community 47 - "Validate Regression"
 Cohesion: 0.06
-Nodes (61): appendNestedToolFamilies(), assertPathDoesNotEscapeRepoRoot(), assertPathIsNotAbsolute(), assertPathIsNotEmpty(), assertPathResolvesInsideRepoRoot(), assertRepoRelativePathIsValid(), classifyNpmRunToken(), consumePrefixPathToken() (+53 more)
+Nodes (59): appendNestedToolFamilies(), assertPathDoesNotEscapeRepoRoot(), assertPathIsNotAbsolute(), assertPathIsNotEmpty(), assertPathResolvesInsideRepoRoot(), assertRepoRelativePathIsValid(), classifyNpmRunToken(), consumePrefixPathToken() (+51 more)
 
 ### Community 48 - "apiQueue.ts"
-Cohesion: 0.09
-Nodes (35): MetadataRefreshInput, RefreshOutcome, requireDefinitionCoverage(), ClassIdSchema, configurationShape, CourseLengthSchema, isMutationRecord(), UpdateABClassRequest (+27 more)
+Cohesion: 0.12
+Nodes (27): ClassIdSchema, configurationShape, CourseLengthSchema, isMutationRecord(), UpdateABClassRequest, UpdateABClassRequestSchema, UpsertABClassRequest, UpsertABClassRequestSchema (+19 more)
 
 ### Community 49 - "shared.js"
-Cohesion: 0.06
-Nodes (16): ApiDisabledError, ApiRateLimitError, AUTH_API_METHOD_NAMES, dispatchWithHandlerStub(), restoreHandlerGlobal(), loadGetProgressHandler(), DEFAULT_DISPATCHER_BEHAVIOUR, expectBoundaryFailureConsoleErrorLog() (+8 more)
+Cohesion: 0.05
+Nodes (19): ApiDisabledError, ApiRateLimitError, canonical, globalsToRestore, registryRows, source, AUTH_API_METHOD_NAMES, dispatchWithHandlerStub() (+11 more)
 
 ### Community 50 - "ClassesManagementWorkflowContent.tsx"
 Cohesion: 0.08
@@ -893,48 +897,48 @@ Cohesion: 0.05
 Nodes (57): @eslint/js, eslint-plugin-react-hooks, eslint-plugin-react-refresh, globals, happy-dom, playwright, @testing-library/dom, @testing-library/jest-dom (+49 more)
 
 ### Community 53 - "Mutation Summary"
-Cohesion: 0.05
-Nodes (44): bulkSetCohortMock, bulkSetSelectModalMock, classesManagementStateMock, metadataRows, mockClassesManagementState(), renderPanel(), runQueuedBulkActionMock, renderPanel() (+36 more)
+Cohesion: 0.07
+Nodes (37): mockClassesManagementState(), renderPanel(), classesManagementStateMock, harness, queueStateMock, runQueuedBatchMutationMock, runQueuedBulkActionMock, classesManagementStateMock (+29 more)
 
 ### Community 54 - "referenceData.zod.ts"
-Cohesion: 0.05
-Nodes (78): ApiErrorResponseSchema, ApiResponseSchema, ApiSuccessResponseSchema, buildFailureMetadata(), callApi(), deserialiseRawResponse(), dispatchAttempt(), getRunner() (+70 more)
+Cohesion: 0.08
+Nodes (49): AssignmentTopicListResponseSchema, AssignmentTopicSchema, CohortListResponse, CohortListResponseSchema, CohortRecordInputSchema, CohortSchema, CreateAssignmentTopicInput, CreateAssignmentTopicInputSchema (+41 more)
 
-### Community 55 - "builder-fixture-test-helpers.ts"
-Cohesion: 0.07
-Nodes (31): runTransformAndReadOutput(), Manifest, ManifestService, mergeScopes(), mergeServices(), readManifest(), runMergeManifest(), sortKeysDeep() (+23 more)
+### Community 55 - "ref_node_fs"
+Cohesion: 0.05
+Nodes (74): BuildStageError, ensureDirs(), joinChildPath(), listFilesRecursive(), normalisePathSeparators(), removeDir(), requireDirectory(), requireFile() (+66 more)
 
 ### Community 56 - "Ab Class Metadata"
-Cohesion: 0.05
-Nodes (45): ABClassMetadata, ABClassMetadataSchema, AVERAGE_KEYS, AverageScoreSchema, AverageScoresSchema, averageScoresShape, BaselineAveragesSchema, ClassAveragesSchema (+37 more)
+Cohesion: 0.06
+Nodes (42): AVERAGE_KEYS, AverageScoreSchema, AverageScoresSchema, averageScoresShape, BaselineAveragesSchema, ClassAveragesSchema, classAveragesShape, currentMetadataKeys (+34 more)
 
 ### Community 57 - "@testing-library/react"
-Cohesion: 0.03
-Nodes (125): @testing-library/react, ApiErrorEnvelope, ApiTransportError, ApplicationAccessContextValue, StartupWarmupStateProvider(), createQueryWrapper(), { getAuthorisationStatusMock }, createHookWrapper() (+117 more)
+Cohesion: 0.05
+Nodes (82): createQueryWrapper(), getUpsertDefinitionMock(), loadUseAssignmentDefinitionWizard(), renderWizardHook(), UseAssignmentDefinitionWizardReturn, StartupWarmupStateProvider(), deleteCohortMock, getCohortsMock (+74 more)
 
 ### Community 58 - "Fixture Writer"
 Cohesion: 0.05
-Nodes (58): prettier@^3.9.9, prettier, rootDir, appendContainerEntries(), appendValue(), buildProfileViewContents(), commitStagedProfiles(), COMMITTED_FIXTURE_DIRECTORY (+50 more)
+Nodes (57): prettier@^3.9.9, prettier, appendContainerEntries(), appendValue(), buildProfileViewContents(), commitStagedProfiles(), COMMITTED_FIXTURE_DIRECTORY, createBufferedWriter() (+49 more)
 
 ### Community 59 - "Error Handler"
 Cohesion: 0.06
 Nodes (23): CollectionNotFoundError, ConfigurationError, ConflictError, CoordinationTimeoutError, createErrorConstructorArgs(), DocumentNotFoundError, DuplicateKeyError, ERROR_CODES (+15 more)
 
 ### Community 60 - "attemptBaselineSelection.ts"
-Cohesion: 0.08
-Nodes (27): AttemptBaselineDerivation, AttemptBaselineDerivationInput, AttemptBaselineUnavailableError, BASELINE_ROSTER_MINIMUM, collectAttemptedTaskKeysByStudent(), collectRosterAttemptCandidates(), deriveAttemptBaseline(), intersectAttemptSets() (+19 more)
+Cohesion: 0.09
+Nodes (23): AttemptBaselineDerivation, AttemptBaselineUnavailableError, BASELINE_ROSTER_MINIMUM, collectAttemptedTaskKeysByStudent(), collectRosterAttemptCandidates(), deriveAttemptBaseline(), intersectAttemptSets(), isAttemptBaselineEligible() (+15 more)
 
 ### Community 61 - "Stale Recovery Page"
 Cohesion: 0.06
-Nodes (45): DEFINITION_SUCCESS, PARSE_FAILED_ENTRY, STALE_ENTRY, START_SUCCESS, ACTION_CANCEL, ACTION_CREATE, ACTION_PARSE_AND_CONTINUE, ACTION_REPARSE_DOCUMENTS (+37 more)
+Nodes (46): DEFINITION_SUCCESS, PARSE_FAILED_ENTRY, STALE_ENTRY, START_SUCCESS, ACTION_CANCEL, ACTION_CREATE, ACTION_PARSE_AND_CONTINUE, ACTION_REPARSE_DOCUMENTS (+38 more)
 
 ### Community 62 - "apiServiceTransportTestHelpers.ts"
-Cohesion: 0.06
-Nodes (55): DeferredTaskQueue, installScalarTransport(), loadTaskQueue(), loadAssignmentAssessmentService(), validFullAssignment, validStartAssessmentRunRequest, createAssignmentTopicInput, createCohortInput (+47 more)
+Cohesion: 0.14
+Nodes (32): DeferredTaskQueue, installScalarTransport(), loadTaskQueue(), ApiErrorEnvelope, ApiSuccessEnvelope, CallApi, CallApiQueued, CancelApiQueued (+24 more)
 
 ### Community 63 - "heatmapSelectionBarHarness.ts"
-Cohesion: 0.04
-Nodes (78): resolveClassDisplayName(), EMPTY_SELECTION, reasonNode(), tooltipAnchor(), deriveDependentsReasonState(), HeatmapSelectionBar(), HeatmapSelectionBarProperties, allowClearControl() (+70 more)
+Cohesion: 0.06
+Nodes (50): resolveClassDisplayName(), resolveTableWrappers(), EMPTY_SELECTION, reasonNode(), tooltipAnchor(), allowClearControl(), ASSIGNMENT_DEFINITION_PARTIALS, CLASS_FULL (+42 more)
 
 ### Community 64 - "Assignment Controller"
 Cohesion: 0.07
@@ -942,23 +946,27 @@ Nodes (20): DefinitionStaleError, AssignmentController, equalFilter(), inputs, m
 
 ### Community 65 - "ref_vitest"
 Cohesion: 0.02
-Nodes (79): SheetsParser, IMAGE_TAGS, TRIGGER_METHOD_HANDLERS, ProgressTrackerStore, BatchUpdateUtility, AbortRequestError, ProgressTrackerProxy, originalGlobals (+71 more)
+Nodes (73): SheetsParser, IMAGE_TAGS, TRIGGER_METHOD_HANDLERS, ProgressTrackerStore, AbortRequestError, ProgressTrackerProxy, originalGlobals, assertDatesConvertedToIso() (+65 more)
+
+### Community 66 - "ClassFull"
+Cohesion: 0.05
+Nodes (48): { mockAssessTaskModal }, { mockClassPageContent }, { mockGetAssignment }, { mockStudentAveragesTableCard }, { mockTaskHeatmapTable }, { mockUseClassPageData }, { mockUseClassSelection }, ClassPageBlocking() (+40 more)
 
 ### Community 67 - "assignmentReadNormalisation.ts"
-Cohesion: 0.13
-Nodes (35): artifactTypes, corruptedArtifact(), corruptItem(), criteria, existingArtifact(), hasExactCriteria(), hasInvalidNullParentArtifact(), hasInvalidNullParentAssessments() (+27 more)
+Cohesion: 0.09
+Nodes (50): artifactTypes, corruptedArtifact(), corruptItem(), criteria, existingArtifact(), hasExactCriteria(), hasInvalidNullParentArtifact(), hasInvalidNullParentAssessments() (+42 more)
 
 ### Community 69 - "Bulk Mutation Resolution"
-Cohesion: 0.08
-Nodes (42): filterEligibleForActiveState(), BulkFailureMessageCopy, createBulkCreateFailureMessage(), createBulkDeleteFailureMessage(), createBulkFailureMessage(), createBulkMetadataFailureMessage(), createBulkSetActiveFailureMessage(), createBulkSetInactiveFailureMessage() (+34 more)
+Cohesion: 0.11
+Nodes (29): BulkFailureMessageCopy, createBulkCreateFailureMessage(), createBulkDeleteFailureMessage(), createBulkFailureMessage(), createBulkMetadataFailureMessage(), createBulkSetActiveFailureMessage(), createBulkSetInactiveFailureMessage(), buildMetadataBulkMutationResolution() (+21 more)
 
 ### Community 70 - "Synthetic Backend Model"
-Cohesion: 0.09
-Nodes (40): clone(), restoredClass(), teacherGlobal, canonicalClasses(), clone(), invalidMetadata(), teacherGlobal, expectFullSubmissionPreserved() (+32 more)
+Cohesion: 0.08
+Nodes (44): COMMITTED_FIXTURE_ROOT, COMMITTED_PROFILE_NAMES, deepFreeze(), loadSyntheticAnalysisProfile(), resolveCommittedProfileDirectory(), resolveViewFileName(), expectFullSubmissionPreserved(), expectPartialSubmissionMatchesRedactedSource() (+36 more)
 
 ### Community 71 - "profileDefinitions.js"
-Cohesion: 0.05
-Nodes (40): LARGE_FULL_ASSIGNMENTS_PER_CLASS, LARGE_FULL_BANDS, LARGE_FULL_CLASS_COUNT, LARGE_FULL_COMPLETION_BANDS, LARGE_FULL_PROFILE, LARGE_FULL_STUDENTS_PER_CLASS, LARGE_FULL_SUBMISSION_BANDS, LARGE_FULL_YEAR_GROUP_COUNT (+32 more)
+Cohesion: 0.08
+Nodes (31): LARGE_FULL_ASSIGNMENTS_PER_CLASS, LARGE_FULL_BANDS, LARGE_FULL_CLASS_COUNT, LARGE_FULL_COMPLETION_BANDS, LARGE_FULL_PROFILE, LARGE_FULL_STUDENTS_PER_CLASS, LARGE_FULL_YEAR_GROUP_COUNT, LARGE_REPRESENTATIVE_PROFILE (+23 more)
 
 ### Community 72 - "Devdependencies Googleappsscript"
 Cohesion: 0.06
@@ -966,51 +974,51 @@ Nodes (47): author, dependencies, @google/clasp@^3.4.1, description, devDependen
 
 ### Community 73 - "Generate Submissions"
 Cohesion: 0.06
-Nodes (54): crc32(), isoAt(), pngChunk(), SUPPORTED_LOCALES, TIMELINE_START_MS, toImageDataUrl(), toPngScanlines(), ARTEFACT_BODY_TYPES (+46 more)
+Nodes (51): crc32(), isoAt(), pngChunk(), SUPPORTED_LOCALES, TIMELINE_START_MS, toImageDataUrl(), toPngScanlines(), ARTEFACT_BODY_TYPES (+43 more)
 
 ### Community 74 - "Scripts Lint Backend"
 Cohesion: 0.04
 Nodes (47): scripts, build:dev, build:frontend, build:gas-bundle, build:production, builder:compile, coverage:patch, fixtures:synthetic (+39 more)
 
 ### Community 75 - "Assignment Read Normalisation"
-Cohesion: 0.09
-Nodes (21): assessmentErrorAssessments, assessmentErrorResult, baseline, corruptAssessments, numericAssessments, source, mediumSource, smallSource (+13 more)
+Cohesion: 0.08
+Nodes (32): assessmentErrorAssessments, assessmentErrorResult, baseline, corruptAssessments, numericAssessments, source, mediumSource, smallSource (+24 more)
 
 ### Community 76 - "useHeatmapsAnalysis.ts"
-Cohesion: 0.06
-Nodes (43): aggregateStatus(), assembleMergedPreviewData(), AssignmentPreviewInput, buildPreviewStatusByTaskKey(), deriveOrderedAssignmentIds(), FIRST_CAUSE, inputs(), LATER_CAUSE (+35 more)
+Cohesion: 0.04
+Nodes (85): NormalisedError, toError(), aggregateStatus(), assembleMergedPreviewData(), AssignmentPreviewInput, buildPreviewStatusByTaskKey(), deriveOrderedAssignmentIds(), FIRST_CAUSE (+77 more)
 
-### Community 77 - "AppAuthGate.applicationAccess.spec.tsx"
-Cohesion: 0.13
-Nodes (23): AccessGateProbe(), forbiddenWarmupError, getApplicationAccessMock, getAuthorisationStatusMock, renderResolvedAccessGate(), ResolvedAccessGateOptions, seedForbiddenWarmupError(), seedReadyWarmupData() (+15 more)
+### Community 77 - "startupWarmupState.ts"
+Cohesion: 0.04
+Nodes (78): { getAuthorisationStatusMock, getApplicationAccessMock, warmStartupQueriesMock }, AppAuthGate(), AccessGateProbe(), forbiddenWarmupError, getApplicationAccessMock, getAuthorisationStatusMock, renderResolvedAccessGate(), ResolvedAccessGateOptions (+70 more)
 
 ### Community 78 - "sharedQueries.query.spec.tsx"
 Cohesion: 0.09
-Nodes (23): getABClassMock, getABClassPartialsMock, getAssignmentDefinitionPartialsMock, getAssignmentMock, getAssignmentTopicsMock, getAuthorisationStatusMock, getCohortsMock, getGoogleClassroomsMock (+15 more)
+Nodes (24): getABClassMock, getABClassPartialsMock, getAssignmentDefinitionPartialsMock, getAssignmentMock, getAssignmentTopicsMock, getAuthorisationStatusMock, getCohortsMock, getGoogleClassroomsMock (+16 more)
 
 ### Community 79 - "Validate Output"
-Cohesion: 0.08
-Nodes (35): checksumUtf8(), generateJsonDbNamespaceWrapper(), resolveOrderedSourcePaths(), resolvePublicExports(), runJsonDbInlineNamespace(), REAL_VENDORED_SOURCE_FILES, STAGE_ID, validateConfiguredExports() (+27 more)
+Cohesion: 0.09
+Nodes (33): checksumUtf8(), generateJsonDbNamespaceWrapper(), resolveOrderedSourcePaths(), resolvePublicExports(), runJsonDbInlineNamespace(), REAL_VENDORED_SOURCE_FILES, STAGE_ID, validateConfiguredExports() (+25 more)
 
 ### Community 80 - "recentAssignmentsSectionTestHelpers.tsx"
 Cohesion: 0.07
-Nodes (59): RecentAssignmentCardModel, applyExactValueFilter(), clickColumnSorter(), getFilterDropdown(), getMetricFilterDropdown(), getOpenFilterDropdown(), isOpenFilterDropdown(), openColumnFilter() (+51 more)
+Nodes (58): applyExactValueFilter(), clickColumnSorter(), getFilterDropdown(), getMetricFilterDropdown(), getOpenFilterDropdown(), isOpenFilterDropdown(), openColumnFilter(), requireHTMLElement() (+50 more)
 
 ### Community 81 - "Synthetic Assessment Contract"
-Cohesion: 0.14
-Nodes (38): expectContractVersionAndCriteria(), expectErrorEntriesCarryReasoning(), expectFullProjectionsMatchSources(), expectPartialsRedactBodiesOnly(), expectUsableArtefactBodies(), RawRecord, ARTEFACT_TYPES, artefactsOfTask() (+30 more)
+Cohesion: 0.15
+Nodes (37): expectContractVersionAndCriteria(), expectErrorEntriesCarryReasoning(), expectFullProjectionsMatchSources(), expectPartialsRedactBodiesOnly(), expectUsableArtefactBodies(), RawRecord, ARTEFACT_TYPES, artefactsOfTask() (+29 more)
 
 ### Community 82 - "Auth Service Harness"
-Cohesion: 0.15
-Nodes (27): createAuthApiConfigurationManager(), dispatchAuthApi(), MAX_CONFIG_BLOB_BYTES, provisionAuthApiContext(), rawStoreBlob(), resetAuthApiTestState(), storedScriptPropertiesState(), teardownAuthApiTestContext() (+19 more)
+Cohesion: 0.09
+Nodes (34): AuthService, createDispatcherAuthEnvironment(), setupDispatcherAuthTest(), teardownDispatcherAuthTest(), createAuthApiConfigurationManager(), dispatchAuthApi(), MAX_CONFIG_BLOB_BYTES, provisionAuthApiContext() (+26 more)
 
 ### Community 83 - "assignmentRehydrationCurrentSupport.js"
 Cohesion: 0.13
 Nodes (31): ASSESSMENT_ERROR_MESSAGES, recordForMode(), RESTORE_MODES, CRITERIA, contradictionRows, CRITERIA, legacyFull(), legacyPartial() (+23 more)
 
 ### Community 85 - "sticky-table-scroll.spec.ts"
-Cohesion: 0.06
-Nodes (55): createBaselineModeScenario(), createCanonicalNumericClassMetadata(), buildClassDocument(), buildClassFullDocument(), buildClassMetadataSnapshot(), buildItem(), buildSecondClassFullDocument(), buildSubmissionItems() (+47 more)
+Cohesion: 0.05
+Nodes (71): ALL_TASK_IDS, createBaselineModeScenario(), DISJOINT_ATTEMPT_SKIPS, getCardCompletenessPill(), PARTIAL_ATTEMPT_SKIPS, SINGLE_ATTEMPTER_SKIPS, assignmentNameButton(), assignmentsTable() (+63 more)
 
 ### Community 86 - "config.spec.ts"
 Cohesion: 0.08
@@ -1018,11 +1026,11 @@ Nodes (35): getBuilderRoot(), getRepoRoot(), loadBuilderConfig(), parseConfig(),
 
 ### Community 87 - "Assignment"
 Cohesion: 0.05
-Nodes (31): SlidesAssignment, ArtifactFactory, AssignmentDefinition, CacheManager, createTestData(), withClassroomCoursework(), expectAssignmentProperties(), buildAssignmentFixture() (+23 more)
+Nodes (29): SlidesAssignment, AssignmentDefinition, CacheManager, createTestData(), withClassroomCoursework(), expectAssignmentProperties(), buildAssignmentFixture(), createFullDefinition() (+21 more)
 
 ### Community 88 - "ref_node_path"
-Cohesion: 0.06
-Nodes (26): setup(), createdRoots, PromptEvent, collectAttachments(), existingIdentifiers(), extractMentionTokens(), isAttachable(), isInsideRoot() (+18 more)
+Cohesion: 0.07
+Nodes (21): setup(), createdRoots, PromptEvent, collectAttachments(), existingIdentifiers(), extractMentionTokens(), isAttachable(), isInsideRoot() (+13 more)
 
 ### Community 89 - "Ci Frontend E2e"
 Cohesion: 0.07
@@ -1033,20 +1041,20 @@ Cohesion: 0.06
 Nodes (28): RFC-3339, DbManager, ClassroomApiClient, DriveManager, driveManagerFileId, driveManagerFileOperations, driveManagerFolderOperations, driveManagerFolderValidator (+20 more)
 
 ### Community 91 - "Settings Backend Journey"
-Cohesion: 0.12
-Nodes (18): baseBackendConfig, noStoredKeyBackendConfig, refreshedBackendConfig, refreshedWriteResult, apiKeyLabel, backendAssessorBatchSizeLabel, backendSettingsPanelLabel, backendSettingsSavedCopy (+10 more)
+Cohesion: 0.13
+Nodes (17): baseBackendConfig, noStoredKeyBackendConfig, refreshedBackendConfig, refreshedWriteResult, apiKeyLabel, backendAssessorBatchSizeLabel, backendSettingsPanelLabel, backendSettingsSavedCopy (+9 more)
 
 ### Community 92 - "ClassesManagementPanel.tsx"
-Cohesion: 0.11
-Nodes (29): filterEligibleForBulkMetadataUpdate(), BulkActionOutcomeAlert, bulkSetCourseLength(), getCreateTopLevelBulkActionDescriptor(), TopLevelBulkActionKey, ClassesManagementPanel(), clearBulkActionFeedback(), handleBulkCreate() (+21 more)
-
-### Community 93 - "AuthService"
 Cohesion: 0.08
-Nodes (18): cleanupTrigger_(), triggerHandler(), AuthService, createDispatcherAuthEnvironment(), setupDispatcherAuthTest(), teardownDispatcherAuthTest(), authGroup, authMode (+10 more)
+Nodes (33): filterEligibleForBulkMetadataUpdate(), BulkActionOutcomeAlert, TopLevelBulkActionDescriptor, TopLevelBulkActionKey, cohorts, makeQueryClient(), openCreateModal(), { useClassesManagementMock, useClassesBulkMutationQueueMock, runQueuedBatchMutationMock } (+25 more)
 
-### Community 94 - "class-page-baseline-mode.spec.ts"
-Cohesion: 0.08
-Nodes (30): ALL_TASK_IDS, DISJOINT_ATTEMPT_SKIPS, getCardCompletenessPill(), PARTIAL_ATTEMPT_SKIPS, SINGLE_ATTEMPTER_SKIPS, expectAssessmentSuccessSurface(), assignmentNameButton(), ASSIGNMENTS_TABLE_NAME (+22 more)
+### Community 93 - "triggerHandler.test.js"
+Cohesion: 0.18
+Nodes (11): cleanupTrigger_(), triggerHandler(), authGroup, authMode, authRevision, authUsers, isFresh, mockABLogger (+3 more)
+
+### Community 94 - "post-analysis-metadata-scenarios.ts"
+Cohesion: 0.16
+Nodes (21): assignmentDefinitions, assignmentsByKey, buildScenario(), classDocuments, classPartials, createChangedMetadataScenario(), createLaterVersionMetadataScenario(), expectedScore() (+13 more)
 
 ### Community 95 - "Auth Users"
 Cohesion: 0.07
@@ -1057,8 +1065,8 @@ Cohesion: 0.06
 Nodes (35): permissions, runs-on, steps, concurrency, cancel-in-progress, group, environment, if (+27 more)
 
 ### Community 97 - "Legacy Assessment Parity"
-Cohesion: 0.08
-Nodes (36): AveragingAnalyserInputSchema, ALL_ERROR_STUDENT_ID, analyse(), computed(), expectComputedMetric(), expectErrorAndNotAttemptedSemantics(), expectLegacyTaskRows(), expectTopScorerCells() (+28 more)
+Cohesion: 0.11
+Nodes (33): ALL_ERROR_STUDENT_ID, analyse(), computed(), expectComputedMetric(), expectErrorAndNotAttemptedSemantics(), expectLegacyTaskRows(), expectTopScorerCells(), studentRow() (+25 more)
 
 ### Community 98 - "Ts Base Rules"
 Cohesion: 0.11
@@ -1066,7 +1074,7 @@ Nodes (22): importPathDepthPlugin, pathAliases, nodeToolingRules, path, security
 
 ### Community 99 - "Session Storage"
 Cohesion: 0.07
-Nodes (33): normalisePathSeparators(), ComparisonResult, createConfig(), createManifest(), createStorageResult(), loadCliModule(), RegressionCliModule, RegressionConfig (+25 more)
+Nodes (32): ComparisonResult, createConfig(), createManifest(), createStorageResult(), loadCliModule(), RegressionCliModule, RegressionConfig, RegressionTool (+24 more)
 
 ### Community 100 - "Assignment Read Single"
 Cohesion: 0.09
@@ -1074,87 +1082,83 @@ Nodes (24): assignmentItemReferences(), assignments, callApiMock, classes, class
 
 ### Community 101 - "ClassFull"
 Cohesion: 0.04
-Nodes (115): renderWithClassWaves(), installTwoLoadedClasses(), createClassQueriesHarness(), deferredControl, deferredControl, installKnownErrorScenario(), NULL_FULL_READ, PENDING_FULL_READ (+107 more)
+Nodes (95): createClassWithPartialItem(), ERROR_CAUSE, PartialAssessments, AnalysedHeatmapsClass, createClassQueriesHarness(), deferredControl, deferredControl, createClassWithPartialError() (+87 more)
 
-### Community 102 - "assignmentReadNormalisation.ts"
-Cohesion: 0.16
-Nodes (15): classRootSchema, corrupt, corruptMap, criteria, FullAssignmentContext, fullAssignmentRootSchema, fullRootSchema, FullRootValidationContext (+7 more)
-
-### Community 103 - "heatmapAdapterTestSetup.ts"
-Cohesion: 0.20
-Nodes (17): ASSIGNMENT_ID, buildAssignmentPartial(), buildClassFull(), buildDefinition(), buildNonMatchingPartials(), buildPartials(), buildPerStudentTaskMetric(), buildStudentSummaries() (+9 more)
+### Community 103 - "ClassesPage.refresh.spec.tsx"
+Cohesion: 0.12
+Nodes (10): ClassSelectionContext, ClassSelectionContextValue, useClassSelection(), ClassesPage(), mockRefetchEnabled, mockClassPage, mockUseClassSelection, resetClassesPageComponentMocks() (+2 more)
 
 ### Community 104 - "averagingAnalyser.rows.ts"
-Cohesion: 0.08
-Nodes (51): computeEffectiveWeight(), loadTaskPartialSchema(), TaskPartial, TaskPartialSchema, accumulateDataPoints(), DefinitionLookup, processAssignment(), createAccumulator() (+43 more)
+Cohesion: 0.06
+Nodes (59): selectFirstSourceCell(), computeEffectiveWeight(), TaskPartial, accumulateDataPoints(), DefinitionLookup, processAssignment(), createAccumulator(), createDataPointAccumulator() (+51 more)
 
 ### Community 105 - "dataAnalysis.zod.ts"
 Cohesion: 0.05
-Nodes (37): filterAssignments(), isFilteredByDateRange(), shouldExcludeAssignment(), AnalysisFilter, AnalysisFilterSchema, AnalysisModeSchema, AppliedCriterionWeightings, AppliedCriterionWeightingsSchema (+29 more)
+Nodes (40): AnalysisFilter, AnalysisFilterSchema, AnalysisModeSchema, AppliedCriterionWeightings, AppliedCriterionWeightingsSchema, AttemptBaselineSchema, AverageContributionSchema, ComputedMetricSchema (+32 more)
 
 ### Community 106 - "heatmapBuilderSurfaceTestHelpers.ts"
-Cohesion: 0.09
-Nodes (37): SINGLE_CLASS_ONE_DEFINITION, EMPTY_SELECTION, SINGLE_CLASS_NO_DEFINITIONS, SINGLE_CLASS_ONE_DEFINITION, computeDatasetBlockingError(), computeMultiClassSurfaceState(), computeQueryBlockingError(), computeServiceError() (+29 more)
+Cohesion: 0.10
+Nodes (32): createMalformedOutputZodError(), { mockUseQuery, mockUsePageDataset, mockGetABClassQueryOptions, mockAnalyse }, renderReadyClassPage(), SINGLE_CLASS_ONE_DEFINITION, EMPTY_SELECTION, SINGLE_CLASS_NO_DEFINITIONS, SINGLE_CLASS_ONE_DEFINITION, HeatmapsSurfaceState (+24 more)
 
 ### Community 107 - "backendSettingsForm.zod.ts"
 Cohesion: 0.16
 Nodes (15): backendAssessorBatchSizeSchema, BackendSettingsFormSchema, daysUntilAuthRevokeSchema, jsonDatabaseLockTimeoutMsSchema, jsonDatabaseLogLevelSchema, jsonDatabaseLogLevelValues, slidesFetchBatchSizeSchema, blankDriveFolderFormValues (+7 more)
 
 ### Community 108 - "Run Regression Checker"
-Cohesion: 0.10
-Nodes (26): isCrossPlatformAbsolutePath(), isErrnoExceptionWithCode(), normaliseRelativeSegments(), loadDefaultRegressionCheckerConfig(), runRegressionCheckerCli(), discoverPrefixedPackageDirectories(), extractNpmPrefixPaths(), getCandidateDirectories() (+18 more)
+Cohesion: 0.11
+Nodes (24): isCrossPlatformAbsolutePath(), normaliseRelativeSegments(), loadDefaultRegressionCheckerConfig(), discoverPrefixedPackageDirectories(), extractNpmPrefixPaths(), getCandidateDirectories(), isRecord(), loadPackageJsonScriptsByDirectory() (+16 more)
 
 ### Community 109 - "modalTestHelpers.tsx"
-Cohesion: 0.12
-Nodes (22): cohortOptions, yearGroupOptions, Harness(), selectOptions, syncReferenceDataModalBusyState(), ReferenceDataManagementModalScaffold(), ReferenceDataManagementModalScaffoldProperties, TestEntity (+14 more)
+Cohesion: 0.15
+Nodes (18): cohortOptions, yearGroupOptions, selectOptions, ReferenceDataManagementModalScaffoldProperties, assertControlDisabled(), assertMessage(), buildDefaultScaffoldProperties(), buildScaffoldProperties() (+10 more)
 
 ### Community 110 - "Synthetic Assessment Validation"
-Cohesion: 0.09
-Nodes (39): applyImageBody(), applySpreadsheetBody(), artefactOfRole(), ROLES, runDefinitionSourceMatrix(), SHARED_REJECTION_ROWS, targetOf(), applyCompletedImageArtefact() (+31 more)
+Cohesion: 0.13
+Nodes (24): CRITERIA, SOURCE_UNREADABLE_REASONING, applyNullSourceState(), POPULATED_SOURCE_ROWS, runParentNullSourceMatrix(), runPopulatedSourceMatrix(), OwnerSubject, expectCanonicalNullDocumentPlaceholder() (+16 more)
 
-### Community 111 - "BuildStageError"
-Cohesion: 0.08
-Nodes (55): run(), importEntrypointWithMocks(), StepMocks, BuilderCliOptions, parseCliOptions(), parseFrontendMode(), asError(), BuildStageError (+47 more)
+### Community 111 - "build-gas-bundle.ts"
+Cohesion: 0.12
+Nodes (26): run(), importEntrypointWithMocks(), StepMocks, BuilderCliOptions, parseCliOptions(), parseFrontendMode(), asError(), isBuildStageError() (+18 more)
 
 ### Community 113 - "bulkDelete.spec.tsx"
-Cohesion: 0.13
-Nodes (16): classesManagementStateMock, makeRow(), renderPanel(), runQueuedBatchMutationMock, classesManagementStateMock, makeRow(), renderBulkDeleteModal(), renderPanel() (+8 more)
+Cohesion: 0.17
+Nodes (13): classesManagementStateMock, makeRow(), renderPanel(), runQueuedBatchMutationMock, classesManagementStateMock, makeRow(), renderBulkDeleteModal(), renderPanel() (+5 more)
 
 ### Community 115 - "Assignment Definition Upsert"
 Cohesion: 0.11
 Nodes (23): DEFINITION_KEY_VALIDATION_MESSAGES, PRIMARY_TOPIC_KEY_VALIDATION_MESSAGES, UPSERT_REQUIRED_FIELDS, validateRecoveryFieldShapes_(), validateRequiredYearGroupKey_(), validateTaskWeightingsShape_(), validateUpsertOptionalDefinitionKey_(), validateUpsertParameters_() (+15 more)
 
 ### Community 116 - "assignmentAssessment.zod.ts"
-Cohesion: 0.08
-Nodes (37): assessmentCauseSchema, assessmentResultSchema, assessmentScoreSchema, errorResult, numericScore, partialAssessmentResultSchema, stageCodes, SUPPORTED_ARTIFACT_TYPES (+29 more)
+Cohesion: 0.09
+Nodes (31): SUPPORTED_ARTIFACT_TYPES, boundaryArtifact, UNSUPPORTED_MARKERS, AssessmentSchema, AssignmentDefinitionSchema, AssignmentFullResponse, AssignmentFullResponseSchema, AssignmentFullSchema (+23 more)
 
 ### Community 118 - "Ab Logger"
-Cohesion: 0.11
-Nodes (7): ABLogger, isErrorLike_(), ScriptAppManager, authInfoMock, mockGetAuthorizationInfo, mockGetScriptId, mockInvalidateAuth
+Cohesion: 0.10
+Nodes (8): ABLogger, isErrorLike_(), ScriptAppManager, installRealAbLoggerSpies(), authInfoMock, mockGetAuthorizationInfo, mockGetScriptId, mockInvalidateAuth
 
 ### Community 119 - "Backend Settings"
-Cohesion: 0.20
-Nodes (22): getBackendConfigMock, mapBackendConfigToBackendSettingsFormValuesMock, mapBackendSettingsFormValuesToBackendConfigWriteInputMock, messageSuccessMock, setBackendConfigMock, backendConfigReloadCallCount, BackendSettingsHookValue, BackendSettingsProbeHandle (+14 more)
+Cohesion: 0.19
+Nodes (23): getBackendConfigMock, mapBackendConfigToBackendSettingsFormValuesMock, mapBackendSettingsFormValuesToBackendConfigWriteInputMock, messageSuccessMock, setBackendConfigMock, backendConfigReloadCallCount, BackendSettingsHookValue, BackendSettingsProbeHandle (+15 more)
 
 ### Community 120 - "classes-page-end-to-end-helpers.ts"
-Cohesion: 0.07
-Nodes (49): ALGEBRA_HW_PARTIAL, openAssessTaskModal(), pickAssignmentE2E(), pickLinkableDefinitionE2E(), selectAssignmentAndStart(), setupLinkableDialog(), ALGEBRA_HOMEWORK_DATA, algebraHomeworkEntry() (+41 more)
+Cohesion: 0.06
+Nodes (50): @playwright/test, expectAssessmentSuccessSurface(), ALGEBRA_HW_PARTIAL, openAssessTaskModal(), pickAssignmentE2E(), pickLinkableDefinitionE2E(), selectAssignmentAndStart(), setupLinkableDialog() (+42 more)
 
 ### Community 121 - "V0 Release Notes"
 Cohesion: 0.07
 Nodes (15): ScriptAppManager authorisation helpers, TriggerController centralised trigger creation, Readonly Classroom OAuth scopes, Admin-only Authentication settings tab, brokenConfig fail-closed denial, __CONFIG_STORE_KEY__ single JSON blob, Authentication management endpoints, Role-based access control (admin and user) (+7 more)
 
-### Community 123 - "TaskPreviewCard.sourceLink.spec.tsx"
-Cohesion: 0.06
-Nodes (45): assembleTaskPreviewData(), coerceArtifactContent(), coerceArtifactType(), coerceSpreadsheetContent(), ANALYSER_ERROR_METRIC, ANALYSER_METRIC, ASSESSMENT_CAUSE, EXTRACTION_CAUSE (+37 more)
+### Community 123 - "createComputedMetricResult"
+Cohesion: 0.03
+Nodes (126): lucide-react, LucideIcon, LucideIconComponent, LucideIconProperties, EMPTY_FILTERS, rowWithAverage(), assembleTaskPreviewData(), coerceArtifactContent() (+118 more)
 
 ### Community 124 - "syntheticAssessmentValidationOwners.js"
 Cohesion: 0.13
-Nodes (18): MARKER_CORRUPTION_ROWS, RawRecord, runMarkerMatrix(), NULL_PARENT_CORRUPTION_ROWS, runNullParentCorruptionMatrix(), Target, NULL_PARENT_SOURCE_FIELD_ROWS, NULL_PARENT_STRICTNESS_ROWS (+10 more)
+Nodes (20): MARKER_CORRUPTION_ROWS, RawRecord, runMarkerMatrix(), RawRecord, NULL_PARENT_CORRUPTION_ROWS, runNullParentCorruptionMatrix(), Target, NULL_PARENT_SOURCE_FIELD_ROWS (+12 more)
 
-### Community 125 - "ref_zod"
-Cohesion: 0.11
-Nodes (17): callApiMock, deleteRequestPayload, loadAssignmentDefinitionPartialsService(), omittedBackendSuccessPayload, validAssignmentDefinitionPartialsResponse, AssignmentTopic, AssignmentTopicSchema, AssignmentTopicsResponse (+9 more)
+### Community 125 - "sharedQueries.ts"
+Cohesion: 0.06
+Nodes (50): BuildClassesManagementRowsInput, compareAssignmentUpdatedAtDesc(), useClassPageAssignmentPrefetch(), buildCohortColumns(), ManageCohortsModal(), ManageCohortsModalProperties, logFrontendError(), ASSIGNMENT_QUERY_STALE_TIME_MS (+42 more)
 
 ### Community 126 - "Api Handler"
 Cohesion: 0.08
@@ -1174,7 +1178,7 @@ Nodes (4): DatabaseConfig, DEFAULT_QUERY_ENGINE_LOGICAL_OPERATORS, DEFAULT_QUERY
 
 ### Community 131 - "slidesParserTestHarness.js"
 Cohesion: 0.22
-Nodes (18): createMockABLogger(), buildNormalTableMock(), buildSlidesParserHarness(), createShapeElement(), createSlide(), createSlidesParserMockLogger(), createTableElement(), createTableElementFromMock() (+10 more)
+Nodes (18): buildNormalTableMock(), buildSlidesParserHarness(), createShapeElement(), createSlide(), createSlidesParserMockLogger(), createTableElement(), createTableElementFromMock(), createTaggedElement() (+10 more)
 
 ### Community 132 - "Ant Design Cache"
 Cohesion: 0.09
@@ -1185,44 +1189,44 @@ Cohesion: 0.17
 Nodes (13): CONFIG_KEYS, CONFIG_SCHEMA, DEFAULTS, ConfigurationManagerProxy, installInMemoryConfigStore(), expectOverCapRejection(), installInMemoryStore(), installInMemoryStore() (+5 more)
 
 ### Community 135 - "TaskHeatmapPage.tsx"
-Cohesion: 0.03
-Nodes (65): ClassPage(), AWAITING_DATA_AVAILABILITY, INELIGIBLE_AVAILABILITY, {
+Cohesion: 0.05
+Nodes (43): AWAITING_DATA_AVAILABILITY, INELIGIBLE_AVAILABILITY, {
   mockUseClassPageData,
   mockAssessTaskModal,
   mockUseClassSelection,
   mockGetAssignment,
   mockTaskHeatmapTable,
-}, NO_DATA_METRIC, RECENT_ASSIGNMENT, renderClassPage(), {
+}, NO_DATA_METRIC, RECENT_ASSIGNMENT, {
   mockUseClassPageData,
   mockAssessTaskModal,
   mockUseClassSelection,
   mockGetAssignment,
   mockStudentAveragesTableCard,
   mockTaskHeatmapTable,
-} (+57 more)
+}, NO_DATA_METRIC, RECENT_ASSIGNMENT (+35 more)
 
 ### Community 136 - "metadataRefreshFixtures.ts"
-Cohesion: 0.19
-Nodes (19): createAnalysisService(), createAnalysisService(), refreshABClassMetadataInQueue(), DataAnalysisService, getMetadataRefreshDecision(), createPostAnalysisTaskDescriptors(), refreshABClassMetadata(), calculateExpectedScores() (+11 more)
+Cohesion: 0.11
+Nodes (32): fixture, Owner(), usePostAnalysisTasks(), createPostAnalysisTaskDescriptors(), refreshABClassMetadata(), ClassPartialSchema, calculateExpectedScores(), canonicalRefreshClass() (+24 more)
 
 ### Community 137 - "useBackendSettings.ts"
-Cohesion: 0.22
-Nodes (15): applyBackendSettingsSaveTransactionOutcome(), BackendSettingsHookValue, BackendSettingsQueryOptions, BackendSettingsSaveDependencies, BackendSettingsSaveTransactionOutcome, getBackendSettingsFormValues(), getBackendSettingsLoadError(), getCurrentBackendSettingsLoadError() (+7 more)
+Cohesion: 0.19
+Nodes (17): BlockingLoadErrorState, getBlockingLoadErrorMessage(), applyBackendSettingsSaveTransactionOutcome(), BackendSettingsHookValue, BackendSettingsQueryOptions, BackendSettingsSaveDependencies, BackendSettingsSaveTransactionOutcome, getBackendSettingsFormValues() (+9 more)
 
 ### Community 138 - "ClassFullSchema"
-Cohesion: 0.11
-Nodes (20): AssignmentDefinitionPartialSchema, InputSchemaModule, loadDataAnalysisZod(), minimalAssignmentDefinitionPartial, minimalClassFull, ParseOnly, AssignmentPartialSchema, BaseTaskArtifactPartialSchema (+12 more)
+Cohesion: 0.09
+Nodes (28): MEDIUM_CLASSES, InputSchemaModule, loadDataAnalysisZod(), minimalAssignmentDefinitionPartial, minimalClassFull, ParseOnly, AssignmentPartialSchema, BaseTaskArtifactPartial (+20 more)
 
 ### Community 139 - "Analysis Scoring"
 Cohesion: 0.10
 Nodes (28): Choose the Doc Action, Journey Inventory, Teacher Documentation Workflow, Core teacher guides, Using Assessment Bot guide index, Assignment definition, Manage assignment definitions guide, Prepare and distribute tasks guide (+20 more)
 
 ### Community 141 - "abclassMetadataFiveFieldShape.test.js"
-Cohesion: 0.06
-Nodes (18): NEW_METADATA_FIELDS, ABClassMetadataValidationError, ABClassMutationOps, canonical, registryRows, selectedClass, canonicalLegacyClass(), clone() (+10 more)
+Cohesion: 0.09
+Nodes (15): NEW_METADATA_FIELDS, ABClassMetadataValidationError, canonical, registryRows, selectedClass, Entries, canonicalLegacy(), canonicalLegacyRow() (+7 more)
 
 ### Community 142 - "dataAnalysis.mediumBaselineRoundTrip.spec.ts"
-Cohesion: 0.14
+Cohesion: 0.13
 Nodes (21): ascending(), buildMediumInput(), collectAttemptedTaskKeys(), collectAttemptedTaskKeysFromAssignment(), collectErrorCodes(), collectErrorCodesFromItem(), countAssignmentsWithSubmissions(), countSpagNotAttemptedWithNumericSibling() (+13 more)
 
 ### Community 143 - "syntheticFixtureCommands.test.ts"
@@ -1230,24 +1234,24 @@ Cohesion: 0.11
 Nodes (16): child, drainStream(), main(), pollForResponse(), waitForExit(), COMPACT_PROFILE_NAMES, PackageManifest, packageManifest (+8 more)
 
 ### Community 144 - "ClassesManagementPanel.bulkMetadataFailure.spec.tsx"
-Cohesion: 0.10
-Nodes (12): bulkSetCohortMock, bulkSetCourseLengthMock, bulkSetCourseLengthModalMock, BulkSetCourseLengthModalStub(), bulkSetSelectModalMock, BulkSetSelectModalStub(), bulkSetYearGroupMock, classesManagementStateMock (+4 more)
+Cohesion: 0.09
+Nodes (14): bulkSetCohortMock, bulkSetCourseLengthMock, bulkSetCourseLengthModalMock, BulkSetCourseLengthModalStub(), bulkSetSelectModalMock, BulkSetSelectModalStub(), bulkSetYearGroupMock, classesManagementStateMock (+6 more)
 
 ### Community 145 - "Query Engine"
 Cohesion: 0.16
 Nodes (4): getDefaultLogicalOperators(), getDefaultMaxNestedDepth(), getDefaultSupportedOperators(), QueryEngine
 
 ### Community 146 - "backendConfiguration.zod.ts"
-Cohesion: 0.14
-Nodes (20): BackendSettingsForm, mapBackendConfigToBackendSettingsFormValues(), mapBackendSettingsFormValuesToBackendConfigWriteInput(), BackendSettingsFormTestValues, maskedBackendConfig, storedKeyFormValues, BackendApiKeyWriteSchema, BackendConfig (+12 more)
+Cohesion: 0.12
+Nodes (21): backendConfig, BackendSettingsForm, mapBackendConfigToBackendSettingsFormValues(), mapBackendSettingsFormValuesToBackendConfigWriteInput(), BackendSettingsFormTestValues, maskedBackendConfig, storedKeyFormValues, BackendApiKeyWriteSchema (+13 more)
 
-### Community 147 - "loadSyntheticAnalysisProfile"
-Cohesion: 0.04
-Nodes (44): COMMITTED_FIXTURE_ROOT, COMMITTED_PROFILE_NAMES, deepFreeze(), loadSyntheticAnalysisProfile(), resolveCommittedProfileDirectory(), resolveViewFileName(), arrangeCorruption(), canonicalViews() (+36 more)
+### Community 147 - "syntheticABClassMetadataRoundTrip.test.ts"
+Cohesion: 0.08
+Nodes (19): canonicalClasses, canonicalPartials, classId, FIVE_FIELD_KEYS, GoogleScriptGlobal, normalisedSourceMetadata, rawMetadata, rawReplacement (+11 more)
 
 ### Community 148 - "heatmapAdapter.ts"
-Cohesion: 0.06
-Nodes (53): analyserResultFixture, assignmentDefinitionPartials, assignmentFullFixture, BASE_ARTIFACT_FIELDS, classFullFixture, COMPUTED_3, COMPUTED_4, COMPUTED_5 (+45 more)
+Cohesion: 0.08
+Nodes (43): consoleMethodByLevel, FrontendLogEntry, FrontendLogLevel, FrontendLogOptions, FrontendLogPayload, isLevelEnabled(), isSensitiveKey(), logFrontendEvent() (+35 more)
 
 ### Community 152 - "Synthetic Graph Transport"
 Cohesion: 0.15
@@ -1258,7 +1262,7 @@ Cohesion: 0.15
 Nodes (16): DESCRIPTION, addedLineMatch(), hasSilencingRule(), isRecord(), isSourceFile(), patchMarkerPath(), rejectIfSuppressed(), rejectSuppressedPatch() (+8 more)
 
 ### Community 154 - "StudentSubmissionItem"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (3): StudentSubmissionItem, historicalAssignment(), expectMutatedImageBodiesUsable()
 
 ### Community 158 - "Llm Request Manager"
@@ -1266,8 +1270,8 @@ Cohesion: 0.17
 Nodes (3): LLM_ACCEPTED_STATUSES, LLM_STOP_STATUSES, LLMRequestManager
 
 ### Community 159 - "validateClassMetadata.js"
-Cohesion: 0.10
-Nodes (27): assertDenseArray(), assertIdentifier(), assertIndependentEqual(), assertKeys(), assertScore(), assertScores(), assertTimestamp(), CURRENT_METADATA_KEYS (+19 more)
+Cohesion: 0.09
+Nodes (31): assertDenseArray(), assertIdentifier(), assertIndependentEqual(), assertKeys(), assertScore(), assertScores(), assertTimestamp(), CURRENT_METADATA_KEYS (+23 more)
 
 ### Community 160 - "backendConfigurationService.spec.ts"
 Cohesion: 0.11
@@ -1294,8 +1298,8 @@ Cohesion: 0.07
 Nodes (8): createSingletonBeforeEach(), createSingletonTestContext(), loadSingletonsWithMocks(), repeat(), harness, harness, harness, SingletonTestHarness
 
 ### Community 167 - "classesManagementViewModel.ts"
-Cohesion: 0.07
-Nodes (36): BulkCreateOptions, pruneSelectedRowKeys(), rows, buildClassesManagementRows(), BuildClassesManagementRowsInput, ClassesManagementStatus, ClassesWorkflowActions, ClassesWorkflowBusyView (+28 more)
+Cohesion: 0.12
+Nodes (19): pruneSelectedRowKeys(), rows, buildRowsForReadyState(), ClassesManagementViewState, ClassesQueriesState, ClassesQuerySnapshot, ClassesRefreshStateOptions, createClassesQueriesState() (+11 more)
 
 ### Community 168 - "Synthetic Graph Integrity"
 Cohesion: 0.11
@@ -1306,20 +1310,20 @@ Cohesion: 0.11
 Nodes (16): collectTimestampPairs(), compactGraphs, EARLIEST_BOUNDED_ACADEMIC_INSTANT_MS, expectAssignmentViewsMatch(), expectSubmissionItemsMatch(), GeneratedDefinitionDocument, GeneratedPersistenceArtifact, GeneratedPersistenceAssignment (+8 more)
 
 ### Community 172 - "main.spec.tsx"
-Cohesion: 0.15
-Nodes (13): rootElement, AuthGateModule, createRootMock, getMainEntrypointComposition(), getOnlyRenderedChild(), getRenderedComponentChain(), getRenderedTypeName(), QueryProviderModule (+5 more)
+Cohesion: 0.25
+Nodes (9): AuthGateModule, createRootMock, getMainEntrypointComposition(), getOnlyRenderedChild(), getRenderedComponentChain(), getRenderedTypeName(), QueryProviderModule, ReactElementLike (+1 more)
 
 ### Community 173 - "Assignment Definition Task"
 Cohesion: 0.20
 Nodes (14): absentToEmptyObject_(), absentToNull_(), artefactCollectionOf_(), artefactCollectionsEqual_(), artefactListsEqual_(), compareTaskEquivalence_(), isTaskObject_(), normaliseArtefact_() (+6 more)
 
 ### Community 174 - "Classes Toolbar"
-Cohesion: 0.12
-Nodes (20): ClassesManagementRow, ClassesTableProperties, ActiveColumnFilter, ClassesToolbar(), ClassesToolbarDisabledState, ClassesToolbarEligibility, ClassesToolbarProperties, getBulkActionEligibility() (+12 more)
+Cohesion: 0.13
+Nodes (17): ClassesToolbar(), ClassesToolbarDisabledState, ClassesToolbarEligibility, ClassesToolbarProperties, getBulkActionEligibility(), getClassesToolbarDisabledState(), getSelectionMessage(), hasOnlyStatuses() (+9 more)
 
 ### Community 175 - "syntheticEditableDefinitionsView.test.ts"
-Cohesion: 0.06
-Nodes (24): canonicalFull, fullRows, GeneratedAssessment, GeneratedAssignment, GeneratedGraphWithAssignments, GeneratedItem, generatedSmall, GeneratedSubmission (+16 more)
+Cohesion: 0.05
+Nodes (26): canonicalFull, fullRows, GeneratedAssessment, GeneratedAssignment, GeneratedGraphWithAssignments, GeneratedItem, generatedSmall, GeneratedSubmission (+18 more)
 
 ### Community 176 - "V0 Release Notes"
 Cohesion: 0.11
@@ -1365,9 +1369,9 @@ Nodes (17): zod, undici, overrides, body-parser, fast-uri, gaxios, glob, @google
 Cohesion: 0.17
 Nodes (3): Cohort, getCurrentAcademicYearStart_(), loadCohort()
 
-### Community 189 - "TaskPreviewCard.tsx"
-Cohesion: 0.09
-Nodes (31): lucide-react, LucideIcon, LucideIconComponent, LucideIconProperties, ImageRenderer(), ImageRendererProperties, MetricIconLabelProperties, AssignmentsStatusAndActionsCard() (+23 more)
+### Community 189 - "previewFixtures.ts"
+Cohesion: 0.10
+Nodes (25): analyserResultFixture, assignmentDefinitionPartials, assignmentFullFixture, BASE_ARTIFACT_FIELDS, classFullFixture, COMPUTED_3, COMPUTED_4, COMPUTED_5 (+17 more)
 
 ### Community 191 - "Large Representative"
 Cohesion: 0.12
@@ -1377,9 +1381,9 @@ Nodes (16): canonicalFullProfile, assignmentsPerClass, classCount, studentsPerCl
 Cohesion: 0.12
 Nodes (12): Backend copy stage, Production and dev build modes, BuildStageError, Builder pipeline, GAS deployable output, Manifest merge, Validate output stage, Bundler aliases (+4 more)
 
-### Community 193 - "abclassMetadataErrors.test.js"
-Cohesion: 0.08
-Nodes (25): compactStore_(), createStartedRecord_(), loadStore_(), markError_(), markSuccess_(), pruneStaleEntries_(), saveStore_(), ADMIN_REQUIRED_METHOD_NAMES (+17 more)
+### Community 193 - "z_apiHandler.js"
+Cohesion: 0.12
+Nodes (15): compactStore_(), createStartedRecord_(), loadStore_(), markError_(), markSuccess_(), pruneStaleEntries_(), saveStore_(), ADMIN_REQUIRED_METHOD_NAMES (+7 more)
 
 ### Community 194 - "Regression Cli"
 Cohesion: 0.12
@@ -1393,9 +1397,9 @@ Nodes (16): Highlighted "Add a library" + button, AIAssess.createAssignmentDropd
 Cohesion: 0.12
 Nodes (16): Release Notes, Releases, v0.6.0, v0.6.1, v0.7.0, v0.7.1, v0.7.3, v0.7.4 (+8 more)
 
-### Community 198 - "AppAuthGate.tsx"
-Cohesion: 0.14
-Nodes (19): AppAuthGate(), isApplicationAccessEnabled(), isApplicationAccessGranted(), ApplicationAccessContext, ApplicationAccessReason, ApplicationAccessRole, ApplicationAccessBlockingResult(), OAuthTransportErrorResult() (+11 more)
+### Community 198 - "ApiTransportError"
+Cohesion: 0.04
+Nodes (48): ApiErrorEnvelope, ApiTransportError, normaliseUnknownError(), ApplicationAccessContext, ApplicationAccessContextValue, ApplicationAccessReason, ApplicationAccessRole, useApplicationAccessContext() (+40 more)
 
 ### Community 199 - "Code Reviewer Agent Instructions"
 Cohesion: 0.18
@@ -1406,12 +1410,12 @@ Cohesion: 0.13
 Nodes (15): Frontend, Data Analysis Architecture, Frontend Architecture, Frontend Loading and Width Standards, Frontend Logging and Error Handling, Frontend Modal Patterns, Frontend Playwright E2E, Frontend React Query and Prefetch (+7 more)
 
 ### Community 206 - "createComputedMetricResult"
-Cohesion: 0.05
-Nodes (72): MetricIconLabel(), getStudentMetric(), AssignmentsFilters, buildComparator(), buildExactFilters(), FILTERED_EMPTY_LOCALE, getMetricFilters(), INITIAL_FILTERS (+64 more)
+Cohesion: 0.06
+Nodes (66): MetricIconLabel(), MetricIconLabelProperties, getStudentMetric(), AssignmentsFilters, buildComparator(), buildExactFilters(), FILTERED_EMPTY_LOCALE, getMetricFilters() (+58 more)
 
-### Community 208 - "createComputedMetricResult"
-Cohesion: 0.11
-Nodes (27): EMPTY_FILTERS, rowWithAverage(), createAttemptMetric(), createNonAttemptMetric(), createPreviewData(), STANDARD_WEIGHTS, WEIGHTS_WITH_ZERO_COMPLETENESS, WEIGHTS_WITH_ZERO_SPAG (+19 more)
+### Community 208 - "heatmapAdapter.merged.spec.ts"
+Cohesion: 0.21
+Nodes (12): buildAssignmentPartial(), buildClassFull(), buildDefinitionPartial(), buildPartials(), buildPerStudentTaskMetric(), buildStudentSummaries(), LINEAR_TASK_IDS, minimalAveragingResult() (+4 more)
 
 ### Community 209 - "toTransportViews.js"
 Cohesion: 0.13
@@ -1426,8 +1430,8 @@ Cohesion: 0.14
 Nodes (13): compilerOptions, allowJs, checkJs, jsx, lib, module, moduleResolution, noEmit (+5 more)
 
 ### Community 215 - "BackendSettingsPanel.spec.tsx"
-Cohesion: 0.18
-Nodes (10): backendSettingsHookState, BackendSettingsPanelHookState, booleanBindingBackendSettingsFormValues, { bypassBackendSettingsFieldValidation }, getField(), getFormItemExtraRegion(), noStoredKeyBackendSettingsFormValues, readyBackendSettingsFormValues (+2 more)
+Cohesion: 0.17
+Nodes (11): backendSettingsHookState, BackendSettingsPanelHookState, booleanBindingBackendSettingsFormValues, { bypassBackendSettingsFieldValidation }, getField(), getFormItemExtraRegion(), noStoredKeyBackendSettingsFormValues, readyBackendSettingsFormValues (+3 more)
 
 ### Community 217 - "Tsconfig App"
 Cohesion: 0.14
@@ -1445,25 +1449,25 @@ Nodes (10): CompletionClassView, createGraphWithoutTransportView(), createMutabl
 Cohesion: 0.15
 Nodes (12): compilerOptions, lib, module, moduleResolution, outDir, paths, resolveJsonModule, rootDir (+4 more)
 
-### Community 224 - "assignmentReadNormalisation.partial.spec.ts"
-Cohesion: 0.39
-Nodes (11): normaliseClassRead(), assertMalformedCriterionIsolation(), assertProvidedEntryOnly(), assertRawRedaction(), assertTaskIdentityIsolation(), canonical, classes, probe() (+3 more)
+### Community 224 - "classesManagementBulkDescriptors.ts"
+Cohesion: 0.16
+Nodes (19): filterEligibleForActiveState(), runQueuedBatchMutationMock, bulkCreate(), BulkCreateOptions, filterBulkCreateRows(), runQueuedBatchMutation(), buildDeleteQueuedItems(), buildSetActiveQueuedItems() (+11 more)
 
 ### Community 225 - "authService.zod.ts"
-Cohesion: 0.08
-Nodes (31): loadAuthService(), ApplicationAccess, ApplicationAccessReasonValues, ApplicationAccessSchema, ApplicationRoleValues, AuthenticationSettings, AuthenticationSettingsSchema, AuthModeValues (+23 more)
+Cohesion: 0.07
+Nodes (50): administratorAccess, { getAuthenticationSettingsMock, setAuthenticationSettingsMock }, settings, setAuthenticationSettings(), loadAuthService(), ApplicationAccessReasonValues, ApplicationAccessSchema, ApplicationRoleValues (+42 more)
 
-### Community 228 - "frontend-htmlservice-transform.ts"
-Cohesion: 0.36
-Nodes (9): hasUnresolvedAssetAttributeReference(), hasUnresolvedExternalModuleScriptReference(), readAttributeValue(), removeAttribute(), replaceAsync(), resolveBuiltAssetPath(), runFrontendHtmlServiceTransform(), STAGE_ID (+1 more)
+### Community 228 - "classPartials.zod.ts"
+Cohesion: 0.21
+Nodes (16): FailClosedScenario, ClassPartial, ClassPartialsResponse, TeacherSummary, TeacherSummarySchema, assertCardsSortedByNameThenId(), assertClassesPagePanelViewModel(), assertInvalidClassesPageDataViewModel() (+8 more)
 
 ### Community 229 - "Tsconfig Node"
 Cohesion: 0.15
 Nodes (12): compilerOptions, allowImportingTsExtensions, lib, module, moduleDetection, moduleResolution, noEmit, tsBuildInfoFile (+4 more)
 
-### Community 230 - "taskHeatmapTableColumns.tsx"
-Cohesion: 0.12
-Nodes (22): DeferredPopoverContent(), buildAdaptiveTierGroups(), buildMetricCellAccessibleLabel(), buildMetricSorter(), buildTaskMetricSubColumns(), getCellMetric(), getDisplayTitle(), readLookupCell() (+14 more)
+### Community 230 - "syntheticAssessmentDefinitionSourceMatrices.js"
+Cohesion: 0.16
+Nodes (18): applyImageBody(), applySpreadsheetBody(), ROLES, runDefinitionSourceMatrix(), SHARED_REJECTION_ROWS, targetOf(), applyCompletedImageArtefact(), applyCompletedSpreadsheetArtefact() (+10 more)
 
 ### Community 231 - "Configuration Manager Locked"
 Cohesion: 0.12
@@ -1479,7 +1483,11 @@ Nodes (11): exclude_docs, markdown_extensions, pymdownx.highlight, pymdownx.tabb
 
 ### Community 235 - "AssessTaskRecoverySurface.tsx"
 Cohesion: 0.10
-Nodes (25): AssignmentDefinitionWizardModal(), AssignmentDefinitionWizardModalShell(), AssignmentDiscardConfirm(), loadDiscardConfirmComponent(), loadDiscardConfirmModule(), AssignmentDefinitionWizardModalProperties, AssessTaskCreateReview(), AssessTaskCreateReviewProperties (+17 more)
+Nodes (28): AssignmentDefinitionWizardModal(), AssignmentDefinitionWizardModalShell(), AssignmentDiscardConfirm(), AssignmentDiscardConfirmProperties, loadDiscardConfirmComponent(), loadDiscardConfirmModule(), AssignmentDefinitionWizardModalProperties, AssessTaskCreateReview() (+20 more)
+
+### Community 236 - "ClassesPage.tsx"
+Cohesion: 0.13
+Nodes (12): ClassPage(), renderClassPage(), renderClassPage(), ClassesSurfaceState, getFinalClassesPageStates(), isModelEmpty(), isModelInvalid(), OnAssessTask (+4 more)
 
 ### Community 237 - "main.architecture.spec.tsx"
 Cohesion: 0.19
@@ -1494,8 +1502,8 @@ Cohesion: 0.17
 Nodes (11): generatedEntityCounts, assignmentDefinitions, assignments, assignmentTopics, classes, cohorts, students, yearGroups (+3 more)
 
 ### Community 240 - "Artifacts/index.js"
-Cohesion: 0.09
-Nodes (4): TextTaskArtifact, TableTaskArtifact, SpreadsheetTaskArtifact, ImageTaskArtifact
+Cohesion: 0.11
+Nodes (4): TextTaskArtifact, TableTaskArtifact, ImageTaskArtifact, ArtifactFactory
 
 ### Community 241 - "Developer Shapes Assignment"
 Cohesion: 0.18
@@ -1508,6 +1516,10 @@ Nodes (18): Google Groups authorisation caching policy, GoogleGroupsAuthService,
 ### Community 243 - "Manage Assignment Definitions"
 Cohesion: 0.18
 Nodes (10): Assignment definitions table, Assignments page (assignment-definition management UI), Create assignment action, Dark mode toggle in header, Document type values SLIDES and SHEETS, Refresh assignments data action, Sample assignment definitions (Newest algebra recap, Database design introduction, Spreadsheet skills baseline, Algebra foundations), Sidebar navigation (Dashboard, Classes, Assignments, Heatmaps, Settings) (+2 more)
+
+### Community 247 - "ClassesTableColumns.tsx"
+Cohesion: 0.31
+Nodes (14): STATUS_ORDER, compareNullableNumber(), compareNullableText(), getClassesTableSortComparator(), asFilterValue(), ClassesTableColumnOptions, createActiveColumn(), createClassNameColumn() (+6 more)
 
 ### Community 248 - "importPathDepth.test.js"
 Cohesion: 0.25
@@ -1522,8 +1534,8 @@ Cohesion: 0.18
 Nodes (11): compilerOptions, allowUnreachableCode, erasableSyntaxOnly, forceConsistentCasingInFileNames, noFallthroughCasesInSwitch, noUncheckedSideEffectImports, noUnusedLocals, noUnusedParameters (+3 more)
 
 ### Community 252 - "assignmentDefinitionPartials.zod.ts"
-Cohesion: 0.05
-Nodes (55): createClassWithPartialItem(), ERROR_CAUSE, PartialAssessments, MEDIUM_CLASSES, HeatmapsClassDocument, HeatmapsClassQueriesResult, ClassQueriesHookProperties, ClassRead (+47 more)
+Cohesion: 0.04
+Nodes (81): deriveDependentsReasonState(), HeatmapSelectionBar(), HeatmapSelectionBarProperties, AvailableDefinitions, dedupe(), INITIAL_SELECTION_STATE, pruneDefinitions(), pruneTopics() (+73 more)
 
 ### Community 253 - "Backend Testing"
 Cohesion: 0.08
@@ -1554,12 +1566,12 @@ Cohesion: 0.20
 Nodes (9): dependencies, enabledAdvancedServices, exceptionLogging, oauthScopes, runtimeVersion, timeZone, webapp, access (+1 more)
 
 ### Community 263 - "dependencies"
-Cohesion: 0.08
-Nodes (20): fuse.js, react-dom, react-markdown, remark-gfm, dependencies, antd@6.6.7, fuse.js@^7.5.0, lucide-react@^1.52.0 (+12 more)
+Cohesion: 0.10
+Nodes (18): fuse.js, react-dom, react-markdown, remark-gfm, dependencies, @ant-design/icons@6.3.4, antd@6.6.7, fuse.js@^7.5.0 (+10 more)
 
 ### Community 264 - "AuthenticationSettingsTab.tsx"
-Cohesion: 0.07
-Nodes (38): AuthenticationModeSwitchModal(), AuthenticationModeSwitchModalProperties, AuthenticationProviderRegions(), AuthenticationProviderRegionsProperties, AuthenticationSettingsTab(), AuthenticationStatusStack(), AuthenticationStatusStackProperties, authModeOptions (+30 more)
+Cohesion: 0.08
+Nodes (34): AuthenticationModeSwitchModal(), AuthenticationModeSwitchModalProperties, AuthenticationProviderRegions(), AuthenticationProviderRegionsProperties, AuthenticationSettingsTab(), AuthenticationStatusStack(), AuthenticationStatusStackProperties, authModeOptions (+26 more)
 
 ### Community 265 - "referenceDataTestSupport.js"
 Cohesion: 0.18
@@ -1597,9 +1609,9 @@ Nodes (7): assdef_full full cache, AssignmentDefinition contract, assignment_def
 Cohesion: 0.22
 Nodes (3): clearTransportCaches(), loadUpsertTransport(), loadUpsertValidation()
 
-### Community 277 - "AppAuthGate.warmup.spec.tsx"
-Cohesion: 0.11
-Nodes (18): App(), AppThemeShell(), AppThemeShellProperties, appThemeToken, getReducedMotionMediaQuery(), usePrefersReducedMotion(), { getAuthorisationStatusMock, getApplicationAccessMock, warmStartupQueriesMock }, { getAuthorisationStatusMock, getApplicationAccessMock, warmStartupQueriesMock } (+10 more)
+### Community 277 - "AppThemeShell.tsx"
+Cohesion: 0.19
+Nodes (9): App(), AppThemeShell(), AppThemeShellProperties, appThemeToken, getReducedMotionMediaQuery(), usePrefersReducedMotion(), AuthStatusCard(), rootElement (+1 more)
 
 ### Community 278 - "Run An Assessment"
 Cohesion: 0.36
@@ -1627,7 +1639,7 @@ Nodes (8): AUTH_USER_ALLOWED_KEYS, AUTH_USER_ALLOWED_ROLES, parseAuthUsersJson_(
 
 ### Community 286 - "AssignmentDefinitionWizardReviewContent.tsx"
 Cohesion: 0.13
-Nodes (23): AssignmentDefinitionWizardModalShellProperties, renderReadyState(), baseProperties, buildSeedTaskRows(), CANONICAL_EDITABLE_DEFINITIONS, ReviewContentHarness(), ShellHarness(), toReviewContentProperties() (+15 more)
+Nodes (24): AssignmentDefinitionWizardModalShellProperties, renderReadyState(), baseProperties, buildSeedTaskRows(), CANONICAL_EDITABLE_DEFINITIONS, ReviewContentHarness(), ShellHarness(), toReviewContentProperties() (+16 more)
 
 ### Community 287 - "Frontend Creatematchmediamock"
 Cohesion: 0.25
@@ -1638,8 +1650,8 @@ Cohesion: 0.29
 Nodes (7): Security, Accepted Risks, Application Authentication, Attack-Surface Reduction, Data-Handling Discipline, Platform Security, Security Overview
 
 ### Community 289 - "syntheticAssessmentValidationOwners.js"
-Cohesion: 0.20
-Nodes (20): buildValidationContext(), collectTaskIds(), applyBlankStudentSpreadsheet(), runBlankStudentSpreadsheetMatrix(), Target, applyNullContentPlaceholder(), NULL_BODY_HASH_CORRUPTION_VALUES, runNullBodyHashMatrix() (+12 more)
+Cohesion: 0.15
+Nodes (24): buildValidationContext(), applyBlankStudentSpreadsheet(), runBlankStudentSpreadsheetMatrix(), Target, applyCauseError(), Cause, CAUSE_SHAPE_ROWS, Owner (+16 more)
 
 ### Community 290 - "Registered Transport Endpoints"
 Cohesion: 0.12
@@ -1650,8 +1662,8 @@ Cohesion: 0.50
 Nodes (3): Expanding the ESLint configuration, React Compiler, React + TypeScript + Vite
 
 ### Community 292 - "syntheticAssessmentFullNumericReasoning.test.ts"
-Cohesion: 0.36
-Nodes (7): applyReasoningRow(), entryWithScore(), FULL_REASONING_ROWS, Owner, runFullReasoningMatrix(), Target, REASONING_RULE
+Cohesion: 0.43
+Nodes (6): applyReasoningRow(), entryWithScore(), FULL_REASONING_ROWS, Owner, runFullReasoningMatrix(), Target
 
 ### Community 293 - "Developer Backend Rehydration"
 Cohesion: 0.29
@@ -1661,9 +1673,13 @@ Nodes (5): Assignment Rehydration Strategy, Full Assignment, Hydration, Partial 
 Cohesion: 0.36
 Nodes (8): Typography copyable configuration, Typography design tokens, Typography editable configuration, EllipsisConfig, Typography.Paragraph, Typography.Text, Typography.Title, Typography component
 
+### Community 295 - "mutationSummary.spec.tsx"
+Cohesion: 0.14
+Nodes (6): bulkSetCohortMock, bulkSetSelectModalMock, classesManagementStateMock, metadataRows, renderPanel(), runQueuedBulkActionMock
+
 ### Community 296 - "syntheticAssessmentCauseCatalogueSupport.js"
-Cohesion: 0.33
-Nodes (6): CATALOGUE_REASONING, catalogueCauseEntries(), CAUSE_CATALOGUE, runCauseCatalogueMatrix(), WRONG_PAIR_ROWS, CRITERIA
+Cohesion: 0.40
+Nodes (5): CATALOGUE_REASONING, catalogueCauseEntries(), CAUSE_CATALOGUE, runCauseCatalogueMatrix(), WRONG_PAIR_ROWS
 
 ### Community 297 - "Run An Assessment"
 Cohesion: 0.39
@@ -1681,13 +1697,9 @@ Nodes (8): Alt Text markers, The Browser App, Cell-level evidence, Heatmaps buil
 Cohesion: 0.14
 Nodes (23): MOTION_PHASE_MARKERS, PREVIEW_HEADER_REGION_SELECTORS, PreviewHeaderMeasurement, PreviewHeaderRegionName, RawPreviewHeaderReading, RawRegionReading, readPreviewHeaderRegions(), readRawPreviewHeaderRegions() (+15 more)
 
-### Community 303 - "syntheticAssessmentCauseShape.test.ts"
-Cohesion: 0.29
-Nodes (7): applyCauseError(), Cause, CAUSE_SHAPE_ROWS, Owner, runCauseShapeMatrix(), Target, CAUSE_RULE
-
-### Community 305 - "usePagePostAnalysisTasksForClasses.spec.tsx"
-Cohesion: 0.29
-Nodes (6): createAnalysedEntries(), HostProbe(), OWNED_CLASS_IDS, { probeRun, probeTaskId, createDescriptorsSpy }, QUERY_CLIENT, Wrapper()
+### Community 305 - "googleScriptRunHarness.ts"
+Cohesion: 0.19
+Nodes (7): createGoogleScriptRunApiHandlerMock(), assertNoLiveDates(), GoogleScriptRunApiHandler, GoogleScriptRunApiHandlerCallbacks, deliver(), createSyntheticApiRoundTripRunner(), SyntheticBridgeInvocation
 
 ### Community 309 - "syntheticLegacyScenarios.test.ts"
 Cohesion: 0.13
@@ -1713,9 +1725,9 @@ Nodes (7): ABClass contract, Assignment contract, AssignmentDefinition contract,
 Cohesion: 0.29
 Nodes (3): Average display precision (DEFAULT_PRECISION = 2), Individual score precision (INDIVIDUAL_SCORE_PRECISION = 0), MetricIconLabel component
 
-### Community 317 - "previewSourceActionTestHelpers.ts"
-Cohesion: 0.14
-Nodes (18): TaskMetricPreviewCellProperties, SOURCE_ACTION_LABEL, buildCanonicalReadyCellData(), buildCanonicalCellWithoutSourceUrl(), buildCellTree(), CANONICAL_CELL_ACCESSIBLE_LABEL, CANONICAL_CELL_METRIC, CANONICAL_CELL_SCORE_TEXT (+10 more)
+### Community 317 - "generateClassMetadata.js"
+Cohesion: 0.27
+Nodes (10): applyClassMetadata(), applyMetadata(), buildStanding(), buildStandings(), COMPACT_MATRIX, COMPACT_MATRIX_BY_PROFILE, generateClassMetadata(), getFullMatrixCase() (+2 more)
 
 ### Community 318 - "Frontend Max Lines"
 Cohesion: 0.33
@@ -1750,8 +1762,8 @@ Cohesion: 0.29
 Nodes (6): dependencies, enabledAdvancedServices, exceptionLogging, oauthScopes, runtimeVersion, timeZone
 
 ### Community 329 - "appSpecHarness.ts"
-Cohesion: 0.18
-Nodes (21): ApiMethodResponse, ApiMethodResponseMap, ApiResponseEnvelope, applicationAccessMethodName, assignmentDefinitionPartialsMethodName, assignmentTopicsMethodName, authStatusMethodName, buildResolvedWarmupResponses() (+13 more)
+Cohesion: 0.16
+Nodes (23): ApiMethodResponse, ApiMethodResponseMap, ApiResponseEnvelope, applicationAccessMethodName, assignmentDefinitionPartialsMethodName, assignmentTopicsMethodName, authStatusMethodName, buildResolvedWarmupResponses() (+15 more)
 
 ### Community 332 - "assignmentDefinitionPartialRowValidation.js"
 Cohesion: 0.36
@@ -1786,12 +1798,12 @@ Cohesion: 0.33
 Nodes (6): compilerOptions, lib, module, moduleResolution, noEmit, types
 
 ### Community 349 - "assignmentDefinition.zod.ts"
-Cohesion: 0.07
-Nodes (30): createQueryWrapper(), getUpsertDefinitionMock(), loadUseAssignmentDefinitionWizard(), renderWizardHook(), UseAssignmentDefinitionWizardReturn, AssignmentDefinitionSchema, AssignmentDefinitionTaskSchema, DocumentTypeSchema (+22 more)
+Cohesion: 0.06
+Nodes (33): buildSeedTaskRows(), buildStageTwoContentProperties(), CANONICAL_EDITABLE_DEFINITIONS, loadReviewContentComponent(), loadReviewContentModule(), buildIdShapeFields(), buildReparseRequest(), CANONICAL_EDITABLE_DEFINITIONS (+25 more)
 
-### Community 353 - "authenticationSettingsTestHelpers.tsx"
-Cohesion: 0.27
-Nodes (16): getAuthenticationSettingsMock, messageErrorMock, messageSuccessMock, setAuthenticationSettingsMock, administratorAccessContextValue, blankGroupGroupsModeSettings, createAuthSettingsSaveError(), emptyUserListSettings (+8 more)
+### Community 353 - "ClassesTableColumns.spec.tsx"
+Cohesion: 0.17
+Nodes (9): activeRow, classesManagementStateMock, FilterPredicate, inactiveRow, installGoogleScriptRunHarness(), notCreatedRow, rowsForOrdering, [statusColumn, classNameColumn, cohortColumn, courseLengthColumn, yearGroupColumn, activeColumn] (+1 more)
 
 ### Community 355 - "Run An Assessment"
 Cohesion: 0.50
@@ -1853,9 +1865,9 @@ Nodes (34): { ArtifactFactory }, makeImageArtifact(), { ArtifactFactory, ImageMa
 Cohesion: 0.40
 Nodes (4): Agent Modes: primary, subagent, all, Agent Setup and Configuration Skill, Agent Configuration Locations (JSONC and Markdown), Default Agent Selection
 
-### Community 377 - "AssignmentDefinitionsTable.tsx"
-Cohesion: 0.15
-Nodes (16): AssignmentDefinitionsTable(), ASSIGNMENTS_FILTER_DESCRIPTORS, AssignmentsFilterColumnKey, AssignmentsFilterDescriptor, AssignmentsFilterDropdown(), AssignmentsFilterOption, AssignmentsFilterState, createFilterDropdownRenderer() (+8 more)
+### Community 377 - "classesPageWarmupFixtures.ts"
+Cohesion: 0.29
+Nodes (8): ClassesPageWarmupOptions, createClassPartialsFailedWarmupState(), createLoadingWarmupState(), createMockStartupWarmupState(), createYearGroupsFailedWarmupState(), DatasetOptions, datasetStatus(), WarmupOptions
 
 ### Community 378 - "Classroom Assignments"
 Cohesion: 0.60
@@ -1871,7 +1883,7 @@ Nodes (9): JSON_DB_LOG_LEVELS, toBoolean_(), toBooleanString_(), validateApiKey_
 
 ### Community 381 - "mockFactories.js"
 Cohesion: 0.02
-Nodes (74): adaptClassAssignments(), adaptStandaloneAssignments(), loadBackendModelInputs(), resolveDefinition(), toPartialDefinition(), VIEW_NAMES, Student, Teacher (+66 more)
+Nodes (89): adaptClassAssignments(), adaptStandaloneAssignments(), loadBackendModelInputs(), resolveDefinition(), toPartialDefinition(), VIEW_NAMES, ABClass, Student (+81 more)
 
 ### Community 383 - "Type And Lint"
 Cohesion: 0.50
@@ -1881,9 +1893,9 @@ Nodes (3): Component leaf configs, Single global TypeScript base, TypeScript con
 Cohesion: 0.50
 Nodes (3): Explicit E analyser input, MetricResult four-state union, TaskDisplayMetric narrow three-state union
 
-### Community 387 - "useStartupWarmupCycle.ts"
-Cohesion: 0.21
-Nodes (15): normaliseUnknownError(), createStartupWarmupSnapshotForStatus(), StartupWarmupSnapshot, adoptWarmupCycleOutcome(), AdoptWarmupCycleOutcomeOptions, createWarmupSnapshotFromQueryClient(), deriveWarmupStatus(), getDatasetWarmupState() (+7 more)
+### Community 387 - "syntheticGraphOwnershipValidation.test.ts"
+Cohesion: 0.20
+Nodes (8): createMutableGraph(), firstClassAssignmentWithSubmission(), firstClassId(), GeneratedAssignmentDefinition, GeneratedAssignmentRecord, GeneratedClassAssignmentIdentity, GeneratedFullAssignment, MutableGraph
 
 ### Community 388 - "Documentation Style Guide"
 Cohesion: 0.10
@@ -1897,9 +1909,9 @@ Nodes (4): Assignment definition form fields — Assignment Title, Topic, Year G
 Cohesion: 0.50
 Nodes (4): Accuracy criterion score shown as a green badge (4), Text-based marking feedback preview card in view results, Reasoning section giving the LLM justification for the mark, Student Response section quoting the student's answer
 
-### Community 391 - "post-analysis-metadata-scenarios.ts"
-Cohesion: 0.24
-Nodes (12): assignmentDefinitions, assignmentsByKey, buildScenario(), classDocuments, classPartials, createLaterVersionMetadataScenario(), expectedScore(), expectedScores() (+4 more)
+### Community 391 - "batchUpdateUtilityTestHelpers.js"
+Cohesion: 0.47
+Nodes (5): BatchUpdateUtility, mockProgressTracker, mockSheets, originalConsole, useBatchUpdateUtilityMocks()
 
 ### Community 392 - "V1 Heatmap Error"
 Cohesion: 0.67
@@ -1946,8 +1958,8 @@ Cohesion: 0.50
 Nodes (3): Duplicated Block Line Ranges, Sonar Project Key and PR Identification, Sonar PR Duplication Skill
 
 ### Community 406 - "queryInvalidation.ts"
-Cohesion: 0.28
-Nodes (11): buildRequiredClassPartialsRefreshFailureOutcome(), buildRequiredClassPartialsRefreshSuccessOutcome(), extractRefreshErrorMetadata(), isApiTransportErrorLike(), runMutationWithRequiredClassPartialsRefresh(), RefreshErrorMetadata, refreshErrorMetadataSchema, RequiredClassPartialsRefreshFailureOutcomeBase (+3 more)
+Cohesion: 0.25
+Nodes (12): buildRequiredClassPartialsRefreshFailureOutcome(), buildRequiredClassPartialsRefreshSuccessOutcome(), extractRefreshErrorMetadata(), isApiTransportErrorLike(), RequiredClassPartialsRefreshOutcome, runMutationWithRequiredClassPartialsRefresh(), RefreshErrorMetadata, refreshErrorMetadataSchema (+4 more)
 
 ### Community 407 - "Frontend Public Logo"
 Cohesion: 0.67
@@ -1957,13 +1969,17 @@ Nodes (4): Assessment Bot web app logo (SVG), Dark purple, navy and gold brand c
 Cohesion: 0.22
 Nodes (6): createFreshManager(), createMockDriveApp(), createMockDriveManager(), createMockPropertiesService(), createMockSpreadsheetApp(), setupGlobalGASMocks()
 
+### Community 409 - "pages.spec.tsx"
+Cohesion: 0.22
+Nodes (6): AppNavigationKey, classesManagementClassPartial, classesManagementGoogleClassroom, { getABClassPartialsMock, getCohortsMock, getGoogleClassroomsMock, getYearGroupsMock }, navigationPageExpectations, settingsPageAccessContext
+
 ### Community 410 - "usePostAnalysisTasksForClasses.feedback.spec.tsx"
 Cohesion: 0.13
 Nodes (17): createIdenticalSourceContexts(), noticeKeyFor(), warningKeys(), createMismatchedContext(), { mockLogFrontendError }, usePostAnalysisTasksForClasses(), MultiContextEntry, MultiContextHookState (+9 more)
 
-### Community 412 - "map-error-to-ui.ts"
-Cohesion: 0.36
-Nodes (9): errorCodes, errorCodeToMessageMap, extractErrorCode(), extractRequestId(), hasCodeProperty(), hasRequestIdProperty(), isApiTransportError(), isErrorCode() (+1 more)
+### Community 412 - "assignmentWizardMutation.ts"
+Cohesion: 0.10
+Nodes (30): ErrorCode, errorCodes, errorCodeToMessageMap, extractErrorCode(), extractRequestId(), hasCodeProperty(), hasRequestIdProperty(), isApiTransportError() (+22 more)
 
 ### Community 418 - "Ant Design Cache"
 Cohesion: 0.67
@@ -2009,25 +2025,49 @@ Nodes (3): Apps Script highlighted in Google Sheets Extensions menu, Copy of Ass
 Cohesion: 0.67
 Nodes (3): Arch symbol logo mark, AssessmentBot Main Logo, AssessmentBot wordmark
 
-### Community 503 - "TaskHeatmapTable.merged.spec.tsx"
+### Community 503 - "assessmentResult.zod.ts"
 Cohesion: 0.31
-Nodes (10): PreviewStatus, buildCollapsedMergedResult(), buildMergedRows(), buildMergedTaskColumn(), buildSingleSourceMergedResult(), buildTwoSourceMergedResult(), openTaskPopover(), PreviewStatusMap (+2 more)
+Nodes (7): assessmentCauseSchema, assessmentResultSchema, assessmentScoreSchema, errorResult, numericScore, partialAssessmentResultSchema, stageCodes
 
 ### Community 514 - "SelectAllDropdownHeader.tsx"
 Cohesion: 0.25
 Nodes (8): filterShownOptions(), HeaderOption, HeaderPopupConfiguration, isLabelMatch(), makeHeaderPopupRenderer(), SelectAllDropdownHeader(), SelectAllDropdownHeaderOption, SelectAllDropdownHeaderProperties
 
-### Community 516 - "AssignmentDefinitionWizardReviewContent.spec.tsx"
-Cohesion: 0.28
-Nodes (5): buildSeedTaskRows(), buildStageTwoContentProperties(), CANONICAL_EDITABLE_DEFINITIONS, loadReviewContentComponent(), loadReviewContentModule()
+### Community 516 - "App.navigation.spec.tsx"
+Cohesion: 0.29
+Nodes (6): expectBreadcrumbLabels(), expectedNavigationLabels, getBreadcrumbElement(), pageHeadingNames, previousPageKeys, rapidNavigationSequenceKeys
 
-### Community 541 - "useClassPagePipelineDiagnostics.ts"
-Cohesion: 0.38
-Nodes (3): logClassPagePipelineError(), { mockLogFrontendError }, useClassPagePipelineDiagnostics()
+### Community 541 - "usePageDataset.hook.spec.ts"
+Cohesion: 0.29
+Nodes (3): createWarmupStateReturn(), { mockUseQuery, mockUseStartupWarmupState, mockGetStartupWarmupQueryOptions }, resolveWarmupStatus()
 
-### Community 610 - "sortYearGroups"
-Cohesion: 0.60
-Nodes (4): compareYearGroups(), sortYearGroups(), names(), sortedNames()
+### Community 610 - "classesPageModel.ts"
+Cohesion: 0.16
+Nodes (18): compareYearGroups(), sortYearGroups(), names(), sortedNames(), buildClassesPageModel(), buildPanels(), ClassesPageCardModel, ClassesPagePanelModel (+10 more)
+
+### Community 613 - "syntheticRosterNaming.test.ts"
+Cohesion: 0.29
+Nodes (6): collectHonourificNames(), COMMITTED_PROFILE_NAMES, extractLeadingToken(), GeneratedSyntheticAnalysisGraph, ObservedClassRoster, STRIPPED_HONOURIFICS
+
+### Community 614 - "classroomApiClientTestHelpers.js"
+Cohesion: 0.57
+Nodes (3): assertProgressTrackerMockAvailable(), classroomApiClientModulePath, createClassroomApiClientHarness()
+
+### Community 616 - "driveManager.facadeContract.test.js"
+Cohesion: 0.29
+Nodes (5): DELEGATION_CASES, EXPECTED_API_METHODS, FACADE_PATH, FACADE_SOURCE, SUBCLASS_GLOBALS
+
+### Community 617 - "reactQueryFoundation.query.spec.tsx"
+Cohesion: 0.33
+Nodes (3): QueryKeysModule, QueryModule, QueryProviderModule
+
+### Community 618 - "assignmentAssessmentService.spec.ts"
+Cohesion: 0.33
+Nodes (4): loadAssignmentAssessmentService(), validFullAssignment, validStartAssessmentRunRequest, expectServiceBoundaryFailure()
+
+### Community 619 - "vitest.config.js"
+Cohesion: 0.50
+Nodes (3): path, permanentlyExcludedDeprecatedTests, removedDeprecatedLegacyTests
 
 ### Community 622 - "assignmentAssessment.js"
 Cohesion: 0.60
@@ -2035,23 +2075,23 @@ Nodes (3): getAssignment_(), throwAssignmentValidationError_(), validateIdentifi
 
 ## Knowledge Gaps
 - **439 isolated node(s):** `RFC-3629`, `RFC-5322`, `RFC-3339`, `Back and refresh controls`, `Persistent sidebar navigation` (+434 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 4530 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **282 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 4533 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **277 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `react` connect `react` to `AssignmentsManagementSurface.tsx`, `useAssessTaskRecoveryFlow.ts`, `useStartupWarmupCycle.ts`, `AssignmentDefinitionWizardReviewContent.spec.tsx`, `SelectAllDropdownHeader.tsx`, `AssessTaskModal.recovery-helpers.ts`, `dependencies`, `TaskHeatmapPage.tsx`, `StudentAveragesTableCard.spec.tsx`, `AuthenticationSettingsTab.tsx`, `useBackendSettings.ts`, `heatmapAdapter.merged.multiClass.ts`, `AssignmentDefinitionWizardModal.test-harness.ts`, `appNavigation.tsx`, `ClassesManagementPanel.bulkMetadataFailure.spec.tsx`, `Assess Task Flow Hooks`, `classesPageTestHelpers.ts`, `AppAuthGate.warmup.spec.tsx`, `ManageTopicsModal.tsx`, `BackendSettingsPanel.tsx`, `antd`, `@tanstack/react-query`, `postAnalysis.zod.ts`, `usePostAnalysisTasksForClasses.feedback.spec.tsx`, `useClassPagePipelineDiagnostics.ts`, `AssignmentDefinitionWizardReviewContent.tsx`, `useHeatmapsAnalysisTestSupport.ts`, `assignmentDefinitionTestFixtures.ts`, `classesManagementViewModel.ts`, `taskHeatmapTableTestHelpers.ts`, `useAssignmentDefinitionWizard.ts`, `Classes Table`, `main.spec.tsx`, `usePagePostAnalysisTasksForClasses.spec.tsx`, `ClassesManagementWorkflowContent.tsx`, `frontend/package.json`, `Mutation Summary`, `@testing-library/react`, `TaskPreviewCard.tsx`, `previewSourceActionTestHelpers.ts`, `heatmapSelectionBarHarness.ts`, `AppAuthGate.tsx`, `appSpecHarness.ts`, `useHeatmapsAnalysis.ts`, `AppAuthGate.applicationAccess.spec.tsx`, `createComputedMetricResult`, `Backend Settings`, `ClassesManagementPanel.tsx`, `assignmentDefinition.zod.ts`, `ClassFull`, `taskHeatmapTableColumns.tsx`, `useDebounce.ts`, `heatmapBuilderSurfaceTestHelpers.ts`, `AssessTaskRecoverySurface.tsx`, `modalTestHelpers.tsx`, `TaskHeatmapTable.merged.spec.tsx`, `AssignmentDefinitionsTable.tsx`, `assignmentDefinitionPartials.zod.ts`?**
-  _High betweenness centrality (0.018) - this node is a cross-community bridge._
+- **Why does `react` connect `react` to `AssignmentsManagementSurface.tsx`, `useAssessTaskRecoveryFlow.ts`, `SelectAllDropdownHeader.tsx`, `AssessTaskModal.recovery-helpers.ts`, `dependencies`, `TaskHeatmapPage.tsx`, `StudentAveragesTableCard.spec.tsx`, `AuthenticationSettingsTab.tsx`, `useBackendSettings.ts`, `metadataRefreshFixtures.ts`, `heatmapAdapter.merged.multiClass.ts`, `AssignmentDefinitionWizardModal.test-harness.ts`, `appNavigation.tsx`, `ClassesManagementPanel.bulkMetadataFailure.spec.tsx`, `Assess Task Flow Hooks`, `AppThemeShell.tsx`, `ManageTopicsModal.tsx`, `BackendSettingsPanel.tsx`, `@tanstack/react-query`, `postAnalysis.zod.ts`, `assignmentWizardMutation.ts`, `usePageDataset.hook.spec.ts`, `AssignmentDefinitionWizardReviewContent.tsx`, `react`, `usePostAnalysisTasksForClasses.feedback.spec.tsx`, `useHeatmapsAnalysisTestSupport.ts`, `classesManagementViewModel.ts`, `taskHeatmapTableTestHelpers.ts`, `useAssignmentDefinitionWizard.ts`, `Classes Table`, `ClassesManagementWorkflowContent.tsx`, `frontend/package.json`, `Mutation Summary`, `@testing-library/react`, `heatmapSelectionBarHarness.ts`, `ClassFull`, `ApiTransportError`, `appSpecHarness.ts`, `useHeatmapsAnalysis.ts`, `startupWarmupState.ts`, `createComputedMetricResult`, `Backend Settings`, `ClassesManagementPanel.tsx`, `assignmentDefinition.zod.ts`, `ClassFull`, `ClassesPage.refresh.spec.tsx`, `reactQueryFoundation.query.spec.tsx`, `heatmapBuilderSurfaceTestHelpers.ts`, `AssessTaskRecoverySurface.tsx`, `ClassesPage.tsx`, `modalTestHelpers.tsx`, `ClassesTableColumns.tsx`, `createComputedMetricResult`, `assignmentDefinitionPartials.zod.ts`, `sharedQueries.ts`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
 - **What connects `RFC-3629`, `RFC-5322`, `RFC-3339` to the rest of the system?**
   _439 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `AssignmentsManagementSurface.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.1111111111111111 - nodes in this community are weakly interconnected._
-- **Why does `antd` connect `antd` to `AssignmentsManagementSurface.tsx`, `useAssessTaskRecoveryFlow.ts`, `SelectAllDropdownHeader.tsx`, `AssignmentDefinitionWizardReviewContent.spec.tsx`, `dependencies`, `AuthenticationSettingsTab.tsx`, `StudentAveragesTableCard.spec.tsx`, `useBackendSettings.ts`, `heatmapAdapter.merged.multiClass.ts`, `TaskHeatmapPage.tsx`, `appNavigation.tsx`, `Assess Task Flow Hooks`, `classesPageTestHelpers.ts`, `AppAuthGate.warmup.spec.tsx`, `ManageTopicsModal.tsx`, `BackendSettingsPanel.tsx`, `usePostAnalysisTasksForClasses.feedback.spec.tsx`, `postAnalysis.zod.ts`, `AssignmentDefinitionWizardReviewContent.tsx`, `react`, `Classes Management View`, `assignmentDefinitionTestFixtures.ts`, `partialClassNotice.ts`, `taskHeatmapTableTestHelpers.ts`, `useAssignmentDefinitionWizard.ts`, `Classes Table`, `Classes Toolbar`, `usePagePostAnalysisTasksForClasses.spec.tsx`, `ClassesManagementWorkflowContent.tsx`, `frontend/package.json`, `@testing-library/react`, `TaskPreviewCard.tsx`, `heatmapSelectionBarHarness.ts`, `AppAuthGate.tsx`, `createComputedMetricResult`, `createComputedMetricResult`, `ClassesManagementPanel.tsx`, `authenticationSettingsTestHelpers.tsx`, `ClassFull`, `taskHeatmapTableColumns.tsx`, `AssessTaskRecoverySurface.tsx`, `modalTestHelpers.tsx`, `bulkDelete.spec.tsx`, `Backend Settings`, `AssignmentDefinitionsTable.tsx`, `assignmentDefinitionPartials.zod.ts`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
+  _Cohesion score 0.0707070707070707 - nodes in this community are weakly interconnected._
+- **Why does `scripts` connect `Scripts Lint Backend` to `Devdependencies Googleappsscript`?**
+  _High betweenness centrality (0.019) - this node is a cross-community bridge._
 - **Should `task-preview-source-link-fixtures.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.03824852890273451 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.036196911196911194 - nodes in this community are weakly interconnected._
+- **Why does `@opencode/plugin` connect `No Silence` to `ref_node_path`, `Devdependencies Googleappsscript`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
 - **Should `useAssessTaskRecoveryFlow.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.07878787878787878 - nodes in this community are weakly interconnected._
-- **Should `sticky-table-scroll.spec.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.11207729468599034 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.14919354838709678 - nodes in this community are weakly interconnected._

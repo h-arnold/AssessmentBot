@@ -1,10 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import type { ResponseItem, RuntimeScenario } from '../shared/endToEndRuntimeMocks';
 import {
-  CLASS_PARTIALS_FOR_EMPTY_PANEL,
   MIXED_ORDER_CLASS_PARTIALS,
   MIXED_ORDER_YEAR_GROUPS,
-  YEAR_GROUPS_WITH_EMPTY,
   toPlainClassPartials,
 } from '@/test/classes/classesPageTestHelpers';
 
@@ -133,18 +131,6 @@ export function createClassesScenario(options: CreateClassesScenarioOptions = {}
     getAssignmentDefinitionPartials: [{ kind: 'success', data: [] }],
     ...(getGoogleClassroomAssignments !== undefined && { getGoogleClassroomAssignments }),
   };
-}
-
-/**
- * Creates a runtime scenario for empty panel test.
- *
- * @returns {RuntimeScenario} Runtime scenario.
- */
-export function createClassesEmptyPanelScenario(): RuntimeScenario {
-  return createClassesScenario({
-    classPartials: toPlainClassPartials(CLASS_PARTIALS_FOR_EMPTY_PANEL),
-    yearGroups: YEAR_GROUPS_WITH_EMPTY,
-  });
 }
 
 /**

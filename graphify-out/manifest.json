@@ -1877,12 +1877,6 @@
     "ast_hash": "e58577d52e6bf27df96859f5e0cb1643",
     "semantic_hash": "e58577d52e6bf27df96859f5e0cb1643"
   },
-  "src/frontend/e2e-tests/classes-page-year-group-panels.spec.ts": {
-    "mtime": 1798667740.5931563,
-    "seen": 1798668410.874895,
-    "ast_hash": "7119cc43eba9274f85ee963d55a3f396",
-    "semantic_hash": "7119cc43eba9274f85ee963d55a3f396"
-  },
   "src/frontend/e2e-tests/heatmaps-layout.spec.ts": {
     "mtime": 1798667740.5931563,
     "seen": 1798668410.8748982,
@@ -1956,9 +1950,9 @@
     "semantic_hash": ""
   },
   "src/frontend/e2e-tests/helpers/classes-page-end-to-end-helpers.ts": {
-    "mtime": 1798704000.8072212,
-    "seen": 1798704350.2009604,
-    "ast_hash": "645f527ee768052d972829374577349b",
+    "mtime": 1798706415.1651866,
+    "seen": 1798706937.4796753,
+    "ast_hash": "222ed726cef33bed247be411321ed769",
     "semantic_hash": ""
   },
   "src/frontend/e2e-tests/helpers/classes-page-viewport-layout.ts": {

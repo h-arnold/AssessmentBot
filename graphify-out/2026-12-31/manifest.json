@@ -1871,12 +1871,6 @@
     "ast_hash": "a36fd4cb555cec687c5add5223e6fb33",
     "semantic_hash": ""
   },
-  "src/frontend/e2e-tests/classes-page-class-cards.spec.ts": {
-    "mtime": 1798667740.5931563,
-    "seen": 1798668410.8748915,
-    "ast_hash": "8cd6f356022fb36d63769be745c61f55",
-    "semantic_hash": "8cd6f356022fb36d63769be745c61f55"
-  },
   "src/frontend/e2e-tests/classes-page-viewport-layout.spec.ts": {
     "mtime": 1798667740.5931563,
     "seen": 1798668410.8748934,
@@ -1888,12 +1882,6 @@
     "seen": 1798668410.874895,
     "ast_hash": "7119cc43eba9274f85ee963d55a3f396",
     "semantic_hash": "7119cc43eba9274f85ee963d55a3f396"
-  },
-  "src/frontend/e2e-tests/classes-page.spec.ts": {
-    "mtime": 1798667740.5931563,
-    "seen": 1798668410.8748965,
-    "ast_hash": "6c792a6218e54a9b2bb95ca149e8111f",
-    "semantic_hash": "6c792a6218e54a9b2bb95ca149e8111f"
   },
   "src/frontend/e2e-tests/heatmaps-layout.spec.ts": {
     "mtime": 1798667740.5931563,
@@ -1968,9 +1956,9 @@
     "semantic_hash": ""
   },
   "src/frontend/e2e-tests/helpers/classes-page-end-to-end-helpers.ts": {
-    "mtime": 1798667821.542914,
-    "seen": 1798668410.8749235,
-    "ast_hash": "8186bdd351a9ec83bf678367b0c47cb5",
+    "mtime": 1798704000.8072212,
+    "seen": 1798704350.2009604,
+    "ast_hash": "645f527ee768052d972829374577349b",
     "semantic_hash": ""
   },
   "src/frontend/e2e-tests/helpers/classes-page-viewport-layout.ts": {
@@ -9300,9 +9288,9 @@
     "semantic_hash": ""
   },
   ".opencode/agents/playwright.md": {
-    "mtime": 1798668394.2282758,
-    "seen": 1798668410.8771079,
-    "ast_hash": "cf40e5e7c83c66447c339edea8d55270",
+    "mtime": 1798704874.9974232,
+    "seen": 1798704987.7222056,
+    "ast_hash": "e315ad7aad624838a0b61a67c63383d6",
     "semantic_hash": ""
   },
   ".opencode/agents/testing-specialist.md": {
@@ -9690,9 +9678,9 @@
     "semantic_hash": ""
   },
   "docs/developer/frontend/frontend-playwright-e2e.md": {
-    "mtime": 1798667914.725786,
-    "seen": 1798668410.8772142,
-    "ast_hash": "c9721201ddfb99f3e8669f58db6a8ae3",
+    "mtime": 1798704874.5194178,
+    "seen": 1798704987.7223477,
+    "ast_hash": "e066d85196e16271146ee46fe31ffd2f",
     "semantic_hash": ""
   },
   "docs/developer/frontend/frontend-react-query-and-prefetch.md": {
@@ -9846,10 +9834,10 @@
     "semantic_hash": ""
   },
   "docs/plans/frontend-max-lines-decomposition.md": {
-    "mtime": 1798667740.4891553,
-    "seen": 1798668410.8772602,
-    "ast_hash": "b4d999e4e2f050d3c6673edcd1edd9d0",
-    "semantic_hash": "b4d999e4e2f050d3c6673edcd1edd9d0"
+    "mtime": 1798704875.4834287,
+    "seen": 1798704987.7224038,
+    "ast_hash": "b6d473aa31fb1da1cd2b13b3a5e8fd53",
+    "semantic_hash": ""
   },
   "docs/releaseNotes/RELEASES.md": {
     "mtime": 1798667740.4891553,
