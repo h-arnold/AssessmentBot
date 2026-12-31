@@ -33,8 +33,8 @@ Technical documentation for developers contributing to the Assessment Bot codeba
 
 - [**API Layer**](./developer/backend/api-layer.md) – Backend transport handlers, validation ownership, `apiHandler` standards, and endpoint documentation
 - [**Backend Logging and Error Handling**](./developer/backend/backend-logging-and-error-handling.md) – Canonical standards for `ABLogger` usage, validation ownership, and error-boundary patterns
-- [**Backend Testing**](./developer/backend/backend-testing.md) – Backend test runtime model, layout, fixtures, harness rules and anti-patterns
-- [**Backend File Organisation**](./developer/backend/backend-file-organisation.md) – Facade-pattern decomposition and `z_Api` domain-folder conventions
+- [**Backend Testing**](./developer/backend/backend-testing.md) – Backend test runtime model, layout, fixtures, harness rules and suite ownership
+- [**Backend File Organisation**](./developer/backend/backend-file-organisation.md) – Backend load order, Node test compatibility, facade-pattern decomposition and `z_Api` domain-folder conventions
 - [**Rehydration**](./developer/backend/rehydration.md) – Guide to deserialising and reconstructing objects
 - [**Singleton Pattern**](./developer/backend/singletons.md) – How to work with singletons in the codebase
 - [**Vendoring**](./developer/backend/Vendoring.md) – How the vendored JsonDbApp snapshot is managed

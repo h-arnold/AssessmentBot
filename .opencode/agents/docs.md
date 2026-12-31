@@ -210,9 +210,9 @@ planning-artefact names in filenames, titles, headings or body content.
 │   │   ├── backend/
 │   │   │   ├── api-layer.md                           # Canonical: API layer, transport handlers, validation ownership, apiHandler standards, endpoints
 │   │   │   ├── AssessmentFlow.md                     # Canonical: Assessment workflow and data flow
-│   │   │   ├── backend-file-organisation.md           # Canonical: facade-pattern decomposition, z_Api domain folders
+│   │   │   ├── backend-file-organisation.md           # Canonical: load order, Node test compatibility, facade-pattern decomposition, z_Api domain folders
 │   │   │   ├── backend-logging-and-error-handling.md # Canonical: ABLogger usage, validation ownership, error-boundary standards, apiHandler diagnostics
-│   │   │   ├── backend-testing.md                     # Backend test runtime model, layout, canonical fixtures, import routes, harness rules, anti-patterns
+│   │   │   ├── backend-testing.md                     # Backend test runtime model, layout, canonical fixtures, import routes, harness rules, suite ownership
 │   │   │   ├── oauth-scopes.md                         # OAuth scopes required by the application
 │   │   │   ├── rehydration.md                         # Deserialising and reconstructing objects
 │   │   │   ├── singletons.md                           # Singleton pattern usage

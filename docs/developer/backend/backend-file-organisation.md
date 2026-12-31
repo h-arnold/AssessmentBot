@@ -1,14 +1,54 @@
 # Backend File and Folder Organisation
 
-Canonical rules for splitting oversized backend files and grouping `z_Api` transport files by domain.
+Canonical rules for backend load order, the Node test compatibility boundary,
+splitting oversized files and grouping `z_Api` transport files by domain.
 
-Read this when a backend source file exceeds the 500-line decomposition trigger, or when two or more `z_Api` files share a common domain prefix. The 500-line limit is the enforced `max-lines` lint rule in `eslint.config.js`.
+Read this when changing backend file order or Node test compatibility, when a backend
+source file exceeds the 500-line decomposition trigger, or when two or more `z_Api`
+files share a common domain prefix. The 500-line limit is the enforced `max-lines`
+lint rule in `eslint.config.js`.
 
 Use alongside:
 
 - `src/backend/AGENTS.md` — backend non-negotiables and the required-documentation read gate
 - `docs/developer/backend/api-layer.md` — API layer design and the sole-transport registry
 - `docs/developer/frontend/frontend-architecture.md` — the equivalent frontend file/folder conventions
+
+## Concatenation and load-order model
+
+Backend files are evaluated as one large script in GAS, so definition order matters.
+Later files can see globals created by earlier files; do not assume the reverse.
+
+Numeric prefixes are load-order signposts and must remain stable unless the load order
+is intentionally changed. Preserve existing numbering. When splitting a concern, use
+numbering to make dependency order obvious and load prerequisites before dependents.
+Keep `y_*` and `z_*` directories and files in their established relative order when
+adding entry surfaces or controllers.
+
+Treat `99_*` as a legacy/reserved prefix for globals and thin entry helpers loaded after
+the main implementation; do not add new transport there (see [API Layer](api-layer.md)).
+
+For tests, mirror this order in `tests/setupGlobals.js` by attaching required globals
+before loading dependent modules. Prefer references through already-defined globals in
+GAS-facing code rather than introducing module imports.
+
+## Node test compatibility boundary
+
+Production backend files run in a concatenated GAS script environment first, not as a
+Node module graph. Never add `require`, `import`, `export` or other Node module wiring to
+production backend logic to satisfy tests, apart from the guarded export shim below.
+
+The only permitted Node-testing shim is a minimal guarded `module.exports` block at the
+end of the file, exporting only what tests need from that file. Extend that block when the
+file gains new test-reachable symbols.
+
+Do not add top-of-file guarded `require(...)` blocks, alias variables for globals, mixed
+runtime/module initialisation or Node fallbacks. Expose GAS globals only in the test
+harness. If tests need older paths, aliases or globals, fix the tests first, usually in
+`tests/setupGlobals.js` or the relevant test helper.
+
+Pre-existing guarded Node-wiring blocks in production files beyond the permitted export
+shim are justified exceptions to the prohibitions above, not a pattern to extend.
 
 ## Large file decomposition (facade pattern)
 

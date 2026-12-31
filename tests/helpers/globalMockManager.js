@@ -10,31 +10,30 @@
  *   const { withGlobalMocks } = require('../helpers/globalMockManager.js');
  *
  *   describe('MyTest', () => {
- *     const { restoreGlobals } = withGlobalMocks({
+ *     const { restore } = withGlobalMocks({
  *       ProgressTracker: () => ({ getInstance: () => mockTracker }),
  *       ConfigurationManager: () => mockConfigManager,
  *     });
  *
- *     afterEach(() => {
- *       restoreGlobals();
- *     });
+ *     afterEach(restore);
  *
  *     it('should work with mocked globals', () => {
  *       // globals are mocked
  *     });
  *   });
  *
- * Or use the automatic beforeEach/afterEach pattern:
+ * Or register the beforeEach/afterEach pair returned by mockGlobals:
  *
  *   const { mockGlobals } = require('../helpers/globalMockManager.js');
  *
  *   describe('MyTest', () => {
- *     const cleanup = mockGlobals({
+ *     const { beforeEach: setupMocks, afterEach: teardownMocks } = mockGlobals({
  *       ProgressTracker: () => mockProgressTracker,
  *       ConfigurationManager: () => mockConfigManager,
  *     });
  *
- *     // cleanup is automatically added to afterEach
+ *     beforeEach(setupMocks);
+ *     afterEach(teardownMocks);
  *   });
  */
 

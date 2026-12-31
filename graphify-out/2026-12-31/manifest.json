@@ -1805,12 +1805,6 @@
     "ast_hash": "d619b315adffc924ca661f86ef05c331",
     "semantic_hash": ""
   },
-  "src/frontend/e2e-tests/classes-crud-load-states.spec.ts": {
-    "mtime": 1798667740.5921564,
-    "seen": 1798668410.8748713,
-    "ast_hash": "58fc8c9dcdcd5e588b3e24d716c58b69",
-    "semantic_hash": "58fc8c9dcdcd5e588b3e24d716c58b69"
-  },
   "src/frontend/e2e-tests/classes-crud-manage-cohorts.spec.ts": {
     "mtime": 1798667740.5921564,
     "seen": 1798668410.874873,
@@ -1828,12 +1822,6 @@
     "seen": 1798668410.8748763,
     "ast_hash": "331a990b63a4b85cb170e7e421c2ea16",
     "semantic_hash": "331a990b63a4b85cb170e7e421c2ea16"
-  },
-  "src/frontend/e2e-tests/classes-crud-table.spec.ts": {
-    "mtime": 1798667740.5921564,
-    "seen": 1798668410.8748777,
-    "ast_hash": "3b00de9d174d9835fb9e1b2950279aca",
-    "semantic_hash": "3b00de9d174d9835fb9e1b2950279aca"
   },
   "src/frontend/e2e-tests/classes-crud.harness.spec.ts": {
     "mtime": 1798667740.5921564,

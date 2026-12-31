@@ -1824,10 +1824,10 @@
     "semantic_hash": "331a990b63a4b85cb170e7e421c2ea16"
   },
   "src/frontend/e2e-tests/classes-crud.harness.spec.ts": {
-    "mtime": 1798667740.5921564,
-    "seen": 1798668410.8748791,
-    "ast_hash": "3a975cc9e670ca638b807417a68377b3",
-    "semantic_hash": "3a975cc9e670ca638b807417a68377b3"
+    "mtime": 1798716752.3819137,
+    "seen": 1798722929.084871,
+    "ast_hash": "433c8ddfd4f0bfe1057324f4857a3c6d",
+    "semantic_hash": ""
   },
   "src/frontend/e2e-tests/classes-crud.shared.ts": {
     "mtime": 1798667821.5409138,
@@ -3150,9 +3150,9 @@
     "semantic_hash": "407caba721ea6ab200b042c0ce5f3bf9"
   },
   "src/frontend/src/features/classes/ClassesManagementPanel/ClassesManagementPanel.spec.tsx": {
-    "mtime": 1798686745.1019702,
-    "seen": 1798688833.4309723,
-    "ast_hash": "1c5467b28a9ce849c3a7e7f29584fab3",
+    "mtime": 1798712849.5063155,
+    "seen": 1798722929.0852783,
+    "ast_hash": "ab4257a079dc99b6b30c418b7c12492f",
     "semantic_hash": ""
   },
   "src/frontend/src/features/classes/ClassesManagementPanel/ClassesManagementPanel.tsx": {
@@ -3528,10 +3528,10 @@
     "semantic_hash": "4fe2c3d664f221d464d778cf6bd1dc94"
   },
   "src/frontend/src/features/classes/useClassesManagement.spec.ts": {
-    "mtime": 1798667740.6581569,
-    "seen": 1798668410.8753524,
-    "ast_hash": "cfb2a33fd73d0c76acc1345c44b5e5da",
-    "semantic_hash": "cfb2a33fd73d0c76acc1345c44b5e5da"
+    "mtime": 1798712841.2462187,
+    "seen": 1798722929.0853908,
+    "ast_hash": "041138ea664deda80e10969925be0d78",
+    "semantic_hash": ""
   },
   "src/frontend/src/features/classes/useClassesManagement.ts": {
     "mtime": 1798667740.6581569,
@@ -7974,10 +7974,10 @@
     "semantic_hash": "644602b5cf7d8fe9590c3a16fd4dc802"
   },
   "tests/helpers/globalMockManager.js": {
-    "mtime": 1798667740.7371578,
-    "seen": 1798668410.8767319,
-    "ast_hash": "85a5cf7a587fd7529d8ca14b982d439a",
-    "semantic_hash": "85a5cf7a587fd7529d8ca14b982d439a"
+    "mtime": 1798720302.8334115,
+    "seen": 1798722929.0869498,
+    "ast_hash": "87e21a342ee7d42aea14f18d46710590",
+    "semantic_hash": ""
   },
   "tests/helpers/llmRequestManagerHarness.js": {
     "mtime": 1798667740.7371578,
@@ -9222,9 +9222,9 @@
     "semantic_hash": ""
   },
   ".opencode/agents/code-reviewer.md": {
-    "mtime": 1798667828.7599814,
-    "seen": 1798668410.8770955,
-    "ast_hash": "cd58fe1d59c73ac7fdf7a4f45b5d4249",
+    "mtime": 1798720298.8553717,
+    "seen": 1798722929.0873404,
+    "ast_hash": "f95b9751e536280fcbfe13be3ddeb48d",
     "semantic_hash": ""
   },
   ".opencode/agents/data-shapes-agent.md": {
@@ -9240,9 +9240,9 @@
     "semantic_hash": ""
   },
   ".opencode/agents/docs.md": {
-    "mtime": 1798669945.09492,
-    "seen": 1798670281.2600384,
-    "ast_hash": "09d06ce92955c76537ba46a351312644",
+    "mtime": 1798720298.4443676,
+    "seen": 1798722929.0873458,
+    "ast_hash": "5c08a79807bc447e2c237bb2d6ad1fe4",
     "semantic_hash": ""
   },
   ".opencode/agents/implementation.md": {
@@ -9276,9 +9276,9 @@
     "semantic_hash": ""
   },
   ".opencode/agents/testing-specialist.md": {
-    "mtime": 1798669771.7752767,
-    "seen": 1798670281.260052,
-    "ast_hash": "4837748f109b27f924b75cb244369c07",
+    "mtime": 1798711177.6806154,
+    "seen": 1798722929.087357,
+    "ast_hash": "2f2330354bf4ccc756bd1386e773a666",
     "semantic_hash": ""
   },
   ".opencode/commands/docs-reconcile.md": {
@@ -9348,9 +9348,9 @@
     "semantic_hash": ""
   },
   "docs/README.md": {
-    "mtime": 1798667828.7619815,
-    "seen": 1798668410.877129,
-    "ast_hash": "5f8a8092ff0f6987ab212fba2ad55574",
+    "mtime": 1798720297.6273596,
+    "seen": 1798722929.087379,
+    "ast_hash": "49216d5c081c03271bf0014d9d30526e",
     "semantic_hash": ""
   },
   "docs/architecture/YearGroupKey.md": {
@@ -9396,9 +9396,9 @@
     "semantic_hash": ""
   },
   "docs/developer/backend/backend-file-organisation.md": {
-    "mtime": 1798667828.7629814,
-    "seen": 1798668410.8771424,
-    "ast_hash": "30d1d2398d56e6da57d1d400b087cb07",
+    "mtime": 1798722563.3393292,
+    "seen": 1798722929.0873942,
+    "ast_hash": "26e883d502d6f48d13dfb050c2951ee9",
     "semantic_hash": ""
   },
   "docs/developer/backend/backend-logging-and-error-handling.md": {
@@ -9408,9 +9408,9 @@
     "semantic_hash": "4db0e9c10254dbbbc89a5ba1be866b65"
   },
   "docs/developer/backend/backend-testing.md": {
-    "mtime": 1798667828.7639813,
-    "seen": 1798668410.8771458,
-    "ast_hash": "fbce529e081874741bffe41eb37b95c2",
+    "mtime": 1798721868.0033367,
+    "seen": 1798722929.0873978,
+    "ast_hash": "176733f6b856e35a9fc09d56906a9457",
     "semantic_hash": ""
   },
   "docs/developer/backend/oauth-scopes.md": {
@@ -9660,9 +9660,9 @@
     "semantic_hash": ""
   },
   "docs/developer/frontend/frontend-playwright-e2e.md": {
-    "mtime": 1798704874.5194178,
-    "seen": 1798704987.7223477,
-    "ast_hash": "e066d85196e16271146ee46fe31ffd2f",
+    "mtime": 1798717131.4572527,
+    "seen": 1798722929.087475,
+    "ast_hash": "720bc12f5e702c186df4282aacc1377d",
     "semantic_hash": ""
   },
   "docs/developer/frontend/frontend-react-query-and-prefetch.md": {
@@ -9690,9 +9690,9 @@
     "semantic_hash": ""
   },
   "docs/developer/frontend/frontend-testing.md": {
-    "mtime": 1798680157.9073646,
-    "seen": 1798680434.3765376,
-    "ast_hash": "b02749e477bc2ac22842031c514c9185",
+    "mtime": 1798711160.7874382,
+    "seen": 1798722929.087484,
+    "ast_hash": "f9e81186beaa325767d34e070563a9c0",
     "semantic_hash": ""
   },
   "docs/developer/frontend/metric-display-precision.md": {
@@ -9942,9 +9942,9 @@
     "semantic_hash": "68118d8399ff086977daa67a67a7cf4c"
   },
   "src/backend/AGENTS.md": {
-    "mtime": 1798667828.7749815,
-    "seen": 1798668410.877295,
-    "ast_hash": "5021a8adc222055c980796919855bee4",
+    "mtime": 1798721867.6293328,
+    "seen": 1798722929.0875754,
+    "ast_hash": "3ec4f0294727e9aaa7c4c1cb7e32ae4f",
     "semantic_hash": ""
   },
   "src/backend/y_controllers/ABClassController/AGENTS.md": {
@@ -10752,9 +10752,9 @@
     "semantic_hash": ""
   },
   "docs/developer/testing/testing-policy.md": {
-    "mtime": 1798667828.7749815,
-    "seen": 1798668410.8772457,
-    "ast_hash": "a5f01aa901f434cad9c92484deaf6c40",
+    "mtime": 1798711190.9267545,
+    "seen": 1798722929.08752,
+    "ast_hash": "2e7bb740d0d985e020c2889a2370ba78",
     "semantic_hash": ""
   },
   "package-lock.json": {

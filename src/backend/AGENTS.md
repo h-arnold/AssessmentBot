@@ -26,20 +26,20 @@ opencode injects this file when you touch a backend file. The docs it points to 
 
 Read the matching doc before you act. When in doubt, read it.
 
-| Doc                                                            | Read before                                                                                       | Covers                                                                                      |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `docs/developer/backend/api-layer.md`                          | adding or changing a frontend-callable method, transport validation, or the `apiHandler` registry | API layer, validation ownership rules, sole-transport registry, endpoints, prohibited types |
-| `docs/developer/backend/backend-logging-and-error-handling.md` | changing logging, error handling, or user-facing failure feedback                                 | `ABLogger`/`ProgressTracker` usage, log levels, error-boundary standards                    |
-| `docs/developer/backend/backend-testing.md`                    | writing or changing backend tests                                                                 | GAS load order, test layout, canonical fixtures, import routes, harness and anti-patterns   |
-| `docs/developer/backend/backend-file-organisation.md`          | splitting an oversized file or grouping `z_Api` files                                             | facade-pattern decomposition, `z_Api` domain folders                                        |
-| `docs/developer/backend/AssessmentFlow.md`                     | changing the assessment pipeline                                                                  | assessment workflow and data flow                                                           |
-| `docs/developer/backend/rehydration.md`                        | hydrating a full assignment from partial class objects                                            | rehydration model                                                                           |
-| `docs/developer/backend/singletons.md`                         | adding or changing a singleton                                                                    | singleton pattern and conventions                                                           |
-| `docs/developer/backend/oauth-scopes.md`                       | adding or changing OAuth scopes                                                                   | scopes in `appsscript.json`                                                                 |
-| `docs/developer/backend/Vendoring.md`                          | adding or changing a vendored asset                                                               | vendoring policy                                                                            |
-| `docs/developer/data-shapes/INDEX.md`                          | changing a backend-facing contract                                                                | canonical data-shape specifications                                                         |
-| `docs/developer/security/README.md`                            | changing authentication, access control, deployment, or data handling                             | security layering model and threat model                                                    |
-| `docs/developer/builder/builder-script.md`                     | changing the manifest or build inputs                                                             | manifest merge and build pipeline                                                           |
+| Doc                                                            | Read before                                                                                           | Covers                                                                                          |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `docs/developer/backend/api-layer.md`                          | adding or changing a frontend-callable method, transport validation, or the `apiHandler` registry     | API layer, validation ownership rules, sole-transport registry, endpoints, prohibited types     |
+| `docs/developer/backend/backend-logging-and-error-handling.md` | changing logging, error handling, or user-facing failure feedback                                     | `ABLogger`/`ProgressTracker` usage, log levels, error-boundary standards                        |
+| `docs/developer/backend/backend-testing.md`                    | writing or changing backend tests                                                                     | Test runtime model, test layout, canonical fixtures, import routes, harness and suite ownership |
+| `docs/developer/backend/backend-file-organisation.md`          | changing file order or Node test compatibility, splitting an oversized file or grouping `z_Api` files | load order, Node test compatibility, facade-pattern decomposition, `z_Api` domain folders       |
+| `docs/developer/backend/AssessmentFlow.md`                     | changing the assessment pipeline                                                                      | assessment workflow and data flow                                                               |
+| `docs/developer/backend/rehydration.md`                        | hydrating a full assignment from partial class objects                                                | rehydration model                                                                               |
+| `docs/developer/backend/singletons.md`                         | adding or changing a singleton                                                                        | singleton pattern and conventions                                                               |
+| `docs/developer/backend/oauth-scopes.md`                       | adding or changing OAuth scopes                                                                       | scopes in `appsscript.json`                                                                     |
+| `docs/developer/backend/Vendoring.md`                          | adding or changing a vendored asset                                                                   | vendoring policy                                                                                |
+| `docs/developer/data-shapes/INDEX.md`                          | changing a backend-facing contract                                                                    | canonical data-shape specifications                                                             |
+| `docs/developer/security/README.md`                            | changing authentication, access control, deployment, or data handling                                 | security layering model and threat model                                                        |
+| `docs/developer/builder/builder-script.md`                     | changing the manifest or build inputs                                                                 | manifest merge and build pipeline                                                               |
 
 ## 4. API entry layer
 
@@ -83,45 +83,11 @@ Many of these GAS services already have wrapper modules. Check the codebase for 
 
 ### 5.1 Node test compatibility boundary
 
-- Production backend files run in a concatenated GAS script environment first, not a Node module graph.
-- Never add `require`, `import`, `export`, `module.exports`, or other Node module wiring to production backend logic just to satisfy tests.
-- The **only** permitted Node-testing shim in production backend files is a guarded export block at the end of the file, for example:
-
-```javascript
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    myFunction,
-    MyClass,
-  };
-}
-```
-
-- Keep this block at the end of the file, and keep it minimal: export only what tests need from that file.
-- Do not add any other Node compatibility code to production files — top-of-file guarded `require(...)` blocks, alias variables for globals, mixed runtime/module initialisation, or Node fallbacks. Expose GAS globals only in the test harness. Treat any such production code as a justified exception, not the default pattern.
-- If tests need older paths, aliases, or globals, fix the tests first, usually in `tests/setupGlobals.js` or the relevant test helper.
+Follow [Backend File and Folder Organisation](../../docs/developer/backend/backend-file-organisation.md#node-test-compatibility-boundary) for the production/Node testing boundary. Expose GAS globals only in the test harness.
 
 ### 5.2 Concatenation and load-order model
 
-- Backend files are effectively evaluated as one large script in GAS, so definition order matters.
-- Assume later files can see globals created by earlier files; do not assume the reverse.
-- When a file depends on a symbol defined elsewhere, preserve or introduce file ordering that guarantees that symbol already exists by the time the file is evaluated.
-- Numeric prefixes are load-order signposts and must remain stable unless the load order is intentionally being changed.
-
-Current common prefix meanings:
-
-- `00_*`: foundational runtime primitives/constants that must exist very early
-- `01_*`, `02_*`, `03_*`: ordered support files that define constants, defaults, validators, or helper values used by later files
-- `98_*`: primary class/module implementation that depends on earlier support files
-- `99_*`: globals or thin entry helpers that should load after the main implementation
-
-Rules:
-
-- Preserve existing numbering when editing files.
-- If you split a backend concern across multiple files, use numbering to make dependency order obvious.
-- Prefer references via already-defined globals in GAS-facing code rather than introducing module imports.
-- For tests, mirror that order in `tests/setupGlobals.js` by attaching required globals before loading dependent modules.
-- Do not rename numbered files casually; tests, build steps, and runtime ordering may rely on those names.
-- Keep `y_*` and `z_*` directories/files in their established relative order when adding new backend entry surfaces or controllers.
+Backend files are evaluated as one script, so definition order matters. Follow [Backend File and Folder Organisation](../../docs/developer/backend/backend-file-organisation.md#concatenation-and-load-order-model) for numbering and dependency-order rules, and mirror that order in `tests/setupGlobals.js` for tests.
 
 ## 6. Validation ownership and utilities
 
