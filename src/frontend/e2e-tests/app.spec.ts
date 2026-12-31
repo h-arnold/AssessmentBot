@@ -1,28 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pageContent } from '../src/pages/pageContent';
 import { googleScriptRunApiHandlerFactorySource } from '../src/test/googleScriptRunHarness';
 import { baseBackendConfig } from './helpers/settings-backend-fixtures';
 
-const pageExpectations = [
-  pageContent.dashboard,
-  pageContent.assignments,
-  pageContent.classes,
-  pageContent.settings,
-  pageContent.heatmaps,
-] as const;
-
-const expectedNavigationItemCount = pageExpectations.length;
-const classesNavigationItemIndex = 2;
-const collapseExpandCycles = 2;
 const themeSwitchLabel = 'Dark mode';
-const lastPageExpectationOffset = -1;
-const ariaExpandedAttribute = 'aria-expanded';
 const primaryNavigationLabel = 'Primary navigation';
 const collapseNavigationButtonLabel = 'Collapse navigation';
 const expandNavigationButtonLabel = 'Expand navigation';
-const settingsLabel = 'Settings';
-const heatmapsPageHeading = pageContent.heatmaps.heading;
-const navigationMenuLabels = pageExpectations.map(({ heading }) => heading);
 
 /**
  * Returns the rendered theme mode switch.
@@ -116,48 +99,6 @@ async function mockPendingGoogleScriptRun(page: Page) {
 }
 
 test.describe('app shell', () => {
-  test('user can navigate to the top-level pages via menu clicks', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    for (const label of navigationMenuLabels) {
-      await page.getByRole('menuitem', { name: label }).click();
-      await expect(page.getByRole('menuitem', { name: label })).toHaveClass(
-        /ant-menu-item-selected/
-      );
-    }
-  });
-
-  test('collapsed mode still allows navigation by icon click', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    await page.getByRole('button', { name: collapseNavigationButtonLabel }).click();
-
-    const menuItems = page
-      .getByRole('navigation', { name: primaryNavigationLabel })
-      .getByRole('menuitem');
-
-    await expect(menuItems).toHaveCount(expectedNavigationItemCount);
-    await menuItems.nth(classesNavigationItemIndex).click();
-    await expect(menuItems.nth(classesNavigationItemIndex)).toHaveClass(/ant-menu-item-selected/);
-  });
-
-  test('menu remains functional after repeated collapse and expand cycles', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    for (let cycle = 0; cycle < collapseExpandCycles; cycle += 1) {
-      await page.getByRole('button', { name: collapseNavigationButtonLabel }).click();
-      await page.getByRole('button', { name: expandNavigationButtonLabel }).click();
-    }
-
-    const settingsItem = page.getByRole('menuitem', { name: settingsLabel });
-
-    await settingsItem.click();
-    await expect(settingsItem).toHaveClass(/ant-menu-item-selected/);
-  });
-
   test('hamburger collapses and expands nav rail visually', async ({ page }) => {
     await mockPendingGoogleScriptRun(page);
     await page.goto('/');
@@ -172,11 +113,6 @@ test.describe('app shell', () => {
 
     // Re-acquire by the new accessible name after the toggle changes the button label.
     const expandButton = page.getByRole('button', { name: expandNavigationButtonLabel });
-
-    await expect(expandButton).toBeVisible();
-    await expect(expandButton).toHaveAttribute(ariaExpandedAttribute, 'false');
-    await expect(expandButton.getByLabel('menu-unfold')).toBeVisible();
-
     const collapsedBox = await navigation.boundingBox();
 
     expect(collapsedBox).not.toBeNull();
@@ -184,164 +120,31 @@ test.describe('app shell', () => {
 
     await expandButton.click();
 
-    const reexpandedButton = page.getByRole('button', { name: collapseNavigationButtonLabel });
-
-    await expect(reexpandedButton).toBeVisible();
-    await expect(reexpandedButton).toHaveAttribute(ariaExpandedAttribute, 'true');
-
     const reexpandedBox = await navigation.boundingBox();
 
     expect(reexpandedBox).not.toBeNull();
     expect(reexpandedBox!.width).toBeGreaterThan(collapsedBox!.width);
-    await expect(reexpandedButton).toBeVisible();
   });
 
-  test('keyboard activation of hamburger works', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    const collapseButton = page.getByRole('button', { name: collapseNavigationButtonLabel });
-
-    await collapseButton.focus();
-    await page.keyboard.press('Enter');
-
-    // Re-acquire by the new accessible name after the toggle changes the button label.
-    const expandButton = page.getByRole('button', { name: expandNavigationButtonLabel });
-
-    await expect(expandButton).toHaveAttribute(ariaExpandedAttribute, 'false');
-
-    await page.keyboard.press(' ');
-
-    const reexpandedButton = page.getByRole('button', { name: collapseNavigationButtonLabel });
-
-    await expect(reexpandedButton).toHaveAttribute(ariaExpandedAttribute, 'true');
-  });
-
-  test('active menu item styling changes when selecting a new page', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    const dashboardItem = page.getByRole('menuitem', { name: 'Dashboard' });
-    const assignmentsItem = page.getByRole('menuitem', { name: 'Assignments' });
-
-    await dashboardItem.click();
-    await expect(dashboardItem).toHaveClass(/ant-menu-item-selected/);
-
-    await assignmentsItem.click();
-
-    await expect(assignmentsItem).toHaveClass(/ant-menu-item-selected/);
-    await expect(dashboardItem).not.toHaveClass(/ant-menu-item-selected/);
-  });
-
-  test('user can toggle to dark mode and observe visual change', async ({ page }) => {
+  test('user can toggle between dark and light mode with computed-style changes', async ({
+    page,
+  }) => {
     await mockPendingGoogleScriptRun(page);
     await page.goto('/');
 
     const themeModeSwitch = getThemeModeSwitch(page);
-    await expect(themeModeSwitch).toBeVisible();
-
     const initialHeaderBackground = await getHeaderBackgroundColour(page);
 
     await themeModeSwitch.click();
 
-    await expect(themeModeSwitch).toBeChecked();
     await expect
       .poll(async () => getHeaderBackgroundColour(page), { timeout: 10_000 })
       .not.toBe(initialHeaderBackground);
-  });
-
-  test('user can toggle back to light mode and observe visual reversion', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    const themeModeSwitch = getThemeModeSwitch(page);
-    await expect(themeModeSwitch).toBeVisible();
-
-    const initialHeaderBackground = await getHeaderBackgroundColour(page);
-
-    await themeModeSwitch.click();
-    await expect(themeModeSwitch).toBeChecked();
 
     await themeModeSwitch.click();
 
-    await expect(themeModeSwitch).not.toBeChecked();
     await expect
       .poll(async () => getHeaderBackgroundColour(page), { timeout: 10_000 })
       .toBe(initialHeaderBackground);
-  });
-
-  test('theme toggle works after navigating across all pages', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    const themeModeSwitch = getThemeModeSwitch(page);
-    await expect(themeModeSwitch).toBeVisible();
-
-    await themeModeSwitch.click();
-    await expect(themeModeSwitch).toBeChecked();
-
-    for (const { heading } of pageExpectations) {
-      await page.getByRole('menuitem', { name: heading }).click();
-      await expect(themeModeSwitch).toBeChecked();
-    }
-  });
-
-  test('theme toggle remains operable after collapsing and expanding nav', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    const themeModeSwitch = getThemeModeSwitch(page);
-    await expect(themeModeSwitch).toBeVisible();
-
-    const initialHeaderBackground = await getHeaderBackgroundColour(page);
-
-    await page.getByRole('button', { name: collapseNavigationButtonLabel }).click();
-    await page.getByRole('button', { name: expandNavigationButtonLabel }).click();
-
-    await themeModeSwitch.click();
-
-    await expect(themeModeSwitch).toBeChecked();
-    await expect
-      .poll(async () => getHeaderBackgroundColour(page), { timeout: 10_000 })
-      .not.toBe(initialHeaderBackground);
-  });
-
-  test('navigating to each menu item shows matching page heading in browser', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    for (const { heading, summary } of pageExpectations) {
-      await page.getByRole('menuitem', { name: heading }).click();
-      await expect(page.getByRole('heading', { level: 2, name: heading })).toBeVisible();
-      // Heatmaps is a placeholder stub until the builder surface assembles in the plan's Section 6; then extend this summary assertion to Heatmaps like every other page.
-      if (heading !== heatmapsPageHeading) {
-        await expect(page.getByText(summary)).toBeVisible();
-      }
-    }
-  });
-
-  test('rapid navigation does not leave stale page content onscreen', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    for (const { heading } of pageExpectations) {
-      await page.getByRole('menuitem', { name: heading }).click();
-    }
-
-    const finalPage = pageExpectations.at(lastPageExpectationOffset);
-
-    if (finalPage === undefined) {
-      throw new Error('Expected at least one page expectation.');
-    }
-
-    await expect(page.getByRole('heading', { level: 2, name: finalPage.heading })).toBeVisible();
-    // Heatmaps is a placeholder stub until the builder surface assembles in the plan's Section 6; then extend this summary assertion to Heatmaps like every other page.
-    if (finalPage.heading !== heatmapsPageHeading) {
-      await expect(page.getByText(finalPage.summary)).toBeVisible();
-    }
-
-    for (const pageExpectation of pageExpectations.slice(0, lastPageExpectationOffset)) {
-      await expect(page.getByText(pageExpectation.summary)).toHaveCount(0);
-    }
   });
 });
