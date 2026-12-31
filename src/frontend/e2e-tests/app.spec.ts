@@ -3,8 +3,6 @@ import { pageContent } from '../src/pages/pageContent';
 import { googleScriptRunApiHandlerFactorySource } from '../src/test/googleScriptRunHarness';
 import { baseBackendConfig } from './helpers/settings-backend-fixtures';
 
-const breadcrumbNavigationName = 'Breadcrumb';
-const defaultNavigationLabel = 'Dashboard';
 const pageExpectations = [
   pageContent.dashboard,
   pageContent.assignments,
@@ -22,36 +20,9 @@ const ariaExpandedAttribute = 'aria-expanded';
 const primaryNavigationLabel = 'Primary navigation';
 const collapseNavigationButtonLabel = 'Collapse navigation';
 const expandNavigationButtonLabel = 'Expand navigation';
-const classesLabel = 'Classes';
 const settingsLabel = 'Settings';
 const heatmapsPageHeading = pageContent.heatmaps.heading;
 const navigationMenuLabels = pageExpectations.map(({ heading }) => heading);
-
-/**
- * Returns the rendered breadcrumb locator.
- *
- * @param {Page} page - The Playwright page under test.
- * @returns {Locator} The breadcrumb locator.
- */
-function getBreadcrumb(page: Page) {
-  return page.getByRole('navigation', { name: breadcrumbNavigationName });
-}
-
-/**
- * Asserts the visible breadcrumb labels.
- *
- * @param {Page} page - The Playwright page under test.
- * @param {string[]} labels - The expected breadcrumb labels.
- */
-async function expectBreadcrumbLabels(page: Page, labels: string[]) {
-  const breadcrumb = getBreadcrumb(page);
-
-  await expect(breadcrumb).toBeVisible();
-
-  for (const label of labels) {
-    await expect(breadcrumb).toContainText(label);
-  }
-}
 
 /**
  * Returns the rendered theme mode switch.
@@ -145,41 +116,6 @@ async function mockPendingGoogleScriptRun(page: Page) {
 }
 
 test.describe('app shell', () => {
-  test('breadcrumb visible and readable on each page', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    await expectBreadcrumbLabels(page, [defaultNavigationLabel]);
-
-    for (const { heading } of pageExpectations) {
-      await page.getByRole('menuitem', { name: heading }).click();
-      await expectBreadcrumbLabels(page, [heading]);
-    }
-  });
-
-  test('breadcrumb updates after menu navigation in real browser', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    for (const heading of ['Assignments', settingsLabel, 'Dashboard']) {
-      await page.getByRole('menuitem', { name: heading }).click();
-      await expectBreadcrumbLabels(page, [heading]);
-    }
-  });
-
-  test('breadcrumb remains correct after collapse and expand and then navigation', async ({
-    page,
-  }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    await page.getByRole('button', { name: collapseNavigationButtonLabel }).click();
-    await page.getByRole('button', { name: expandNavigationButtonLabel }).click();
-
-    await page.getByRole('menuitem', { name: settingsLabel }).click();
-    await expectBreadcrumbLabels(page, [settingsLabel]);
-  });
-
   test('user can navigate to the top-level pages via menu clicks', async ({ page }) => {
     await mockPendingGoogleScriptRun(page);
     await page.goto('/');
@@ -220,50 +156,6 @@ test.describe('app shell', () => {
 
     await settingsItem.click();
     await expect(settingsItem).toHaveClass(/ant-menu-item-selected/);
-  });
-
-  test('settings tabs switch visible panels in the browser', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    await page.getByRole('menuitem', { name: settingsLabel }).click();
-
-    const classesTab = page.getByRole('tab', { name: classesLabel });
-    const backendSettingsTab = page.getByRole('tab', { name: 'Backend settings' });
-
-    await expect(classesTab).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('region', { name: 'Classes management panel' })).toBeVisible();
-
-    // Wait for the backend settings tab to be ready before clicking
-    await expect(backendSettingsTab).toBeVisible();
-    await expect(backendSettingsTab).toBeEnabled();
-    await backendSettingsTab.click();
-
-    await expect(backendSettingsTab).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('region', { name: 'Backend settings panel' })).toBeVisible();
-  });
-
-  test('Settings page still contains Classes tab after new top-level Classes page is added', async ({
-    page,
-  }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    await page.getByRole('menuitem', { name: settingsLabel }).click();
-
-    const classesTab = page.getByRole('tab', { name: classesLabel });
-    await expect(classesTab).toBeVisible();
-    await expect(classesTab).toHaveAttribute('aria-selected', 'true');
-  });
-
-  test('shows shell on initial load', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    await expect(page.getByRole('banner')).toBeVisible();
-    await expect(page.getByRole('navigation', { name: primaryNavigationLabel })).toBeVisible();
-    await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.getByRole('button', { name: collapseNavigationButtonLabel })).toBeVisible();
   });
 
   test('hamburger collapses and expands nav rail visually', async ({ page }) => {
@@ -424,25 +316,6 @@ test.describe('app shell', () => {
       // Heatmaps is a placeholder stub until the builder surface assembles in the plan's Section 6; then extend this summary assertion to Heatmaps like every other page.
       if (heading !== heatmapsPageHeading) {
         await expect(page.getByText(summary)).toBeVisible();
-      }
-    }
-  });
-
-  test('placeholder text for each page is visible and unique', async ({ page }) => {
-    await mockPendingGoogleScriptRun(page);
-    await page.goto('/');
-
-    for (const { heading, summary } of pageExpectations) {
-      await page.getByRole('menuitem', { name: heading }).click();
-      // Heatmaps is a placeholder stub until the builder surface assembles in the plan's Section 6; then extend this summary assertion to Heatmaps like every other page.
-      if (heading !== heatmapsPageHeading) {
-        await expect(page.getByText(summary)).toBeVisible();
-      }
-
-      for (const otherPage of pageExpectations) {
-        if (otherPage.heading !== heading) {
-          await expect(page.getByText(otherPage.summary)).toHaveCount(0);
-        }
       }
     }
   });

@@ -1752,10 +1752,10 @@
     "semantic_hash": "77503eabf259f0108faa6a4e1b65bedd"
   },
   "src/frontend/e2e-tests/app.spec.ts": {
-    "mtime": 1798667740.5901563,
-    "seen": 1798668410.874857,
-    "ast_hash": "2633912bfa70f0d3760bdbcf2b5d7f44",
-    "semantic_hash": "2633912bfa70f0d3760bdbcf2b5d7f44"
+    "mtime": 1798691435.1572332,
+    "seen": 1798691968.8675756,
+    "ast_hash": "9f372afd8ccc3e8b92c15844d4f366b0",
+    "semantic_hash": ""
   },
   "src/frontend/e2e-tests/assessment-error-merged-previews.spec.ts": {
     "mtime": 1798667740.5901563,
@@ -2250,9 +2250,9 @@
     "semantic_hash": "4051fdf9dc53db9716f1f5818a1e9212"
   },
   "src/frontend/src/App/App.navigation.spec.tsx": {
-    "mtime": 1798683336.2364008,
-    "seen": 1798685124.6449838,
-    "ast_hash": "4ea5bc4c570d291e269a08f57aabd556",
+    "mtime": 1798691307.613833,
+    "seen": 1798691968.867733,
+    "ast_hash": "c0b3a164b9dcc4ea808095214ccd29c8",
     "semantic_hash": ""
   },
   "src/frontend/src/App/App.shell.spec.tsx": {

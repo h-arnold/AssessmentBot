@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { pageContent } from '../pages/pageContent';
 import {
@@ -25,6 +26,16 @@ const expectedNavigationLabels = [
 const noBreadcrumbLabelPosition = -1;
 const breadcrumbNavigationName = 'Breadcrumb';
 const repeatedCollapseExpandCycles = 3;
+// Expected accessible names stay independent of pageContent so copy drift fails in this suite.
+const pageHeadingNames: Record<AppNavigationKey, string> = {
+  dashboard: 'Dashboard',
+  assignments: 'Assignments',
+  classes: 'Classes',
+  heatmaps: 'Heatmaps',
+  settings: 'Settings',
+};
+const rapidNavigationSequenceKeys: AppNavigationKey[] = ['assignments', 'classes', 'settings'];
+const previousPageKeys: AppNavigationKey[] = ['dashboard', 'assignments', 'classes', 'settings'];
 
 /**
  * Returns the rendered breadcrumb landmark.
@@ -323,6 +334,37 @@ describe('App navigation', () => {
     expectBreadcrumbLabels([getNavigationLabel('settings')]);
     expect(breadcrumb).not.toHaveTextContent(getNavigationLabel('assignments'));
     expect(breadcrumb).not.toHaveTextContent(getNavigationLabel('classes'));
+  });
+
+  it('no stale page headings in main after rapid navigation ending on Heatmaps', async () => {
+    installResolvedWarmupApiHandlerMock();
+
+    await renderReadyApp();
+
+    const user = userEvent.setup();
+    const navigation = screen.getByRole('navigation', { name: primaryNavigationLabel });
+
+    // Guard: the default page rendered real content, so the absence checks below are meaningful.
+    expect(
+      within(screen.getByRole('main')).getByRole('heading', { name: pageHeadingNames.dashboard })
+    ).toBeInTheDocument();
+
+    for (const key of rapidNavigationSequenceKeys) {
+      await user.click(within(navigation).getByRole('menuitem', { name: pageHeadingNames[key] }));
+    }
+
+    // Heatmaps leg.
+    await user.click(within(navigation).getByRole('menuitem', { name: pageHeadingNames.heatmaps }));
+
+    const mainRegion = screen.getByRole('main');
+
+    expect(
+      await within(mainRegion).findByRole('heading', { name: pageHeadingNames.heatmaps })
+    ).toBeInTheDocument();
+
+    for (const key of previousPageKeys) {
+      expect(within(mainRegion).queryByRole('heading', { name: pageHeadingNames[key] })).toBeNull();
+    }
   });
 
   it('prevents stale breadcrumb class-name crumb on non-class pages', () => {
