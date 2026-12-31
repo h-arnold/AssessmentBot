@@ -2123,12 +2123,6 @@
     "ast_hash": "52b3aa87e9154ad208488df390553cfa",
     "semantic_hash": ""
   },
-  "src/frontend/e2e-tests/reference-data-modal-scaffold.spec.ts": {
-    "mtime": 1798667740.5981565,
-    "seen": 1798668410.8749669,
-    "ast_hash": "2f6b9410913858e6d538c57925cc1645",
-    "semantic_hash": "2f6b9410913858e6d538c57925cc1645"
-  },
   "src/frontend/e2e-tests/select-with-add-new-workflow.spec.ts": {
     "mtime": 1798667740.5981565,
     "seen": 1798668410.8749685,

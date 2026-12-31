@@ -4,7 +4,6 @@ import {
   CLASS_PARTIALS_FOR_EMPTY_PANEL,
   MIXED_ORDER_CLASS_PARTIALS,
   MIXED_ORDER_YEAR_GROUPS,
-  SINGLE_YEAR_GROUP,
   YEAR_GROUPS_WITH_EMPTY,
   toPlainClassPartials,
 } from '@/test/classes/classesPageTestHelpers';
@@ -146,19 +145,6 @@ export function createClassesEmptyPanelScenario(): RuntimeScenario {
     classPartials: toPlainClassPartials(CLASS_PARTIALS_FOR_EMPTY_PANEL),
     yearGroups: YEAR_GROUPS_WITH_EMPTY,
   });
-}
-
-/**
- * Creates a runtime scenario for class-card ordering tests
- * (alphabetical order or tie-break order).
- *
- * @param {Array<Record<string, unknown>>} classPartials - Plain class partials to use.
- * @returns {RuntimeScenario} Runtime scenario.
- */
-export function createClassesOrderScenario(
-  classPartials: Array<Record<string, unknown>>
-): RuntimeScenario {
-  return createClassesScenario({ classPartials, yearGroups: SINGLE_YEAR_GROUP });
 }
 
 /**
@@ -329,40 +315,4 @@ export async function expectBreadcrumbLabels(page: Page, labels: string[]): Prom
   for (const label of labels) {
     await expect(breadcrumb).toContainText(label);
   }
-}
-
-// ============================================================================
-// Button State Assertion Helpers
-// ============================================================================
-
-/**
- * Asserts that every card has View (enabled) and Assess Task (enabled) buttons.
- * Edit buttons must be absent.
- *
- * Replaces the earlier assertAllViewEditButtonsDisabled to reflect the
- * Edit → Assess Task button replacement in Section 4, and the View button
- * enablement in Section 8 (Shell integration).
- *
- * @param {Page} page - The Playwright page under test.
- * @returns {Promise<void>}
- */
-export async function assertCardButtonStates(page: Page): Promise<void> {
-  // View buttons: exist, are enabled
-  const allViewButtons = await page.getByRole('button', { name: /view/i }).all();
-  for (const viewButton of allViewButtons) {
-    await expect(viewButton).toBeVisible();
-    await expect(viewButton).toBeEnabled();
-  }
-
-  // Assess Task buttons: exist, are enabled, have aria-label
-  const allAssessTaskButtons = await page.getByRole('button', { name: 'Assess Task' }).all();
-  for (const assessButton of allAssessTaskButtons) {
-    await expect(assessButton).toBeVisible();
-    await expect(assessButton).toBeEnabled();
-    await expect(assessButton).toHaveAttribute('aria-label', 'Assess Task');
-  }
-
-  // Edit buttons: must be absent
-  const allEditButtons = await page.getByRole('button', { name: /edit/i }).all();
-  expect(allEditButtons).toHaveLength(0);
 }

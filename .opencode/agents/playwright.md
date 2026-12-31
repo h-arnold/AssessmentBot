@@ -313,7 +313,7 @@ Extend the existing harness in `src/frontend/e2e-tests/classes-crud.harness.spec
 
 ### 5.10 Fixture Serialisation
 
-Use `toPlainClassPartials(classPartials)` for JSON serialisation in `addInitScript` scenarios. Use `createClassesOrderScenario(classPartials)` for ordering tests.
+Use `toPlainClassPartials(classPartials)` for JSON serialisation in `addInitScript` scenarios. Card ordering and tie-breaking belong to the Vitest suites `src/frontend/src/pages/ClassesPage.cards.spec.tsx` and `src/frontend/src/pages/classesPageModel.sorting.spec.ts` rather than new Playwright copies.
 
 ## 6. Playwright Best Practices (Mandatory)
 
