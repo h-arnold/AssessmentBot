@@ -62,27 +62,6 @@ async function openComboboxAndClickAddNew(
 }
 
 /**
- * Opens a combobox by name and verifies the 'Add new' option exists.
- *
- * @param {Page} page - The Playwright page object.
- * @param {string} comboboxName - The name of the combobox to open.
- * @param {string} addNewOptionName - The name of the 'Add new' option to verify.
- * @returns {Promise<void>}
- */
-async function verifyAddNewOptionExists(
-  page: Page,
-  comboboxName: string,
-  addNewOptionName: string
-): Promise<void> {
-  const combobox = page.getByRole('combobox', { name: comboboxName });
-  await expect(combobox).toBeVisible();
-  await expect(combobox).toBeEnabled();
-  await combobox.click();
-
-  await expect(page.getByRole('option', { name: addNewOptionName })).toBeVisible();
-}
-
-/**
  * Confirms that the selected label (or initial placeholder) remains visible in the create form.
  *
  * @param {Page} page - The Playwright page object.
@@ -177,16 +156,6 @@ test.describe('SelectWithAddNew Workflow', () => {
 
     // Verify the Create ABClass button is now enabled
     await expect(page.getByRole('button', { name: 'Create ABClass' })).toBeEnabled();
-  });
-
-  test('Cohort Select has Add new option', async ({ page }) => {
-    await openBulkCreateModal(page);
-    await verifyAddNewOptionExists(page, 'Cohort', 'Add new cohort');
-  });
-
-  test('Year Group Select has Add new option', async ({ page }) => {
-    await openBulkCreateModal(page);
-    await verifyAddNewOptionExists(page, 'Year group', 'Add new year group');
   });
 
   test('Clicking Add new cohort opens Manage Cohorts modal', async ({ page }) => {
