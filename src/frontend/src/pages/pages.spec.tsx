@@ -1,9 +1,6 @@
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  type AppNavigationKey,
-  renderNavigationPage,
-} from '../navigation/appNavigation';
+import { type AppNavigationKey, renderNavigationPage } from '../navigation/appNavigation';
 import {
   ApplicationAccessContext,
   type ApplicationAccessContextValue,
@@ -19,16 +16,15 @@ const settingsPageAccessContext: ApplicationAccessContextValue = {
   email: 'user@example.com',
 };
 
-const { getABClassPartialsMock, getCohortsMock, getGoogleClassroomsMock, getYearGroupsMock } = vi.hoisted(
-  () => {
+const { getABClassPartialsMock, getCohortsMock, getGoogleClassroomsMock, getYearGroupsMock } =
+  vi.hoisted(() => {
     return {
       getABClassPartialsMock: vi.fn(),
       getCohortsMock: vi.fn(),
       getGoogleClassroomsMock: vi.fn(),
       getYearGroupsMock: vi.fn(),
     };
-  }
-);
+  });
 
 vi.mock('../features/settings/backend/BackendSettingsPanel', () => {
   return {
@@ -120,6 +116,26 @@ describe('page components', () => {
       expect(screen.getByText(summary)).toBeInTheDocument();
     }
   );
+
+  it('loads the classes datasets through their own services without the legacy classrooms method', async () => {
+    getABClassPartialsMock.mockClear();
+    getGoogleClassroomsMock.mockClear();
+    getYearGroupsMock.mockClear();
+
+    renderWithFrontendProviders(
+      <ApplicationAccessContext.Provider value={settingsPageAccessContext}>
+        {renderNavigationPage('classes')}
+      </ApplicationAccessContext.Provider>
+    );
+
+    // Observable wiring: the page renders the datasets its own queries load.
+    expect(await screen.findByRole('heading', { level: 3, name: /year 10/i })).toBeInTheDocument();
+    expect(await screen.findByRole('article', { name: /year 10 maths/i })).toBeInTheDocument();
+
+    expect(getABClassPartialsMock).toHaveBeenCalled();
+    expect(getYearGroupsMock).toHaveBeenCalled();
+    expect(getGoogleClassroomsMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('heatmaps page copy and composition', () => {

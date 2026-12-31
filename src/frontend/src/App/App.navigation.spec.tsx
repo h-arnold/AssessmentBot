@@ -9,6 +9,7 @@ import {
 } from '../navigation/appNavigation';
 import {
   collapseNavigationButtonLabel,
+  expandNavigationButtonLabel,
   installResolvedWarmupApiHandlerMock,
   primaryNavigationLabel,
   renderReadyApp,
@@ -23,6 +24,7 @@ const expectedNavigationLabels = [
 ] as const;
 const noBreadcrumbLabelPosition = -1;
 const breadcrumbNavigationName = 'Breadcrumb';
+const repeatedCollapseExpandCycles = 3;
 
 /**
  * Returns the rendered breadcrumb landmark.
@@ -96,6 +98,66 @@ describe('App navigation', () => {
     for (const item of menuItems) {
       expect(item.querySelector('.app-navigation-icon')).not.toBeNull();
     }
+  });
+
+  it('keeps navigation and breadcrumb correct after repeated collapse and expand cycles', async () => {
+    installResolvedWarmupApiHandlerMock();
+
+    await renderReadyApp();
+
+    const navigation = screen.getByRole('navigation', { name: primaryNavigationLabel });
+
+    for (let cycle = 0; cycle < repeatedCollapseExpandCycles; cycle += 1) {
+      act(() => {
+        fireEvent.click(screen.getByRole('button', { name: collapseNavigationButtonLabel }));
+      });
+      act(() => {
+        fireEvent.click(screen.getByRole('button', { name: expandNavigationButtonLabel }));
+      });
+    }
+
+    const settingsLabel = getNavigationLabel('settings');
+
+    act(() => {
+      fireEvent.click(within(navigation).getByRole('menuitem', { name: settingsLabel }));
+    });
+
+    expectBreadcrumbLabels([settingsLabel]);
+  });
+
+  it('navigates from the collapsed rail and updates the breadcrumb', async () => {
+    installResolvedWarmupApiHandlerMock();
+
+    await renderReadyApp();
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: collapseNavigationButtonLabel }));
+    });
+
+    const navigation = screen.getByRole('navigation', { name: primaryNavigationLabel });
+    const classesLabel = getNavigationLabel('classes');
+
+    act(() => {
+      fireEvent.click(within(navigation).getByRole('menuitem', { name: classesLabel }));
+    });
+
+    expectBreadcrumbLabels([classesLabel]);
+  });
+
+  it('shows the Heatmaps page heading in the main region after menu navigation', async () => {
+    installResolvedWarmupApiHandlerMock();
+
+    await renderReadyApp();
+
+    const navigation = screen.getByRole('navigation', { name: primaryNavigationLabel });
+
+    act(() => {
+      fireEvent.click(within(navigation).getByRole('menuitem', { name: 'Heatmaps' }));
+    });
+
+    expect(
+      await within(screen.getByRole('main')).findByRole('heading', { level: 2, name: 'Heatmaps' })
+    ).toBeInTheDocument();
   });
 
   it('clicking each menu item updates selected key in component state', async () => {

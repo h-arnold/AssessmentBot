@@ -1,5 +1,6 @@
 import '@/test/classes/ClassesPage.mockSetup';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -197,5 +198,40 @@ describe('Year-group collapse behaviour', () => {
     assertPanelContainsClass(/year 10/i, /mathematics 10a/i);
     assertPanelContainsClass(/year 11/i, /mathematics 11a/i);
     assertPanelContainsClass(/year 9/i, /science 9/i);
+  });
+
+  it('toggles each year-group panel header with Enter from the keyboard', async () => {
+    renderClassesPage({
+      classPartials: MIXED_ORDER_CLASS_PARTIALS,
+      yearGroups: MIXED_ORDER_YEAR_GROUPS,
+    });
+
+    const user = userEvent.setup();
+    const panelLabelPatterns = [/year 9/i, /year 10/i, /year 11/i];
+
+    for (const labelPattern of panelLabelPatterns) {
+      const wasInitiallyExpanded =
+        screen.getByRole('button', { name: labelPattern }).getAttribute('aria-expanded') === 'true';
+
+      screen.getByRole('button', { name: labelPattern }).focus();
+      await user.keyboard('{Enter}');
+
+      assertPanelHeaderExpanded(labelPattern, !wasInitiallyExpanded);
+
+      if (!wasInitiallyExpanded) {
+        // Newly expanded: the header button owns a region named after it.
+        expect(await screen.findByRole('region', { name: labelPattern })).toBeInTheDocument();
+      }
+
+      screen.getByRole('button', { name: labelPattern }).focus();
+      await user.keyboard('{Enter}');
+
+      assertPanelHeaderExpanded(labelPattern, wasInitiallyExpanded);
+
+      if (wasInitiallyExpanded) {
+        // Re-expanded after a keyboard round-trip: the header/region association holds.
+        expect(await screen.findByRole('region', { name: labelPattern })).toBeInTheDocument();
+      }
+    }
   });
 });

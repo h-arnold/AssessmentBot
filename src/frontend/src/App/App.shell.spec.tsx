@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import appStyles from '../index.css?raw';
 import { appBreadcrumbBaseLabel, getNavigationLabel } from '../navigation/appNavigation';
@@ -78,6 +79,27 @@ describe('App shell', () => {
       'aria-expanded',
       'false'
     );
+  });
+
+  it('activates the navigation toggle from the keyboard', async () => {
+    installResolvedWarmupApiHandlerMock();
+
+    await renderReadyApp();
+
+    const user = userEvent.setup();
+    const collapseButton = screen.getByRole('button', { name: collapseNavigationButtonLabel });
+
+    collapseButton.focus();
+    await user.keyboard('{Enter}');
+
+    const expandButton = screen.getByRole('button', { name: expandNavigationButtonLabel });
+    expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+
+    expandButton.focus();
+    await user.keyboard(' ');
+
+    const reexpandedButton = screen.getByRole('button', { name: collapseNavigationButtonLabel });
+    expect(reexpandedButton).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('does not regress existing auth card mounting path', async () => {
