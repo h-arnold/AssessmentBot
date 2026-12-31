@@ -40,31 +40,14 @@ The generic test-level and browser-only rules are owned by [Test levels and the 
 
 ### Example split for shell/navigation work
 
-- **Vitest examples (invisible behaviour):**
-  - selected menu key updates when a nav item is triggered
-  - breadcrumb model derives labels from shared nav metadata
-  - theme toggle flips algorithm state in `ConfigProvider`
-- **Playwright examples (visible behaviour):**
-  - user can click nav items and sees page headings update
-  - user sees sidenav collapse/expand after activating hamburger control
-  - user sees light/dark mode switch reflected in the rendered UI
-  - user sees motion disabled or minimal when reduced-motion preference is active
-
-### Example split for the task-preview source link
-
-The source link's duplicated interaction coverage belongs in the layer that exercises it.
-
-- **Vitest owns the keyboard and focus-readiness matrix.** `TaskMetricPreviewCell.focus.spec.tsx`, `TaskMetricPreviewCell.focusSession.spec.tsx` and `TaskMetricPreviewCell.openChange.spec.tsx` render the real portal and preview card.
-- **Playwright owns the browser-visible behaviour.** `task-preview-source-link.spec.ts`, `task-preview-source-link.states.spec.ts` and `task-preview-source-link.visual.spec.ts` cover the tooltip, outgoing editor URL, navigation, source-URL boundaries, unavailable-source rendering and measured layout.
-
-### Example split for error-aware task previews
-
-The preview's error states split the same way.
-
-- **Vitest owns the state matrix.** `TaskPreviewCard.errors.spec.tsx`, `TaskMetricPreviewContent.spec.tsx`, `assembleTaskPreviewData.errors.spec.ts`, `assembleMergedPreviewData.errors.spec.ts`, `heatmapsPreviewQueries.spec.ts`, `buildCellPreviewLookup.errors.spec.ts` and `useHeatmapsPageData.knownErrorPreview.spec.ts` cover card source-region states, body decisions, derivation precedence and the hook-level known-error material.
-- **Playwright owns the browser journeys.** `assessment-error-previews.spec.ts`, `assessment-error-merged-previews.spec.ts` and `legacy-assignment-results.spec.ts` cover the embedded, standalone and legacy read surfaces. See [Shared Helpers and Imports](frontend-playwright-e2e.md#shared-helpers-and-imports) for the assessment-error preview journeys and their shared helpers.
-
-Keep the state matrix in Vitest and the browser journeys in Playwright; a browser journey must not drive weakened unit assertions.
+- **Vitest owns:**
+  - navigation headings and page-heading updates when a nav item is triggered
+  - hamburger state and keyboard behaviour for sidenav collapse/expand
+  - theme algorithm and state in `ConfigProvider`
+  - selected menu key updates and breadcrumb label derivation from shared nav metadata
+- **Playwright retains only:**
+  - measured nav-rail bounding-box widths in `app.spec.ts` (`hamburger collapses and expands nav rail visually`)
+  - one merged real-Chromium computed-style theme round-trip in `app.spec.ts` (dark-mode toggle and toggle-back behaviour)
 
 ### Example split for the Select Add new command
 
@@ -75,6 +58,18 @@ Keep the state matrix in Vitest and the browser journeys in Playwright; a browse
 
 Keep mocks, fixed sleeps, timer advances and weakened retries out of these specs. A delayed assertion is a defect to diagnose.
 
+Keep the state matrix in Vitest and the browser journeys in Playwright; a browser journey must not drive weakened unit assertions.
+
+### Tests of record for disputed E2E areas
+
+| Area                              | Test of record                                                                                                                                                                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth gate                         | The policy-table Auth-gate journey in `auth-status.spec.ts` (`shows a loading status region while authorisation is still loading`)                                                                                                                   |
+| Source-link navigation            | One merged real new-tab journey in `task-preview-source-link.spec.ts` (pointer and keyboard activation)                                                                                                                                              |
+| Assessment-error portal Tab order | The single native portal Tab-order proof in `assessment-error-merged-previews.spec.ts` (`keeps Tab untrapped while a preview is open`)                                                                                                               |
+| Assessment-error narrow viewport  | The measured narrow-viewport geometry test in `assessment-error-merged-previews.spec.ts` (`wraps the unavailable-source copy at a narrow viewport without colour-only errors`)                                                                       |
+| Multi-class selection-to-merge    | No E2E test of record; owned in Vitest by `useHeatmapsClassQueries.spec.tsx`, `useHeatmapsPageData.multiClass.spec.ts`, `TaskHeatmapTable.merged.multiClass.spec.tsx`, `HeatmapSelectionBar.spec.tsx` and `heatmapAdapter.merged.multiClass.spec.ts` |
+
 ## Test naming and traceability
 
 Name frontend tests after the behaviour, component, hook, or service they verify.
@@ -83,219 +78,47 @@ Avoid temporary planning labels in test names and helpers. In particular, do not
 
 Prefer names such as `getBackendConfig rejects malformed payloads` or `Configuration service calls callApi with the backend method name` over names that refer only to a planning document.
 
-When frontend work depends on backend configuration transport behaviour, keep the layers separate:
+When frontend work depends on backend transport behaviour, keep the layers separate:
 
-- frontend service validation and `callApi` usage belong in `src/frontend/src/services/backendConfiguration/backendConfigurationService.spec.ts`
-- dedicated backend configuration transport coverage belongs in `tests/api/backendConfigApi.test.js`
-- broader backend dispatcher coverage lives in `tests/api/apiHandler/` (dispatcher-\*.test.js files) and `tests/api/apiHandlerLocking.test.js`
+- frontend service validation and `callApi` usage live beside the service under `src/frontend/src/services/**`
+- schema-contract coverage lives beside the schema in `*.zod.spec.ts` files
+- dedicated backend transport coverage lives under `tests/api/` and `tests/backend-api/`
+- backend dispatcher coverage lives under `tests/api/apiHandler/`
+- frontend/backend acceptance parity suites live under `tests/synthetic-analysis/`; they compare both sides independently without importing each other's selectors, and they are the only place both sides meet. Frontend production code must never import backend modules
 
-For assignment-definition transport work, keep the same split:
+Within these suites, mock only the transport boundary (`callApi`) and retain the real request schemas and `parseApiResponse`; never replace `parseApiResponse` with an always-successful stub that could hide field loss. Parameterised registrations must execute every row, not merely type-check. Never replace an explicit `null` with a fixture fallback, and clone frozen canonical fixture selectors (for example with `cloneMetadata`) before any deliberate mutation.
 
-- frontend service validation and `callApi` usage belong in `src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartialsService.spec.ts`
-- frontend schema-contract coverage belongs in `src/frontend/src/services/assignmentDefinition/assignmentDefinitionPartials.zod.spec.ts`
-- dedicated backend transport coverage belongs in `tests/backend-api/assignmentDefinitionPartials.transport.test.js` and `tests/api/assignmentDefinitionDeleteApi.test.js`
-
-For ABClass metadata contract work, keep the same split:
-
-- frontend schema coverage belongs in `src/frontend/src/services/abClass/abClassMetadata.zod.spec.ts`, using the frozen canonical selectors in `src/frontend/src/test/abClass/abClassMetadataFixtures.ts` (clone with `cloneMetadata` before any deliberate mutation)
-- frontend/backend acceptance parity belongs in `tests/synthetic-analysis/syntheticABClassMetadataFrontendParity.test.ts`, which generates the analysis graph directly by profile, imports the real backend `ABClassMetadata.validateMetadata` test-locally, and compares backend and frontend acceptance across generated snapshots plus strict raw-object, score, identifier and timestamp boundary probes. The parity suite does not import the frontend selectors; the two suites cover the same contract independently.
-- generator and raw-validator coverage belongs in `tests/synthetic-analysis/syntheticABClassMetadataGeneratorValidator.test.ts`: deterministic five-field generation plus raw-validator acceptance of legacy and current shapes and rejection of malformed nested fields. The parity suite compares acceptance across both sides; this suite pins the generator and raw validator directly.
-- five-field dispatcher read/write round-trip coverage belongs in `tests/synthetic-analysis/syntheticABClassMetadataRoundTrip.test.ts` (see [Post-analysis metadata browser and Node integration coverage](#post-analysis-metadata-browser-and-node-integration-coverage)). Keep these suites split by responsibility rather than merging them.
-- backend transport coverage belongs in `tests/api/apiHandler/abclassMetadata*.test.js` and `tests/api/abclassMetadataApi.test.js`
-
-Class-read metadata adoption is covered by responsibility:
-
-- class-read schema suites: `classDetailService.zod.full.spec.ts`, `.submissions.spec.ts`, `.definitions.spec.ts` and `.metadataIntegration.spec.ts`, sharing wire fixtures in `src/frontend/src/test/abClass/classDetailSchemaFixtures.ts`. `metadataIntegration` owns required-nullable retention, missing/malformed rejection, unrelated-field stripping and unchanged-analysis assertions.
-- service wrappers: `classDetailService.spec.ts` and `classPartialsService.spec.ts` parse real metadata-bearing responses; do not replace `parseApiResponse` with an always-successful stub that could hide field loss.
-- cross-read service contract: `src/frontend/src/services/googleClassrooms/classReadServices.metadata.spec.ts` mocks only `callApi`, retaining the real `parseApiResponse` and response schemas. It compares detached full/partial metadata across all three canonical profiles, rejects missing/undefined/malformed metadata with method-specific diagnostics, preserves unrelated-field stripping and distinguishes not-found null, metadata null and empty lists. Transport failures preserve the original `ApiTransportError` identity, code, request correlation and retryability without being relabelled as parser failures.
-- grouped ClassesPage model suites: `classesPageModel.base.spec.ts`, `.sorting.spec.ts` and `.validation.spec.ts`, sharing `classesPageModelTestSupport.ts`.
-- ClassesPage component suites: `ClassesPage.spec.tsx` owns loading, trust, recovery and empty states; `.grouping.spec.tsx`, `.cards.spec.tsx`, `.refresh.spec.tsx` and `.shell.spec.tsx` own their named responsibilities. Shared registration lives in `ClassesPage.mockSetup.ts`, typed mock handles/reset in `classesPageComponentTestSetup.ts`, and independent readiness/failure/trust fixtures in `classesPageWarmupFixtures.ts` (all under `src/frontend/src/test/classes/`). Import registration before mocked consumers; keep the refresh-only React Query override local to its suite.
-- heatmap projection suites: `heatmapAdapter.spec.ts` and `heatmapAdapter.weighting.spec.ts`, sharing `heatmapAdapterTestSetup.ts`.
-
-Frontend production code must never import backend modules for this contract; the Node parity suite is the only place both sides meet.
-
-ABClass mutation tests keep admission and response parsing real:
-
-- `services/abClass/abClassMutations.zod.spec.ts` covers required non-null string cohort/year-group keys for upsert (null rejects), optional nullable update keys, safe identifiers/course lengths, all protected fields, own undefined (including mixed valid edits), and omitted/null/whole-replacement metadata for both mutations. Nested patches reject; parsed snapshots detach from caller input.
-- `services/abClass/abClassMutationService.spec.ts` mocks only `callApi`, retaining the actual queue, request schemas and `parseApiResponse`.
-- Shared canonical request/response factories live in `src/test/abClass/abClassMutationFixtures.ts`. Upsert configuration selects committed `small` class-0 with both keys non-null; response selection is independent and may retain nullable configuration keys. Complete replacements use shared canonical metadata; keep deliberate invalid/boundary probes local. Parameterised registrations must execute every row, not merely type-check. Test upsert null-key rejection before enqueue/network separately from update null-key preservation and omission; never replace an explicit null with a fixture fallback.
-
-Queued wrappers must not be awaited inside an active same-lane reservation. Test
-reserved-slot writers with direct `callApi` execution and the shared schemas/parser,
-not a nested queued wrapper that would deadlock.
+Queued wrappers must not be awaited inside an active same-lane reservation. Test reserved-slot writers with direct `callApi` execution and the shared schemas and parser, not a nested queued wrapper that would deadlock.
 
 ### Metadata refresh task and writer tests
 
-The task/writer coverage is split across these suites:
+Metadata refresh suites share support from `src/test/abClass/` (`metadataRefreshFixtures.ts`, `metadataRefreshTransport.ts`, `metadataEvidenceOracle.ts`). Transport support uses the shared GAS harness with the real transport, schemas and queue; it is not real backend dispatcher coverage. The numeric oracle reads assessment evidence and live weights independently of production calculation and projection; supplied metadata scores are never an oracle.
 
-- `services/dataAnalysis/postAnalysis/metadataProjection.freshness.spec.ts` and
-  `metadataProjection.merge.spec.ts`: timestamp gate, exact score/marker mapping,
-  detached stable rolling merge and instance IDs.
-- `services/dataAnalysis/postAnalysis/refreshABClassMetadata.spec.ts`: cheap
-  cached no-ops before queue/network/calculation/clock and timestamp-driven refresh.
-- `services/abClass/abClassMetadataService.{calculation,queue,failure,evidence}.spec.ts`:
-  fresh-read ordering/recheck, full standard-weight scope, isolated target,
-  request/response validation, interleaved owners, failure identity/lane release
-  and independent raw-assessment numeric expectations.
-- `services/abClass/abClassMetadataService.summaryConsumption.spec.ts`: the writer
-  consumes one `ClassSummary`, with target and recent-assignment selection,
-  five-field request mapping, clear-on-null and whole replacement.
-
-Shared support is in `src/test/abClass/metadataRefreshFixtures.ts`,
-`metadataRefreshTransport.ts` and `metadataEvidenceOracle.ts`. Transport support
-uses the shared GAS harness with the real transport, schemas and queue; it is not
-real backend dispatcher coverage. The numeric oracle reads assessment evidence
-and live weights independently of production calculation/projection; supplied
-metadata scores are never an oracle. Other scope/projection assertions also use
-the real analyser, so do not present those alone as independent arithmetic proof.
-
-Class-summary analysis and schema coverage sits beside its subject:
-
-- `services/dataAnalysis/classSummaryAnalyser.spec.ts`: composition with `AveragingAnalyser`,
-  absolute-mode all-tasks pinning, disjoint top/bottom ranking, tie-break and per-assignment
-  score alignment.
-- `services/dataAnalysis/classSummaryAnalyser.boundary.spec.ts`: local boundary fixtures,
-  baseline unavailability and error propagation for `AttemptBaselineUnavailableError`.
-- `services/dataAnalysis/classSummary.zod.spec.ts`: the strict in-memory `ClassSummarySchema`,
-  including its disjointness and score-alignment refinements.
-
-Success inputs are **explicit historical-source boundary clones**: the compact
-classes ship a null submission `studentName` in their newest assignment, which
-existing isolated analysis rejects. The clones omit only the final assignment,
-preserving remaining names and scores. Untouched canonical failure probes assert
-rejection without write or clock access and with lane release. Exact selected versions and scope limitations are
-recorded in [Synthetic Test Data](../testing/synthetic-test-data.md#metadata-refresh-analysis-boundaries).
-Invalidation and feedback coverage is described below.
+Success inputs are explicit historical-source boundary clones: the compact classes ship a null submission `studentName` in their newest assignment, which isolated analysis rejects, so the clones omit only the final assignment. Untouched canonical failure probes assert rejection without write or clock access and with lane release. Exact selected versions and scope limitations are recorded in [Synthetic Test Data](../testing/synthetic-test-data.md#metadata-refresh-analysis-boundaries).
 
 ### Shared post-analysis lifecycle tests
 
-The generic lifecycle, feedback and invalidation coverage is split by responsibility:
+The lifecycle, feedback and invalidation suites render the real context-aware Ant Design `App` host through `src/test/abClass/postAnalysisHookTestSupport.tsx`, `multiContextPostAnalysisTestSupport.tsx` and `postAnalysisFeedbackTestSupport.tsx` (real query client); the notification host is required and production has no missing-host fallback. Realistic contexts reuse the metadata refresh fixtures and their historical-source limitation.
 
-- `services/dataAnalysis/postAnalysis/postAnalysis.zod.spec.ts`: detached complete
-  source context, matching class identity, selected display evidence and strict
-  serialisable outcome data without callbacks or technical Errors.
-- `runPostAnalysisTasks.spec.ts` in that folder: awaited ordering, duplicate-ID
-  rejection before work, empty descriptor list, failure isolation and local Error identity.
-- `postAnalysisTasks.spec.ts`: canonical task ID/descriptor factory, newest-first/ascending-ID
-  comparator ordering, lazy factory-supplied clock, confirmed-save mapping and source keys
-  independent of metadata/live weights, including raw attempt identity when a source
-  timestamp is non-canonical.
-- `hooks/usePagePostAnalysisTasks.spec.tsx`: shared page eligibility, memoised ready-only
-  context, `null` for each missing input, stable descriptor identity and retained
-  selected-class ownership when readiness becomes blocking.
-- `hooks/usePostAnalysisTasksForClasses.spec.tsx` and `.feedback.spec.tsx`: the multi-context
-  lifecycle over `multiContextPostAnalysisTestSupport.tsx` pins concurrent per-class processing
-  (every class starts before any settles), one `outcomesByClassId` entry per context, per-class
-  notice keys, and that shrinking the committed set destroys only the departed class's notice
-  without reopening it or publishing its late attempt.
-- `hooks/usePagePostAnalysisTasksForClasses.spec.tsx`: the page wrapper builds one context per
-  analysed-class entry in selected-class order only when ready, forwards the committed set,
-  keeps its descriptor registry and context inputs stable across rerenders, and dispatches
-  nothing while loading/blocking, for an empty entry list or with null definitions.
-- `hooks/usePostAnalysisTasks.state.spec.tsx`: post-commit/null gating, pending state
-  and individually reported failures without replacing successful analysis.
-- `hooks/usePostAnalysisTasks.lifecycle.spec.tsx`: pending StrictMode reattachment,
-  stale completion suppression on navigation/null/unmount and newer-source races.
-- `hooks/usePostAnalysisTasks.extensions.spec.tsx`: mount-wide keyed attempt memory,
-  including failures and class navigation, new-version/remount permission, null-timestamp
-  source identity, and a local unkeyed task continuing independently of metadata
-  skip/failure. Throwing source-key computation preserves Error identity or normalises
-  scalar failures, caches the failed attempt and still allows later independent work.
-- `features/classPage/useClassPageData.postAnalysis.spec.ts`: mocks only the lower-level
-  lifecycle hook and proves the class page's shared page hook passes the complete unsliced
-  class, live definitions, the successful averaging result, the committed class ID and the
-  stable descriptor list from the canonical factory, or `null` for
-  loading/failure/adaptation-blocking surfaces, with a memoised-context identity case so an
-  unstable object cannot re-attach the effect each render.
-- `features/taskHeatmap/useHeatmapsPageData.postAnalysis.spec.ts`: mocks the multi-class page
-  wrapper and proves the Heatmaps call site passes the analysed-class entries in selected-class
-  order, the live definitions, the committed class IDs and the surface status; zero-instance and
-  failed classes form no entry, de-selecting a class drops it from both the entries and the
-  committed set, and the entry list keeps its identity across unrelated rerenders. These bind
-  features only; lifecycle contracts stay in the hook suites.
+Use explicit promise gates for pending, replay and cleanup checks. Cleanup only suppresses state publication. Future task tests must cover their own key and eligibility rules; metadata freshness is never a global gate. See the [registration contract](data-analysis-architecture.md#shared-post-analysis-lifecycle-and-extension).
 
-The harness is `src/test/abClass/postAnalysisHookTestSupport.tsx`; realistic contexts
-reuse the existing metadata refresh fixtures and their historical-source limitation.
-It mounts the real Ant Design `App` host, because the notification host is required and
-production has no missing-host fallback.
-The multi-context suites use `src/test/abClass/multiContextPostAnalysisTestSupport.tsx`,
-which renders the real `usePostAnalysisTasksForClasses` under the same real host with
-controllable entries and committed IDs. Ordering/failure/extension probes are local
-descriptors, not future production tasks. Use explicit promise gates for
-pending/replay/cleanup checks. Cleanup only suppresses state publication. Future task tests
-must cover their own key and eligibility rules; metadata freshness is never a global gate.
-See the
-[registration contract](data-analysis-architecture.md#shared-post-analysis-lifecycle-and-extension).
+HappyDOM does not run notification CSS animations. After a real dismissal or cleanup, `completeNotificationLeave` waits for the actual leave-active class, dispatches `animationend` inside `act`, then asserts actual DOM removal. Do not disable production motion, manufacture a leave or weaken removal assertions.
 
-These suites render the real context-aware Ant Design `App` host and use the
-real query client through `src/test/abClass/postAnalysisFeedbackTestSupport.tsx`:
-
-- `hooks/usePostAnalysisTasks.feedback.spec.tsx` covers persistent polite safe copy,
-  focus preservation, dismissal memory/new-source feedback, bounded diagnostics and
-  the completion-boundary diagnostic emitted when the required notification host is
-  missing.
-- `.feedbackCleanup.spec.tsx` covers same-source persistence, owner-only cleanup,
-  shared-host siblings, active work finishing without late publication, and retention
-  of a shown warning while analysis readiness is temporarily `null` for the same
-  selected class.
-- `.invalidation.spec.tsx` covers confirmed-save-only detail/list invalidation,
-  both settlements, once-per-attempt replay and retained save confirmation.
-- `.activeQueries.spec.tsx` subscribes real `QueryObserver`s to prove both active
-  refetch failures are observable, independent work continues, and inactive queries
-  become stale without fetching unrelated datasets or using imperative reads.
-
-HappyDOM does not run notification CSS animations. After a real dismissal or
-cleanup, `completeNotificationLeave` waits for the actual leave-active class,
-dispatches `animationend` inside `act`, then asserts actual DOM removal. Do not
-disable production motion, manufacture a leave or weaken removal assertions.
-
-Playwright runtime types and the dispatch inventory register `upsertABClass` and
-`updateABClass`. The remaining Heatmaps summary journey sets an explicit
-equal-version metadata boundary so the metadata task takes its no-op path; the
-consumer-binding cases sit in the suites above.
+Playwright runtime types and the dispatch inventory register `upsertABClass` and `updateABClass`. The remaining Heatmaps summary journey sets an explicit equal-version metadata boundary so the metadata task takes its no-op path.
 
 ### Post-analysis metadata browser and Node integration coverage
 
-The changed-write and feedback journeys live in browser specs plus a Node
-dispatcher suite:
+`src/frontend/e2e-tests/helpers/post-analysis-metadata-scenarios.ts` builds canonical `small` class-2 historical-source scenarios; keep the committed null-`studentName` boundary rather than "repairing" the corpus. The browser specs cover changed writes, re-reads, save-failure and confirmed-save feedback, dismissal and navigation cleanup; the Node dispatcher suite exercises the `apiHandler` read and mutation round trip through `callApi`, service schemas and queued wrappers (see [Synthetic Test Data](../testing/synthetic-test-data.md#node-dispatcher-metadata-round-trip)).
 
-- `src/frontend/e2e-tests/helpers/post-analysis-metadata-scenarios.ts` builds canonical `small` class-2 historical-source scenarios; keep the committed null-`studentName` boundary rather than "repairing" the corpus.
-- `post-analysis-metadata.persistence.spec.ts` covers changed writes and re-reads on both surfaces.
-- `post-analysis-metadata.feedback.spec.ts` covers save-failure and confirmed-save feedback, dismissal and navigation cleanup.
-- `tests/synthetic-analysis/syntheticABClassMetadataRoundTrip.test.ts` exercises the `apiHandler` read and mutation round trip through `callApi`, service schemas and queued wrappers; see [Synthetic Test Data](../testing/synthetic-test-data.md#node-dispatcher-metadata-round-trip).
-
-Both browser specs use the existing runtime response queues. Keep strict dispatch:
-an unknown method or exhausted queue must still fail. Run the full browser suite
-with `npm run test:e2e` from `src/frontend`.
+Both browser specs use the existing runtime response queues. Keep strict dispatch: an unknown method or exhausted queue must still fail. Run the full browser suite with `npm run test:e2e` from `src/frontend`.
 
 ### API transport and queue suites
 
-API transport coverage lives under `services/api/`: `apiTransport.spec.ts`,
-`apiTransport.retry.spec.ts` and `apiQueue.{enqueue,processing,state,retry,cancellation}.spec.ts`.
-Transport tests exercise `services/apiService.ts`; queue tests exercise
-`services/api/apiQueue.ts` directly.
+Transport coverage lives beside `src/frontend/src/services/apiService.ts`; queue coverage lives under `src/frontend/src/services/api/` beside `apiQueue.ts`. Shared setup lives in `src/test/api/apiServiceTransportTestHelpers.ts`, reusing `apiServiceTestMocks.ts`. After `vi.resetModules()`, use `loadCallApi()` / `loadParseApiResponse()` for transport and `loadApiQueue()` for a fresh job registry. Dynamic imports use the supported owner aliases, not a relative path to another suite. Keep global, timer and mock cleanup in each suite.
 
-Shared setup lives in `src/test/api/apiServiceTransportTestHelpers.ts`, reusing
-`apiServiceTestMocks.ts`. After `vi.resetModules()`, use `loadCallApi()` /
-`loadParseApiResponse()` for transport and `loadApiQueue()` for a fresh job
-registry. Dynamic imports use the supported owner aliases, not a relative path
-to another suite. Keep global/timer/mock cleanup in each suite.
+Ordinary transport cases use the shared GAS harness. The focused `createRawSuccessResponseRunner` seam is only for parser-edge cases that the harness's automatic JSON serialisation would otherwise make unreachable; do not use it as a replacement mock transport.
 
-`services/api/apiQueue.tasks.spec.ts` covers the local deferred-task extension:
-full read/await/merge/write slot reservation, mixed task/request FIFO and snapshots,
-synchronous active marking, independent-job parallelism, failure identity and lane
-release, pending-only cancellation behind either entry kind, local result inference
-and synchronous empty-job rejection. Use explicit promise gates and scalar probes
-with the shared GAS harness; no realistic domain fixture is needed for queue
-mechanics. Assert that callbacks are deferred or cancelled without execution and
-that only explicit `callApi` requests reach GAS, never callback functions. Do not
-test a same-lane nested awaited enqueue by hanging the suite; the owner documents
-that deadlock prohibition.
-
-Ordinary transport cases use the shared GAS harness. The focused
-`createRawSuccessResponseRunner` seam is only for parser-edge cases that the
-harness's automatic JSON serialisation would otherwise make unreachable; do not
-use it as a replacement mock transport.
+Queue mechanics suites use explicit promise gates and scalar probes with the shared GAS harness; no realistic domain fixture is needed. Assert that callbacks are deferred or cancelled without execution and that only explicit `callApi` requests reach GAS, never callback functions. Do not test a same-lane nested awaited enqueue by hanging the suite; the queued-wrapper rule above states the prohibition.
 
 ## Related standards
 
@@ -344,66 +167,46 @@ selector and re-exports the shared canonical bindings for compatibility.
 
 ## Shared test helpers
 
-Use shared helpers to keep fixtures and mocks consistent and avoid duplicate test setup code.
+Shared helpers live under `src/frontend/src/test/**`. Production source must not import from `src/test/**`; the frontend ESLint config enforces that boundary so helper placement and import paths stay explicit.
 
 **Important:** for frontend logging assertions, spy on browser console endpoints (`console.debug/info/warn/error`) rather than reading implementation-specific globals.
 
-- [`src/frontend/src/test/setup.ts`](../../../src/frontend/src/test/setup.ts) — frontend runtime setup and browser doubles.
-- [`src/frontend/src/test/renderWithFrontendProviders.tsx`](../../../src/frontend/src/test/renderWithFrontendProviders.tsx) — provider-wrapped component rendering.
-- [`src/frontend/src/test/googleScriptRunHarness.ts`](../../../src/frontend/src/test/googleScriptRunHarness.ts) — `apiHandler` mocks and the browser factory source.
-- [`src/frontend/src/test/classes/classesTestHelpers.ts`](../../../src/frontend/src/test/classes/classesTestHelpers.ts) — Classes fixture and state builders.
-- [`src/frontend/src/test/classes/modalTestHelpers.tsx`](../../../src/frontend/src/test/classes/modalTestHelpers.tsx) — Classes modal interaction and assertion helpers.
-- [`src/frontend/src/test/classes/classesPageTestHelpers.ts`](../../../src/frontend/src/test/classes/classesPageTestHelpers.ts) — Classes Page compatibility facade and E2E serialisation helper.
-- [`src/frontend/src/test/classes/classesPageTestFixtures.ts`](../../../src/frontend/src/test/classes/classesPageTestFixtures.ts) — Classes Page fixture factories and constants.
-- [`src/frontend/src/test/classes/classesPageRenderHelpers.tsx`](../../../src/frontend/src/test/classes/classesPageRenderHelpers.tsx) — Classes Page rendering and query-client helpers.
-- [`src/frontend/src/test/classes/classesPageModelAssertions.ts`](../../../src/frontend/src/test/classes/classesPageModelAssertions.ts) — Classes Page model assertions and type guards.
-- [`src/frontend/src/test/classes/classesPageScreenAssertions.tsx`](../../../src/frontend/src/test/classes/classesPageScreenAssertions.tsx) — Classes Page DOM and screen assertions.
-- [`src/frontend/src/test/classes/classesPageModelTestSupport.ts`](../../../src/frontend/src/test/classes/classesPageModelTestSupport.ts) — grouped Classes Page view-model fixtures and assertions.
-- [`src/frontend/src/test/classes/bulkFlowTestHelpers.ts`](../../../src/frontend/src/test/classes/bulkFlowTestHelpers.ts) — Classes bulk-flow fixtures, mocks and assertions.
-- [`src/frontend/src/test/classes/AssessTaskModal.mockSetup.ts`](../../../src/frontend/src/test/classes/AssessTaskModal.mockSetup.ts) — registration-only AssessTaskModal dependency mocks.
-- [`src/frontend/src/test/classes/ClassesManagementPanel.mockSetup.ts`](../../../src/frontend/src/test/classes/ClassesManagementPanel.mockSetup.ts) — registration-only Classes Management Panel dependency mocks.
-- [`src/frontend/src/test/classes/ClassesPage.mockSetup.ts`](../../../src/frontend/src/test/classes/ClassesPage.mockSetup.ts) — registration-only Classes Page dependency mocks.
-- [`src/frontend/src/test/classes/bulkPanel.mockSetup.ts`](../../../src/frontend/src/test/classes/bulkPanel.mockSetup.ts) — registration-only bulk-panel dependency mocks.
-- [`src/frontend/src/test/assignmentDefinition/AssignmentDefinitionWizardModal.mockSetup.ts`](../../../src/frontend/src/test/assignmentDefinition/AssignmentDefinitionWizardModal.mockSetup.ts) — registration-only assignment-definition wizard dependency mocks.
-- [`src/frontend/src/test/classPage/useClassPageData.mockSetup.ts`](../../../src/frontend/src/test/classPage/useClassPageData.mockSetup.ts) — registration-only Class page hook dependency mocks.
-- [`src/frontend/src/test/taskHeatmap/useHeatmapsPageData.mockSetup.ts`](../../../src/frontend/src/test/taskHeatmap/useHeatmapsPageData.mockSetup.ts) — registration-only Heatmaps page-data hook dependency mocks.
-- [`src/frontend/src/test/abClass/postAnalysisHookMockSetup.ts`](../../../src/frontend/src/test/abClass/postAnalysisHookMockSetup.ts) — registration-only post-analysis hook mocks.
-- [`src/frontend/src/test/auth/appAuthGate.mockSetup.ts`](../../../src/frontend/src/test/auth/appAuthGate.mockSetup.ts) — registration-only auth-gate dependency mocks.
-- [`src/frontend/src/test/auth/appAuthGateWarmup.mockSetup.ts`](../../../src/frontend/src/test/auth/appAuthGateWarmup.mockSetup.ts) — registration-only auth-gate warm-up dependency mocks.
-- [`scripts/builder/src/test/builder-fixture-test-helpers.ts`](../../../scripts/builder/src/test/builder-fixture-test-helpers.ts) — builder release-archive, path and manifest fixtures.
-- [`src/frontend/src/test/shared/domGuards.ts`](../../../src/frontend/src/test/shared/domGuards.ts) — DOM element and sticky-table guards.
-- [`src/frontend/src/test/shared/buttonOrderingTestHelpers.ts`](../../../src/frontend/src/test/shared/buttonOrderingTestHelpers.ts) — accessible button-order assertions.
-- [`src/frontend/src/test/dataAnalysis/fixtures.ts`](../../../src/frontend/src/test/dataAnalysis/fixtures.ts) — data-analysis fixture builders, including `buildSingleStudentInput`.
-- [`src/frontend/src/test/dataAnalysis/averagingAnalyserAssertions.ts`](../../../src/frontend/src/test/dataAnalysis/averagingAnalyserAssertions.ts) — averaging-analyser metric assertions.
-- [`src/frontend/src/test/dataAnalysis/standingsProjectionOracle.ts`](../../../src/frontend/src/test/dataAnalysis/standingsProjectionOracle.ts) — standings projection test oracle.
-- [`src/frontend/src/test/dataAnalysis/classSummaryFixtures.ts`](../../../src/frontend/src/test/dataAnalysis/classSummaryFixtures.ts) — class-summary fixtures and derivation helpers.
-- [`src/frontend/src/test/syntheticApiRoundTripAdapter.ts`](../../../src/frontend/src/test/syntheticApiRoundTripAdapter.ts) — synthetic API round-trip adapter.
-- [`src/frontend/src/test/taskHeatmapTableTestHelpers.ts`](../../../src/frontend/src/test/taskHeatmapTableTestHelpers.ts) — heatmap table fixtures and rendered-row/cell probes.
-- [`src/frontend/src/test/taskHeatmap/previewFixtures.ts`](../../../src/frontend/src/test/taskHeatmap/previewFixtures.ts) — task-preview fixture selection from the synthetic corpus.
-- [`src/frontend/src/test/taskHeatmap/previewSourceActionTestHelpers.ts`](../../../src/frontend/src/test/taskHeatmap/previewSourceActionTestHelpers.ts) — task-preview source-action and focus-session harness.
-- [`src/frontend/src/test/taskHeatmap/hookMockFactories.ts`](../../../src/frontend/src/test/taskHeatmap/hookMockFactories.ts) — Heatmaps hook mock factories.
-- [`src/frontend/src/test/taskHeatmap/useHeatmapsPageDataMockHandles.ts`](../../../src/frontend/src/test/taskHeatmap/useHeatmapsPageDataMockHandles.ts) — hoisted Heatmaps hook mock handles.
-- [`src/frontend/src/test/taskHeatmap/useHeatmapsPageDataSpecMocks.ts`](../../../src/frontend/src/test/taskHeatmap/useHeatmapsPageDataSpecMocks.ts) — typed Heatmaps hook mock handles and harness.
-- [`src/frontend/src/test/taskHeatmap/mergedPreviewAssemblyTestSupport.ts`](../../../src/frontend/src/test/taskHeatmap/mergedPreviewAssemblyTestSupport.ts) — merged-preview assembly fixtures, installers and assertions.
-- [`src/frontend/src/test/taskHeatmap/mergedClassAwareTableTestSupport.ts`](../../../src/frontend/src/test/taskHeatmap/mergedClassAwareTableTestSupport.ts) — merged class-aware table fixtures and render session.
-- [`src/frontend/src/test/taskHeatmap/heatmapSelectionBarHarness.ts`](../../../src/frontend/src/test/taskHeatmap/heatmapSelectionBarHarness.ts) — Heatmaps selection-bar fixtures and render harness.
-- [`src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts`](../../../src/frontend/src/test/heatmapBuilderSurfaceTestHelpers.ts) — standalone Heatmaps surface fixtures and render helper.
-- [`src/frontend/src/test/taskHeatmap/heatmapsMultiClassStateTestSupport.tsx`](../../../src/frontend/src/test/taskHeatmap/heatmapsMultiClassStateTestSupport.tsx) — Heatmaps multi-class scenario and notification-host support.
-- [`src/frontend/src/test/classPage/classPageFixtures.ts`](../../../src/frontend/src/test/classPage/classPageFixtures.ts) — Class page composition fixtures.
-- [`src/frontend/src/test/classPage/classPageAdapterTestFixtures.ts`](../../../src/frontend/src/test/classPage/classPageAdapterTestFixtures.ts) — Class page adapter fixture builders.
-- [`src/frontend/src/test/classPage/useClassPageDataTestFixtures.ts`](../../../src/frontend/src/test/classPage/useClassPageDataTestFixtures.ts) — pure Class page hook fixture builders.
-- [`src/frontend/src/test/classPage/useClassPageDataMockHandles.ts`](../../../src/frontend/src/test/classPage/useClassPageDataMockHandles.ts) — typed Class page hook mock handles.
-- [`src/frontend/src/test/classes/classesManagementPanelMockFactories.tsx`](../../../src/frontend/src/test/classes/classesManagementPanelMockFactories.tsx) — isolated Classes Management Panel module mocks.
-- [`src/frontend/src/test/classes/classesManagementPanelHarness.tsx`](../../../src/frontend/src/test/classes/classesManagementPanelHarness.tsx) — Classes Management Panel render and reset harness.
-- [`src/frontend/src/test/auth/appAuthGateTestHelpers.tsx`](../../../src/frontend/src/test/auth/appAuthGateTestHelpers.tsx) — auth-gate access fixtures and query wrapper.
-- [`src/frontend/src/test/dataAnalysis/heatmapAdapterTestSetup.ts`](../../../src/frontend/src/test/dataAnalysis/heatmapAdapterTestSetup.ts) — heatmap adapter suite fixture builders.
-- [`src/frontend/src/test/abClass/classDetailSchemaFixtures.ts`](../../../src/frontend/src/test/abClass/classDetailSchemaFixtures.ts) — class-detail schema wire fixtures.
-- [`src/frontend/src/test/abClass/postAnalysisHookTestSupport.tsx`](../../../src/frontend/src/test/abClass/postAnalysisHookTestSupport.tsx) — post-analysis hook render harness.
-- [`src/frontend/src/test/abClass/multiContextPostAnalysisTestSupport.tsx`](../../../src/frontend/src/test/abClass/multiContextPostAnalysisTestSupport.tsx) — multi-context post-analysis harness.
-- [`src/frontend/src/test/abClass/abClassMetadataFixtures.ts`](../../../src/frontend/src/test/abClass/abClassMetadataFixtures.ts) — Vitest ABClass metadata selectors.
-- [`src/frontend/src/test/abClass/abClassMetadataSharedFixtures.ts`](../../../src/frontend/src/test/abClass/abClassMetadataSharedFixtures.ts) — runner-neutral ABClass metadata fixtures.
-- [`src/frontend/src/test/abClass/classFullFixtureDefaults.ts`](../../../src/frontend/src/test/abClass/classFullFixtureDefaults.ts) — focused full-class fixture defaults.
-- [`src/frontend/src/test/averagesBasisTestConstants.ts`](../../../src/frontend/src/test/averagesBasisTestConstants.ts) — averages-basis control test constants.
+Core helpers used across many specs:
+
+- `src/frontend/src/test/setup.ts` — frontend runtime setup and browser doubles.
+- `src/frontend/src/test/renderWithFrontendProviders.tsx` — provider-wrapped component rendering.
+- `src/frontend/src/test/googleScriptRunHarness.ts` — `apiHandler` mocks and the browser factory source (see [Mandatory `apiHandler` mock rule](#mandatory-apihandler-mock-rule)).
+
+### Finding shared helpers
+
+Discover helpers from the filesystem and the committed knowledge graph (`graphify-out/graph.json`) instead of a maintained list:
+
+```bash
+# List every shared helper
+find src/frontend/src/test -type f | sort
+
+# Find helpers by naming pattern, for example registration-only mock setup modules
+find src/frontend/src/test -name "*.mockSetup.*" | sort
+
+# Find which specs import a given helper
+grep -rln "renderWithFrontendProviders" src/frontend/src --include="*.spec.ts" --include="*.spec.tsx"
+```
+
+```bash
+# Reverse dependencies: which specs and helpers consume a symbol
+graphify affected "renderWithFrontendProviders" --depth 2
+
+# One symbol's role and coupling; if the name is ambiguous, retry with path::symbol
+graphify explain "renderWithFrontendProviders"
+
+# Most-connected nodes, which surfaces the helpers everything else uses
+graphify god-nodes --top 10
+
+# Natural-language search across code and docs; raise --budget if output truncates
+graphify query "shared helpers for post-analysis hooks" --budget 8000
+```
+
+Graph edges are AST-based, so dynamic imports (for example `loadCallApi()` after `vi.resetModules()`) may not appear; confirm with grep. If helpers changed after the graph was built, run `graphify update .` first. Add new helpers under `src/frontend/src/test/**` and document each helper's purpose in its own file header or JSDoc so `graphify explain` can surface it.
 
 ### Shared mock-registration pattern
 
@@ -415,15 +218,9 @@ When several specs mock the same modules identically, prefer a **registration-on
 - Keep each spec's own isolation hooks and reset through the shared setup module contract; Vitest evaluates the setup module once per spec file, so each file gets its own registered doubles.
 - Do not add `eslint-disable` comments to make the pattern fit. The setup module passes the frontend ESLint config unchanged, and disabling a lint rule to accommodate it is not acceptable.
 
-The setup modules named in the helper bullet list above are examples. Apply the pattern when you add or touch a spec whose registrations are identical to a sibling's, instead of repeating the block locally.
+The registration-only setup modules under `src/frontend/src/test/**` (names ending in `.mockSetup.ts`) are examples. Apply the pattern when you add or touch a spec whose registrations are identical to a sibling's, instead of repeating the block locally.
 
 When specs need genuinely different registrations — different mocked modules, module shapes, or hoist-time configuration — keep the mocks local instead: build them in a pure factory or `vi.hoisted(...)` block and register them with a local `vi.mock(...)`. `useClassPageData.diagnostics.spec.ts` and `useAuthorisationStatus.spec.tsx` follow this local approach.
-
-### Classes test helpers
-
-The Classes Page compatibility facade is [`src/frontend/src/test/classes/classesPageTestHelpers.ts`](../../../src/frontend/src/test/classes/classesPageTestHelpers.ts), re-exporting the split helpers listed above.
-
-Production source must not import from `src/test/**`. The frontend ESLint config enforces that boundary so helper placement and import paths stay explicit.
 
 ### Mandatory `apiHandler` mock rule
 
@@ -597,53 +394,7 @@ expect(upsertAssignmentDefinitionMock).toHaveBeenCalledWith(
 
 ### Query Client and Startup Warmup Mocking
 
-When testing components that depend on React Query and startup warmup state, use the `renderWithFrontendProviders` helper and set query data before or during tests:
-
-```typescript
-const { queryClient } = renderWithFrontendProviders(<MyComponent />);
-
-// Mock query for fire-and-forget calls
-vi.spyOn(queryClient, 'query').mockImplementation(() => Promise.resolve([]));
-
-// Set query data for existing queries
-queryClient.setQueryData(queryKeys.assignmentTopics(), mockTopics);
-queryClient.setQueryData(queryKeys.yearGroups(), mockYearGroups);
-```
-
-**Mock helper pattern for startup warmup state:**
-
-Create a factory function to standardise startup warmup state mocking across tests:
-
-```typescript
-/**
- * Creates a mock startup warmup state for testing.
- *
- * @param options - Override options for dataset readiness/failure states
- * @returns Mock startup warmup state object
- */
-function createStartupWarmupState(
-  options: {
-    assignmentTopicsStatus?: 'loading' | 'ready' | 'failed';
-    yearGroupsStatus?: 'loading' | 'ready' | 'failed';
-  } = {}
-) {
-  const { assignmentTopicsStatus = 'ready', yearGroupsStatus = 'ready' } = options;
-
-  return {
-    isDatasetReady: (datasetKey: string) =>
-      (datasetKey === 'assignmentTopics' && assignmentTopicsStatus === 'ready') ||
-      (datasetKey === 'yearGroups' && yearGroupsStatus === 'ready') ||
-      datasetKey === 'assignmentDefinitionPartials',
-    isDatasetFailed: (datasetKey: string) =>
-      (datasetKey === 'assignmentTopics' && assignmentTopicsStatus === 'failed') ||
-      (datasetKey === 'yearGroups' && yearGroupsStatus === 'failed'),
-    isFailed: false,
-    isLoading: false,
-    isReady: true,
-    warmupState: 'ready' as const,
-  };
-}
-```
+When testing components that depend on React Query and startup warmup state, use `renderWithFrontendProviders` and set query data before rendering, for example `queryClient.setQueryData(queryKeys.assignmentTopics(), mockTopics)`. Mock fire-and-forget queries with `vi.spyOn(queryClient, 'query')`. Standardise warmup-state mocking with a small local factory that returns the readiness flags (`isDatasetReady`, `isDatasetFailed`, `isReady`, `warmupState`) for the datasets under test, and keep that factory beside the specs that use it.
 
 ## Test file layout
 
@@ -820,24 +571,7 @@ indicate bugs in application code, but they clutter output and obscure real fail
 
 ### Causes
 
-1. **happy-dom does not natively support `act()`.** `@testing-library/react` sets
-   `globalThis.IS_REACT_ACT_ENVIRONMENT` dynamically during its wrapped operations
-   (render, waitFor, userEvent), but restores it between operations. Any async state
-   update that fires between these boundaries triggers a warning.
-
-2. **Ant Design CSSMotion / Portal animations.** antd Select, Modal, and Dropdown
-   components use `rc-motion` internally, which schedules `setTimeout` /
-   `requestAnimationFrame` callbacks outside `act()` boundaries. This is a known
-   cross-cutting issue with any antd version using `rc-motion`.
-
-3. **React Query cache resolution after mock settlement.** When mocked service
-   functions (e.g. `mockResolvedValue`) resolve, the microtask often fires after
-   the current `act()` boundary has closed.
-
-4. **Synchronous mock harness (`google-script-run-harness-factory.js`).** The mock
-   calls `successHandler` / `failureHandler` synchronously inside `apiHandler`.
-   When these trigger React state updates, the updates occur in the same call stack
-   and may not be wrapped in `act()`.
+The warnings come from async state updates landing outside `act()` boundaries: happy-dom does not natively support `act()`, Ant Design `rc-motion` schedules timers and animation frames outside them, React Query cache resolution can settle after a mock resolves, and the synchronous GAS harness invokes callbacks in the same call stack.
 
 ### Prevention rules
 

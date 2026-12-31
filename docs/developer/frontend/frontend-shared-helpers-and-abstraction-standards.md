@@ -85,7 +85,7 @@ Feature-scoped helpers should stay feature-scoped unless there is proven cross-f
 
 ### Shared test helpers
 
-Shared test-helper modules (fixtures, mock setup, harnesses, assertion helpers) are inventoried once in [Frontend Testing](frontend-testing.md#shared-test-helpers); add new modules there.
+Shared test-helper modules (fixtures, mock setup, harnesses, assertion helpers) live under `src/frontend/src/test/**`. [Frontend Testing](frontend-testing.md#finding-shared-helpers) lists the core helpers and the `find`, `grep` and `graphify` commands for discovering the rest; document each helper's purpose in its own file header.
 
 - Production page copy for assertions: `src/frontend/src/pages/pageContent.ts`
 

@@ -253,7 +253,7 @@ planning-artefact names in filenames, titles, headings or body content.
 │   │   │   ├── frontend-shared-helpers-and-abstraction-standards.md # Shared helpers and abstraction standards
 │   │   │   ├── frontend-spacing-and-padding-standards.md # Canonical: Spacing tokens, 8px grid, component defaults
 │   │   │   ├── frontend-shell-navigation-and-motion.md  # Shell navigation and motion/accessibility standards
-│   │   │   ├── frontend-testing.md                      # Canonical: Vitest + Playwright split, commands, structure, helpers, patterns
+│   │   │   ├── frontend-testing.md                      # Canonical: Vitest patterns, behaviour split, commands, mock-fidelity rules, helper discovery
 │   │   │   ├── metric-display-precision.md              # Metric score decimal-place convention (0dp individual, 2dp averages)
 │   │   │   ├── metric-icon-display.md                   # Metric icon rendering, theme-aware colour, stroke conventions
 │   │   │   ├── page-header-navigation-pattern.md        # Page title/nav cards, stacking, page-level actions and mode-control slot

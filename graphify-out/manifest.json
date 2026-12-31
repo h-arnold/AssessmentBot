@@ -9288,9 +9288,9 @@
     "semantic_hash": ""
   },
   ".opencode/agents/docs.md": {
-    "mtime": 1798667828.7599814,
-    "seen": 1798668410.8771002,
-    "ast_hash": "22b52f3837a5554f6bf895da6873db36",
+    "mtime": 1798669945.09492,
+    "seen": 1798670281.2600384,
+    "ast_hash": "09d06ce92955c76537ba46a351312644",
     "semantic_hash": ""
   },
   ".opencode/agents/implementation.md": {
@@ -9324,9 +9324,9 @@
     "semantic_hash": ""
   },
   ".opencode/agents/testing-specialist.md": {
-    "mtime": 1798667828.7609813,
-    "seen": 1798668410.8771093,
-    "ast_hash": "c0788f65e099b97bbbcc501bfb6809e7",
+    "mtime": 1798669771.7752767,
+    "seen": 1798670281.260052,
+    "ast_hash": "4837748f109b27f924b75cb244369c07",
     "semantic_hash": ""
   },
   ".opencode/commands/docs-reconcile.md": {
@@ -9720,9 +9720,9 @@
     "semantic_hash": ""
   },
   "docs/developer/frontend/frontend-shared-helpers-and-abstraction-standards.md": {
-    "mtime": 1798667828.7719815,
-    "seen": 1798668410.8772175,
-    "ast_hash": "de1bfacb8f40b43aa25c9270dc81b09d",
+    "mtime": 1798669944.0129097,
+    "seen": 1798670281.260194,
+    "ast_hash": "2d9409eec03eb557a3ca4b7f679b89ee",
     "semantic_hash": ""
   },
   "docs/developer/frontend/frontend-shell-navigation-and-motion.md": {
@@ -9738,9 +9738,9 @@
     "semantic_hash": ""
   },
   "docs/developer/frontend/frontend-testing.md": {
-    "mtime": 1798667828.7719815,
-    "seen": 1798668410.877222,
-    "ast_hash": "a23bb9e26da11a5b06ee516d219da617",
+    "mtime": 1798680157.9073646,
+    "seen": 1798680434.3765376,
+    "ast_hash": "b02749e477bc2ac22842031c514c9185",
     "semantic_hash": ""
   },
   "docs/developer/frontend/metric-display-precision.md": {

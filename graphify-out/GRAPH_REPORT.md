@@ -1,7 +1,7 @@
 # Graph Report - quiet-circuit  (2026-12-30)
 
 ## Corpus Check
-- 1742 files · ~1,808,178 words
+- 1742 files · ~1,806,379 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 16 file(s) not represented in the graph (top: (none) 9, .css 3, .properties 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 900 input · 1,200 output
 
 ## Graph Freshness
-- Built from commit: `48cf8e78`
+- Built from commit: `ade02f87`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -582,16 +582,16 @@
   docs/releaseNotes/v0.7.5_release_notes.md → src/backend/y_controllers/ABClassController/AGENTS.md
 - `Builder Zod-first validation standard` --semantically_similar_to--> `Frontend Zod schema-first validation`  [INFERRED] [semantically similar]
   scripts/builder/AGENTS.md → src/frontend/AGENTS.md
-- `makeGraph()` --calls--> `generateSyntheticAnalysisGraph()`  [EXTRACTED]
-  tests/synthetic-analysis/syntheticClassMetadataStrictShape.test.ts → scripts/synthetic-test-data/generateSyntheticAnalysisGraph.js
-- `createMutableGraph()` --calls--> `generateSyntheticAnalysisGraph()`  [EXTRACTED]
-  tests/synthetic-analysis/syntheticEditableDefinitionsView.test.ts → scripts/synthetic-test-data/generateSyntheticAnalysisGraph.js
-- `generateGraph()` --calls--> `generateSyntheticAnalysisGraph()`  [EXTRACTED]
-  tests/synthetic-analysis/syntheticFixtureWriteSafety.test.ts → scripts/synthetic-test-data/generateSyntheticAnalysisGraph.js
+- `buildTeacher()` --calls--> `Teacher`  [EXTRACTED]
+  tests/controllers/abclass-upsert-update.test.js → src/backend/Models/Teacher.js
+- `createFreshManager()` --calls--> `ConfigurationManager`  [EXTRACTED]
+  tests/configurationManager/configurationManagerSection1aRed.test.js → src/backend/ConfigurationManager/98_ConfigurationManagerClass.js
+- `makeManager()` --calls--> `ConfigurationManager`  [EXTRACTED]
+  tests/configurationManager/configurationManagerStorageCollaborator.test.js → src/backend/ConfigurationManager/98_ConfigurationManagerClass.js
 
 ## Import Cycles
-- 2-file cycle: `src/frontend/e2e-tests/classes-crud.shared.ts -> src/frontend/e2e-tests/helpers/classes-crud-mock-runtime.ts -> src/frontend/e2e-tests/classes-crud.shared.ts`
 - 2-file cycle: `src/frontend/src/features/assignmentWizard/AssignmentDefinitionWizardReviewContent.tsx -> src/frontend/src/features/assignmentWizard/AssignmentDefinitionWizardReviewFooter.tsx -> src/frontend/src/features/assignmentWizard/AssignmentDefinitionWizardReviewContent.tsx`
+- 2-file cycle: `src/frontend/e2e-tests/classes-crud.shared.ts -> src/frontend/e2e-tests/helpers/classes-crud-mock-runtime.ts -> src/frontend/e2e-tests/classes-crud.shared.ts`
 
 ## Hyperedges (group relationships)
 - **apiHandler transport boundary concerns** — docs_developer_backend_api_layer_api_handler_transport, docs_developer_backend_api_layer_allowlist, docs_developer_backend_api_layer_response_envelope, docs_developer_backend_api_layer_error_mapping, docs_developer_backend_api_layer_admission_control, docs_developer_backend_api_layer_prohibited_types [EXTRACTED 1.00]
@@ -1966,16 +1966,16 @@ Nodes (3): getAssignment_(), throwAssignmentValidationError_(), validateIdentifi
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `react` connect `react` to `Topic Cohort Management`, `classDetailService.zod.ts`, `AssessTaskModal.recovery-helpers.ts`, `appSpecHarness.ts`, `spacing.ts`, `usePostAnalysisTasksForClasses.feedback.spec.tsx`, `AssignmentDefinitionWizardModal.test-harness.ts`, `appNavigation.tsx`, `heatmapAdapter.merged.ts`, `Assess Task Flow Hooks`, `classesPageTestHelpers.ts`, `ManageTopicsModal.tsx`, `BackendSettingsPanel.tsx`, `useClassesManagement.ts`, `useClassPageData.ts`, `Post Analysis Feedback Tasks`, `heatmapsMultiClassStateTestSupport.tsx`, `TaskHeatmapPage.legacy.spec.tsx`, `Classes Management View`, `mergedPreviewAssemblyTestSupport.ts`, `assignmentDefinitionPartials.zod.ts`, `taskHeatmapTableTestHelpers.ts`, `TaskPreviewCard.tsx`, `Classes Table`, `usePagePostAnalysisTasksForClasses.spec.tsx`, `ClassesManagementWorkflowContent.tsx`, `Frontend Devdependencies`, `Mutation Summary`, `useAssessTaskRecoveryFlow.ts`, `heatmapSelectionBarHarness.ts`, `startupWarmupState.ts`, `antd`, `sharedQueries.ts`, `authService.zod.ts`, `createComputedMetricResult`, `AppThemeShell.tsx`, `Classes Management Panel`, `AssignmentDefinitionsTable.tsx`, `Query Foundation Query`, `@ant-design/icons`, `TaskHeatmapPage.tsx`, `heatmapBuilderSurfaceTestHelpers.ts`, `lucide-react`, `Backend Settings`, `Frontend Authgatemodule`, `previewSourceActionTestHelpers.ts`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
 - **What connects `RFC-3629`, `RFC-3339`, `RFC-5322` to the rest of the system?**
   _439 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `abclassMetadataFiveFieldShape.test.js` be split into smaller, more focused modules?**
   _Cohesion score 0.09971509971509972 - nodes in this community are weakly interconnected._
-- **Why does `@testing-library/react` connect `Topic Cohort Management` to `classDetailService.zod.ts`, `fixtures.ts`, `AssessTaskModal.recovery-helpers.ts`, `appSpecHarness.ts`, `spacing.ts`, `usePostAnalysisTasksForClasses.feedback.spec.tsx`, `AssignmentDefinitionWizardModal.test-harness.ts`, `appNavigation.tsx`, `heatmapAdapter.merged.ts`, `Assess Task Flow Hooks`, `bulkDelete.spec.tsx`, `classesPageTestHelpers.ts`, `ManageTopicsModal.tsx`, `useClassesManagement.ts`, `useClassPageData.ts`, `Post Analysis Feedback Tasks`, `heatmapsMultiClassStateTestSupport.tsx`, `TaskHeatmapPage.legacy.spec.tsx`, `Classes Management View`, `mergedPreviewAssemblyTestSupport.ts`, `assignmentDefinitionPartials.zod.ts`, `metadataRefreshFixtures.ts`, `taskHeatmapTableTestHelpers.ts`, `TaskPreviewCard.tsx`, `Classes Table`, `Classes Toolbar`, `Api Service`, `usePagePostAnalysisTasksForClasses.spec.tsx`, `ClassesManagementWorkflowContent.tsx`, `Frontend Devdependencies`, `Mutation Summary`, `useAssessTaskRecoveryFlow.ts`, `heatmapSelectionBarHarness.ts`, `startupWarmupState.ts`, `antd`, `sharedQueries.ts`, `recentAssignmentsSectionTestHelpers.tsx`, `authService.zod.ts`, `createComputedMetricResult`, `AppThemeShell.tsx`, `Classes Management Panel`, `Query Foundation Query`, `TaskHeatmapPage.tsx`, `heatmapBuilderSurfaceTestHelpers.ts`, `BackendSettingsPanel.spec.tsx`, `lucide-react`, `react`, `Backend Settings`, `previewSourceActionTestHelpers.ts`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Why does `@playwright/test` connect `Class CRUD E2E Tests` to `Classes Page End`, `task-preview-source-link-fixtures.ts`, `Task Heatmap E2E Tests`, `task-preview-source-link-geometry.ts`, `Assessment Error Preview E2E`, `Frontend Devdependencies`, `sticky-table-scroll.spec.ts`, `classes-page-end-to-end-helpers.ts`, `Settings Backend Journey`, `task-preview-source-link-helpers.ts`, `Stale Recovery Page`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Should `task-preview-source-link-fixtures.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.04177215189873418 - nodes in this community are weakly interconnected._
 - **Why does `antd` connect `antd` to `Topic Cohort Management`, `spacing.ts`, `usePostAnalysisTasksForClasses.feedback.spec.tsx`, `appNavigation.tsx`, `Assess Task Flow Hooks`, `bulkDelete.spec.tsx`, `classesPageTestHelpers.ts`, `ManageTopicsModal.tsx`, `BackendSettingsPanel.tsx`, `Post Analysis Feedback Tasks`, `heatmapsMultiClassStateTestSupport.tsx`, `TaskHeatmapPage.legacy.spec.tsx`, `Classes Management View`, `mergedPreviewAssemblyTestSupport.ts`, `assignmentDefinitionPartials.zod.ts`, `metadataRefreshFixtures.ts`, `taskHeatmapTableTestHelpers.ts`, `TaskPreviewCard.tsx`, `Classes Table`, `Classes Toolbar`, `usePagePostAnalysisTasksForClasses.spec.tsx`, `ClassesManagementWorkflowContent.tsx`, `Frontend Devdependencies`, `useAssessTaskRecoveryFlow.ts`, `partialClassNotice.ts`, `startupWarmupState.ts`, `sharedQueries.ts`, `authService.zod.ts`, `createComputedMetricResult`, `AppThemeShell.tsx`, `Classes Management Panel`, `AssignmentDefinitionsTable.tsx`, `@ant-design/icons`, `TaskHeatmapPage.tsx`, `lucide-react`, `react`, `Backend Settings`?**
-  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
 - **Should `assignmentExtraction.parserFailures.test.js` be split into smaller, more focused modules?**
   _Cohesion score 0.08602150537634409 - nodes in this community are weakly interconnected._
