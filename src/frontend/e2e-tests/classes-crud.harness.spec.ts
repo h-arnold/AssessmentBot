@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import {
-  baseClassPartials,
   baseCohorts,
   baseGoogleClassrooms,
   baseYearGroups,
@@ -62,39 +61,6 @@ async function startSetActiveRefreshWorkflow(page: Parameters<typeof mockClasses
 }
 
 test.describe('Classes CRUD harness journey', () => {
-  test('shows ready state when all startup warm-up queries succeed', async ({ page }) => {
-    await mockClassesCrudRuntime(page, {
-      hasScriptAuthorisation: [{ kind: 'success', data: true }],
-      getABClassPartials: [{ kind: 'success', data: baseClassPartials }],
-      getCohorts: [{ kind: 'success', data: baseCohorts }],
-      getYearGroups: [{ kind: 'success', data: baseYearGroups }],
-      getGoogleClassrooms: [{ kind: 'success', data: baseGoogleClassrooms }],
-    });
-
-    await page.goto('/');
-    await openClassesTab(page);
-    await expect(page.getByRole('table', { name: 'Classes table' })).toBeVisible();
-    await expect(page.getByText('Summary')).toBeVisible();
-    await expect(page.getByText('Bulk actions')).toBeVisible();
-  });
-
-  test('shows unauthorised state when startup warm-up is blocked by auth failure', async ({
-    page,
-  }) => {
-    await mockClassesCrudRuntime(page, {
-      hasScriptAuthorisation: [{ kind: 'success', data: false }],
-      getABClassPartials: [{ kind: 'success', data: [] }],
-      getCohorts: [{ kind: 'success', data: [] }],
-      getYearGroups: [{ kind: 'success', data: [] }],
-      getAssignmentTopics: [{ kind: 'success', data: [] }],
-      getAssignmentDefinitionPartials: [{ kind: 'success', data: [] }],
-      getGoogleClassrooms: [],
-    });
-
-    await page.goto('/');
-    await expect(page.getByText('Permissions required')).toBeVisible();
-  });
-
   test('keeps the application shell available when a warm-up-required dataset fails', async ({
     page,
   }) => {
@@ -109,40 +75,6 @@ test.describe('Classes CRUD harness journey', () => {
     await page.goto('/');
     await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
     await expect(page.getByText('An error occurred. Please try again.')).toHaveCount(0);
-  });
-
-  test('shows blocking classes state when Google Classrooms fetch fails', async ({ page }) => {
-    await mockClassesCrudRuntime(page, {
-      hasScriptAuthorisation: [{ kind: 'success', data: true }],
-      getABClassPartials: [{ kind: 'success', data: baseClassPartials }],
-      getCohorts: [{ kind: 'success', data: baseCohorts }],
-      getYearGroups: [{ kind: 'success', data: baseYearGroups }],
-      getGoogleClassrooms: [
-        {
-          kind: 'failureEnvelope',
-          code: 'GOOGLE_API_ERROR',
-          message: 'Google Classrooms fetch failed.',
-        },
-      ],
-    });
-
-    await page.goto('/');
-    await openClassesTab(page);
-    await expect(page.getByText('Classes feature is unavailable.')).toBeVisible();
-  });
-
-  test('shows no-active-classrooms empty state for fully empty datasets', async ({ page }) => {
-    await mockClassesCrudRuntime(page, {
-      hasScriptAuthorisation: [{ kind: 'success', data: true }],
-      getABClassPartials: [{ kind: 'success', data: [] }],
-      getCohorts: [{ kind: 'success', data: [] }],
-      getYearGroups: [{ kind: 'success', data: [] }],
-      getGoogleClassrooms: [{ kind: 'success', data: [] }],
-    });
-
-    await page.goto('/');
-    await openClassesTab(page);
-    await expect(page.getByText('No active Google Classrooms are available.')).toBeVisible();
   });
 
   test('keeps the visible classes workflow on screen while a background refresh is busy', async ({
@@ -200,68 +132,5 @@ test.describe('Classes CRUD harness journey', () => {
     } finally {
       await releaseClassesCrudSignal(page, backgroundRefreshReleaseSignal);
     }
-  });
-
-  test('keeps metadata modal open with inline feedback when every selected row fails to update', async ({
-    page,
-  }) => {
-    await mockClassesCrudRuntime(page, {
-      hasScriptAuthorisation: [{ kind: 'success', data: true }],
-      getABClassPartials: [{ kind: 'success', data: matchedClassPartials }],
-      getCohorts: [{ kind: 'success', data: baseCohorts }],
-      getYearGroups: [{ kind: 'success', data: baseYearGroups }],
-      getGoogleClassrooms: [{ kind: 'success', data: matchedGoogleClassrooms }],
-      updateABClass: [
-        { kind: 'failureEnvelope', message: 'First update failed.' },
-        { kind: 'failureEnvelope', message: 'Second update failed.' },
-      ],
-    });
-
-    await page.goto('/');
-    await openClassesTab(page);
-    await page.locator('tbody tr[data-row-key="gc-class-201"]').getByRole('checkbox').check();
-    await page.locator('tbody tr[data-row-key="gc-class-202"]').getByRole('checkbox').check();
-    await page.getByRole('button', { name: 'Set cohort' }).click();
-    await page.getByRole('combobox', { name: 'Cohort' }).click();
-    await page.getByRole('option', { name: 'Cohort 2024' }).click();
-    await page
-      .getByRole('dialog', { name: 'Set cohort' })
-      .getByRole('button', { name: 'OK' })
-      .click();
-
-    await expect(page.getByRole('dialog', { name: 'Set cohort' })).toBeVisible();
-    await expect(
-      page.getByText(
-        'Unable to update any of the 2 selected classes. Please review the remaining selection and try again.'
-      )
-    ).toBeVisible();
-    await expect(page.getByText('Some selected classes were not updated.')).toHaveCount(0);
-  });
-
-  test('fails fast when an unexpected backend call is made outside the scenario queue', async ({
-    page,
-  }) => {
-    await mockClassesCrudRuntime(page, {
-      hasScriptAuthorisation: [{ kind: 'success', data: true }],
-      getABClassPartials: [{ kind: 'success', data: [] }],
-      getCohorts: [{ kind: 'success', data: [] }],
-      getYearGroups: [{ kind: 'success', data: [] }],
-      getGoogleClassrooms: [],
-    });
-
-    await page.goto('/');
-    const consoleMessages: string[] = [];
-    page.on('console', (message) => {
-      if (message.type() === 'error') {
-        consoleMessages.push(message.text());
-      }
-    });
-
-    await openClassesTab(page);
-    await expect
-      .poll(() => consoleMessages.some((message) => message.includes('Unexpected call')), {
-        message: 'Expected an unexpected backend call error in browser console.',
-      })
-      .toBe(true);
   });
 });

@@ -76,6 +76,39 @@ describe('useClassesManagement', () => {
     expect(result.current.onSelectedRowKeysChange).toBeTypeOf('function');
   });
 
+  it('maps fully empty datasets to a ready feature state with zero rows', () => {
+    useQueryMock
+      .mockReturnValueOnce({
+        isPending: false,
+        data: [],
+      })
+      .mockReturnValueOnce({
+        isPending: false,
+        data: [],
+      })
+      .mockReturnValueOnce({
+        isPending: false,
+        data: [],
+      })
+      .mockReturnValueOnce({
+        isPending: false,
+        data: [],
+      });
+
+    const { result } = renderHook(() => useClassesManagement());
+
+    expect(result.current.classesManagementViewState).toBe('ready');
+    expect(result.current.blockingErrorMessage).toBeNull();
+    expect(result.current.classesCount).toBe(0);
+    expect(result.current.errorMessage).toBeNull();
+    expect(result.current.nonBlockingWarningMessage).toBeNull();
+    expect(result.current.refreshRequiredMessage).toBeNull();
+    expect(result.current.rows).toEqual([]);
+    expect(result.current.cohorts).toEqual([]);
+    expect(result.current.yearGroups).toEqual([]);
+    expect(result.current.selectedRowKeys).toEqual([]);
+  });
+
   it('publishes a classes-only background refresh message when trusted class datasets refetch', () => {
     useQueryMock
       .mockReturnValueOnce({

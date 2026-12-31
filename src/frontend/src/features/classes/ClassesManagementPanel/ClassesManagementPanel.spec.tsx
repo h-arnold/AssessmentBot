@@ -120,6 +120,28 @@ describe('ClassesManagementPanel', () => {
     expect(within(workflow).getByRole('table', { name: 'Classes table' })).toBeInTheDocument();
   });
 
+  it('renders the no-active-classrooms empty state when every dataset loads as empty', async () => {
+    mockClassesManagementState({
+      classesCount: 0,
+      rows: [],
+    });
+
+    await renderPanel();
+
+    const panel = screen.getByRole('region', { name: 'Classes management panel' });
+    const workflow = within(panel).getByRole('region', { name: 'Classes data workflow' });
+
+    expect(
+      within(workflow).getByText('No active Google Classrooms are available.')
+    ).toBeInTheDocument();
+    expect(
+      within(panel).queryByRole('status', { name: 'Loading classes' })
+    ).not.toBeInTheDocument();
+    expect(within(panel).queryByText('Classes feature is unavailable.')).not.toBeInTheDocument();
+    expect(within(workflow).getByText('Summary')).toBeInTheDocument();
+    expect(within(workflow).getByRole('table', { name: 'Classes table' })).toBeInTheDocument();
+  });
+
   it('keeps only the classes data workflow busy during background refresh while alerts stay in the outer panel chrome', async () => {
     classesManagementStateMock.mockReturnValue(
       buildRefreshingClassesManagementState({
