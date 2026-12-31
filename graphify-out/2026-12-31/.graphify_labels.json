@@ -1,6 +1,5 @@
 {
   "3": "Topic Cohort Management",
-  "7": "Class CRUD E2E Tests",
   "10": "LLM Request Manager Tests",
   "13": "ABClass Persistence Controller",
   "16": "Assessment Error Preview E2E",
@@ -34,7 +33,6 @@
   "84": "Scripts Builder Jsondbapp",
   "89": "Ci Frontend E2e",
   "91": "Settings Backend Journey",
-  "92": "Classes Management Panel",
   "95": "Auth Users",
   "96": "Build Build Permissions",
   "97": "Legacy Assessment Parity",
@@ -190,7 +188,6 @@
   "346": "Drive Manager Modified",
   "347": "Assignment Definition Recovery",
   "348": "Assignment Definition Reference",
-  "349": "Assignment Definition Task",
   "350": "Assignment Definition Task",
   "353": "Query Foundation Query",
   "355": "Run An Assessment",
