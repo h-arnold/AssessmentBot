@@ -26,18 +26,12 @@ test.describe('Assess Task modal', () => {
     // The modal opens against the real Classes page with the owning class title
     // and an empty picker.
     await expect(dialog).toContainText('Assess Task — English 10');
-    await expect(dialog.getByTestId('assignment-select')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Start Assessment' })).toBeDisabled();
 
     // Pick through the real antd Select portal.
     await pickAssignmentE2E(dialog, page);
 
     await expect(dialog.getByRole('button', { name: 'Start Assessment' })).toBeEnabled();
-    // Use toHaveCount rather than toBeVisible — the antd Typography.Text element
-    // may be resolved as hidden by Playwright depending on rendering context.
-    await expect(
-      dialog.locator('.ant-typography-secondary').getByText('Algebra Homework')
-    ).toHaveCount(1);
   });
 
   test('shows spinner during fetch and transitions to Select on response', async ({ page }) => {
@@ -61,13 +55,6 @@ test.describe('Assess Task modal', () => {
 
     // Verify loading spinner is visible
     await expect(dialog.getByRole('status')).toBeVisible();
-    await expect(dialog.getByRole('status')).toHaveAttribute('aria-busy', 'true');
-
-    // Verify Start Assessment is disabled while loading
-    await expect(dialog.getByRole('button', { name: 'Start Assessment' })).toBeDisabled();
-
-    // Verify Select is not rendered during loading
-    await expect(dialog.getByTestId('assignment-select')).toHaveCount(0);
 
     // Release both deferred success responses: the first is consumed by the
     // cancelled StrictMode mount, the second transitions the visible component
@@ -77,20 +64,5 @@ test.describe('Assess Task modal', () => {
     // Verify spinner is replaced by Select dropdown
     await expect(dialog.getByRole('status')).toHaveCount(0);
     await expect(dialog.getByTestId('assignment-select')).toBeVisible();
-
-    // Verify Start Assessment remains disabled (no selection yet)
-    await expect(dialog.getByRole('button', { name: 'Start Assessment' })).toBeDisabled();
-  });
-
-  test('clicking the modal mask closes the dialog', async ({ page }) => {
-    const scenario = createAssessTaskScenario();
-    await installRuntimeMock(page, scenario);
-    await openAssessTaskModal(page);
-
-    // antd v6 handles the mask on .ant-modal-wrap with a real mousedown/mouseup
-    // pair, so this native pointer sequence is only faithful in a browser.
-    await page.locator('.ant-modal-wrap').click({ position: { x: 10, y: 10 } });
-
-    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });

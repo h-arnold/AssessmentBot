@@ -1752,9 +1752,9 @@
     "semantic_hash": "77503eabf259f0108faa6a4e1b65bedd"
   },
   "src/frontend/e2e-tests/app.spec.ts": {
-    "mtime": 1798691435.1572332,
-    "seen": 1798691968.8675756,
-    "ast_hash": "9f372afd8ccc3e8b92c15844d4f366b0",
+    "mtime": 1798693044.0999851,
+    "seen": 1798693552.4521356,
+    "ast_hash": "1fde302bbbcaebc161fdd6ba86cb1836",
     "semantic_hash": ""
   },
   "src/frontend/e2e-tests/assessment-error-merged-previews.spec.ts": {

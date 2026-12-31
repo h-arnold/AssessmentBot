@@ -32,15 +32,17 @@ test.describe('Assess Task modal', () => {
     await selectAssignmentAndStart(dialog, page);
     await dialog.getByRole('button', { name: 'Link to Existing Definition' }).click();
 
-    // Measured layout is browser-only: assert the picker Select fills the modal
-    // body's content width using layout offsets.
+    // Measured layout is browser-only: assert the picker Select fills the
+    // project-controlled full-width scaffold wrapping the linking branch (the
+    // Space directly inside the modal body), not the antd-internal body box.
     const FULL_WIDTH_TOLERANCE_PX = 5;
-    const comboboxWidth = await dialog
-      .getByTestId('linkable-definition-select')
+    const pickerSelect = dialog.getByTestId('linkable-definition-select');
+    const comboboxWidth = await pickerSelect.evaluate(
+      (element: HTMLElement) => element.offsetWidth
+    );
+    const scaffoldWidth = await dialog
+      .locator('.ant-modal-body > .ant-space:has([data-testid="linkable-definition-select"])')
       .evaluate((element: HTMLElement) => element.offsetWidth);
-    const bodyWidth = await dialog
-      .locator('.ant-modal-body')
-      .evaluate((element: HTMLElement) => element.offsetWidth);
-    expect(Math.abs(comboboxWidth - bodyWidth)).toBeLessThan(FULL_WIDTH_TOLERANCE_PX);
+    expect(Math.abs(comboboxWidth - scaffoldWidth)).toBeLessThan(FULL_WIDTH_TOLERANCE_PX);
   });
 });

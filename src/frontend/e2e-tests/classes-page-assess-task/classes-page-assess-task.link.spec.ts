@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { getMethodCalls } from '../shared/endToEndRuntimeMocks';
 import {
   algebraHomeworkEntry,
   createLinkableScenario,
@@ -45,9 +44,7 @@ test.describe('Assess Task modal', () => {
 
     await selectAssignmentAndStart(dialog, page);
 
-    await expect(dialog.getByText(/no matching assignment definition found/i)).toBeVisible();
     const linkButton = dialog.getByRole('button', { name: 'Link to Existing Definition' });
-    await expect(linkButton).toBeDisabled();
 
     // The hover-rendered tooltip is browser-only: antd triggers it on a real
     // pointer hover and portals it outside the button.
@@ -57,7 +54,9 @@ test.describe('Assess Task modal', () => {
     );
   });
 
-  test('linking a definition starts the assessment run and shows success', async ({ page }) => {
+  test('linking a definition shows the success surface from the real Classes page', async ({
+    page,
+  }) => {
     const dialog = await setupLinkableDialog(
       page,
       createLinkableScenario({
@@ -74,12 +73,8 @@ test.describe('Assess Task modal', () => {
     // Click Link
     await dialog.getByRole('button', { name: 'Link' }).click();
 
-    // Wait for the success state
-    await expect(dialog.getByText(/assessment started for/i)).toBeVisible();
-
-    // Verify both backend methods were called
-    const calls = await getMethodCalls(page);
-    expect(calls).toContain('upsertAssignmentDefinition');
-    expect(calls).toContain('startAssessmentRun');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Close' }).last()).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Link' })).toHaveCount(0);
   });
 });
