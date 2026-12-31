@@ -15,7 +15,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { App } from 'antd';
 import { QueryClientProvider } from '@tanstack/react-query';
 import smallClassesRaw from '@synthetic/small/classesById.json?raw';
@@ -31,6 +32,7 @@ import type { AssignmentDefinitionPartial } from '@/services/assignmentDefinitio
 import { ClassFullSchema } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import type { ClassFull } from '@/services/googleClassrooms/classDetail/classDetailService.zod';
 import { queryKeys } from '@/query/queryKeys';
+import type { ReRunContext } from '../shared/reRunAssessmentContext';
 import { TaskHeatmapPage } from './TaskHeatmapPage';
 
 const LEGACY_TAG_TEXT = 'Reassessment required';
@@ -56,6 +58,7 @@ const CANONICAL_ASSIGNMENT: AssignmentFull = deepFreeze(
 type RenderOptions = Readonly<{
   partials?: AssignmentDefinitionPartial[];
   withReRunCallback?: boolean;
+  onReRunAssessment?: (context: ReRunContext) => void;
 }>;
 
 /**
@@ -121,26 +124,37 @@ function buildCanonicalAssignmentFixture(): AssignmentFull {
  * Render the page with the canonical class fixture and an isolated query client.
  * @param {ClassFull} classFull - The class view supplied to the page.
  * @param {RenderOptions} [options] - Definition partials and the rerun-callback switch.
- * @returns {ReturnType<typeof createTestQueryClient>} The rendered query client.
+ * @returns {object} The query client, the render result, and a class-swapping rerender helper.
  */
 function renderPage(classFull: ClassFull, options: RenderOptions = {}) {
   const queryClient = createTestQueryClient();
-  render(
-    <QueryClientProvider client={queryClient}>
-      <App>
-        <TaskHeatmapPage
-          analyserResult={analyserResultFixture}
-          classFull={classFull}
-          assignmentId={SELECTED_ASSIGNMENT_ID}
-          assignmentDefinitionPartials={options.partials ?? [CANONICAL_PARTIAL]}
-          onBack={vi.fn()}
-          refetch={vi.fn()}
-          onReRunAssessment={options.withReRunCallback === false ? undefined : vi.fn()}
-        />
-      </App>
-    </QueryClientProvider>
-  );
-  return queryClient;
+  // Hoisted so a rerender keeps the same callback reference (for example a
+  // gate-controlled rerun mock) instead of minting a fresh one.
+  const onReRunAssessment =
+    options.onReRunAssessment ?? (options.withReRunCallback === false ? undefined : vi.fn());
+  const buildTree = (nextClassFull: ClassFull) => {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <App>
+          <TaskHeatmapPage
+            analyserResult={analyserResultFixture}
+            classFull={nextClassFull}
+            assignmentId={SELECTED_ASSIGNMENT_ID}
+            assignmentDefinitionPartials={options.partials ?? [CANONICAL_PARTIAL]}
+            onBack={vi.fn()}
+            refetch={vi.fn()}
+            onReRunAssessment={onReRunAssessment}
+          />
+        </App>
+      </QueryClientProvider>
+    );
+  };
+  const view = render(buildTree(classFull));
+  return {
+    queryClient,
+    ...view,
+    rerenderWithClass: (nextClassFull: ClassFull) => view.rerender(buildTree(nextClassFull)),
+  };
 }
 
 /**
@@ -258,7 +272,7 @@ describe('TaskHeatmapPage — legacy reassessment tag', () => {
     mockGetAssignment.mockImplementation(() =>
       Promise.reject(new Error('Preview transport failure'))
     );
-    const queryClient = renderPage(buildClassWithMarker('legacy'));
+    const { queryClient } = renderPage(buildClassWithMarker('legacy'));
     await expectNormalNavigation();
 
     expect(within(navigationCard()).getByText(LEGACY_TAG_TEXT)).toBeInTheDocument();
@@ -283,5 +297,49 @@ describe('TaskHeatmapPage — legacy reassessment tag', () => {
         .map((button) => button.textContent)
     ).toEqual(['Back to Class overview', 'Refresh']);
     expectTagBetweenBackAndAction(card, 'Refresh');
+  });
+
+  it('keeps the tag while a rerun is in flight and after a failed rerun', async () => {
+    const user = userEvent.setup();
+    const rerunGate = Promise.withResolvers<void>();
+    const onReRunAssessment = vi.fn(() => rerunGate.promise);
+    renderPage(buildClassWithMarker('legacy'), { onReRunAssessment });
+    await expectNormalNavigation();
+
+    await user.click(within(navigationCard()).getByRole('button', { name: 'Re-run Assessment' }));
+    expect(onReRunAssessment).toHaveBeenCalledTimes(1);
+    // In flight: the loaded class response is unchanged, so there is no optimistic removal.
+    expect(within(navigationCard()).getByText(LEGACY_TAG_TEXT)).toBeInTheDocument();
+
+    // The held rerun fails: the tag and the loaded class response are left intact.
+    await act(async () => {
+      rerunGate.reject(new Error('Assessment run rejected'));
+      await expect(rerunGate.promise).rejects.toThrow('Assessment run rejected');
+    });
+    expect(within(navigationCard()).getByText(LEGACY_TAG_TEXT)).toBeInTheDocument();
+  });
+
+  it('keeps the tag after a successful rerun and removes it only when the refreshed class response clears the marker', async () => {
+    const user = userEvent.setup();
+    const rerunGate = Promise.withResolvers<void>();
+    const onReRunAssessment = vi.fn(() => rerunGate.promise);
+    const options: RenderOptions = { onReRunAssessment };
+    const { rerenderWithClass } = renderPage(buildClassWithMarker('legacy'), options);
+    await expectNormalNavigation();
+
+    await user.click(within(navigationCard()).getByRole('button', { name: 'Re-run Assessment' }));
+    // A successful rerun start does not by itself clear the tag: the loaded
+    // class response still carries the legacy marker.
+    await act(async () => {
+      rerunGate.resolve();
+      await rerunGate.promise;
+    });
+    expect(within(navigationCard()).getByText(LEGACY_TAG_TEXT)).toBeInTheDocument();
+
+    // Only the refreshed class response, with the marker cleared, removes the tag.
+    await act(async () => {
+      rerenderWithClass(buildClassWithMarker(1));
+    });
+    expect(screen.queryByText(LEGACY_TAG_TEXT)).toBeNull();
   });
 });

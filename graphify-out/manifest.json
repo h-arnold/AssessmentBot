@@ -2694,8 +2694,8 @@
     "semantic_hash": "4988f59e68d9045f217fa2842cb1a19b"
   },
   "src/frontend/src/features/classPage/ClassPage.modeControl.spec.tsx": {
-    "mtime": 1798667740.6461568,
-    "seen": 1798668410.875116,
+    "mtime": 1798686945.3451476,
+    "seen": 1798688833.4308183,
     "ast_hash": "ff7a239cd5c43ec40ba3487e5a48f9dd",
     "semantic_hash": ""
   },
@@ -3198,10 +3198,10 @@
     "semantic_hash": "407caba721ea6ab200b042c0ce5f3bf9"
   },
   "src/frontend/src/features/classes/ClassesManagementPanel/ClassesManagementPanel.spec.tsx": {
-    "mtime": 1798667740.654157,
-    "seen": 1798668410.8752522,
-    "ast_hash": "34453b2b1df9fe1448bb837edb366426",
-    "semantic_hash": "34453b2b1df9fe1448bb837edb366426"
+    "mtime": 1798686745.1019702,
+    "seen": 1798688833.4309723,
+    "ast_hash": "1c5467b28a9ce849c3a7e7f29584fab3",
+    "semantic_hash": ""
   },
   "src/frontend/src/features/classes/ClassesManagementPanel/ClassesManagementPanel.tsx": {
     "mtime": 1798667740.654157,
@@ -3972,10 +3972,10 @@
     "semantic_hash": "f117257eca0fe74bfef4a6221a84a147"
   },
   "src/frontend/src/features/taskHeatmap/TaskHeatmapPage.legacy.spec.tsx": {
-    "mtime": 1798667740.663157,
-    "seen": 1798668410.8754752,
-    "ast_hash": "0645a962c452211bbedb6f96d345b204",
-    "semantic_hash": "0645a962c452211bbedb6f96d345b204"
+    "mtime": 1798687957.3820517,
+    "seen": 1798688833.4312212,
+    "ast_hash": "0d6c1628f142120f577c46fde5ae9b13",
+    "semantic_hash": ""
   },
   "src/frontend/src/features/taskHeatmap/TaskHeatmapPage.reRunAssessment.spec.tsx": {
     "mtime": 1798667740.663157,
@@ -4428,9 +4428,9 @@
     "semantic_hash": ""
   },
   "src/frontend/src/hooks/usePostAnalysisTasks.activeQueries.spec.tsx": {
-    "mtime": 1798667740.6731572,
-    "seen": 1798668410.8757231,
-    "ast_hash": "17c9e778b58fcd83dc82cdf0bacc47d7",
+    "mtime": 1798686529.4156241,
+    "seen": 1798688833.4314835,
+    "ast_hash": "56b3d9371c29206942723e4dc032c8e8",
     "semantic_hash": ""
   },
   "src/frontend/src/hooks/usePostAnalysisTasks.extensions.spec.tsx": {

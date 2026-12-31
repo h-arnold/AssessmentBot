@@ -108,6 +108,18 @@ describe('ClassesManagementPanel', () => {
     expect(screen.getByText('Selected rows: 0')).toBeInTheDocument();
   });
 
+  it('renders the ready shell with summary, bulk actions and classes table when every dataset loads', async () => {
+    // The default hook state is the all-datasets-succeeded ready state.
+    mockClassesManagementState();
+
+    await renderPanel();
+
+    const workflow = screen.getByRole('region', { name: 'Classes data workflow' });
+    expect(within(workflow).getByText('Summary')).toBeInTheDocument();
+    expect(within(workflow).getByText('Bulk actions')).toBeInTheDocument();
+    expect(within(workflow).getByRole('table', { name: 'Classes table' })).toBeInTheDocument();
+  });
+
   it('keeps only the classes data workflow busy during background refresh while alerts stay in the outer panel chrome', async () => {
     classesManagementStateMock.mockReturnValue(
       buildRefreshingClassesManagementState({

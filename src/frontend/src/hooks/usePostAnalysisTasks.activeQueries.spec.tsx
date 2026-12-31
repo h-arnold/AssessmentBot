@@ -132,6 +132,97 @@ describe('usePostAnalysisTasks real query refresh integration', () => {
     }
   });
 
+  it('keeps the confirmed-save task pending while the list refresh is held, then reports the detail failure when it resolves', async () => {
+    const context = createMetadataRefreshFixture('small');
+    const original = structuredClone(context);
+    const classPartial = ClassPartialSchema.parse(context.classFull);
+    const queryClient = createAppQueryClient();
+    const detailError = new ApiTransportError({
+      requestId: 'detail-refresh-request',
+      error: { code: 'INTERNAL_ERROR', message: 'technical detail refresh', isRetriable: false },
+    });
+    const detailGate = Promise.withResolvers<typeof context.classFull>();
+    const listGate = Promise.withResolvers<(typeof classPartial)[]>();
+    const detailFetch = vi.fn(() => detailGate.promise);
+    const listFetch = vi.fn(() => listGate.promise);
+    // Real subscribed observers, fresh initial data: only invalidation can fetch.
+    const detail = new QueryObserver(queryClient, {
+      queryKey: queryKeys.abClass(context.classFull.classId),
+      queryFn: detailFetch,
+      initialData: context.classFull,
+    });
+    const list = new QueryObserver(queryClient, {
+      queryKey: queryKeys.classPartials(),
+      queryFn: listFetch,
+      initialData: [classPartial],
+    });
+    const detachDetail = detail.subscribe(() => {});
+    const detachList = list.subscribe(() => {});
+    const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const saved = vi.fn(() => ({ status: 'succeeded', confirmedPersistence: true }) as const);
+    const owner = renderFeedbackOwners([context], [metadataDescriptor(saved)], true, queryClient);
+    try {
+      await waitFor(() => {
+        expect(detailFetch).toHaveBeenCalledTimes(1);
+        expect(listFetch).toHaveBeenCalledTimes(1);
+      });
+      // The detail refresh fails while the list refresh is still held in flight.
+      await act(async () => detailGate.reject(detailError));
+      expect(detail.getCurrentResult().error).toBe(detailError);
+      // Both invalidations must settle before the task resolves, so the confirmed
+      // save stays pending and no refresh feedback surfaces yet.
+      expect(owner.read(0).outcomes[0].data.status).toBe('pending');
+      expect(screen.queryByText(REFRESH_TITLE)).not.toBeInTheDocument();
+
+      // The deferred list refresh resolves successfully; only the detail failure remains.
+      await act(async () => listGate.resolve([classPartial]));
+      await waitFor(() => expect(owner.read(0).outcomes[0].data.status).toBe('failed'));
+      // The list refresh completed without error, unlike the detail refresh.
+      expect(list.getCurrentResult().error).toBeNull();
+      expect(list.getCurrentResult().isFetching).toBe(false);
+      expect(owner.read(0).outcomes[0].data).toEqual({
+        taskId: METADATA_TASK_ID,
+        status: 'failed',
+        confirmedPersistence: true,
+      });
+      expect(owner.read(0).outcomes[0].error).toBeInstanceOf(Error);
+      expect(await screen.findByRole('status')).toHaveTextContent(REFRESH_TITLE);
+      expect(screen.getByRole('status')).toHaveTextContent(REFRESH_DESCRIPTION);
+      expect(screen.queryByText(SAVE_TITLE)).not.toBeInTheDocument();
+      expect(screen.queryByText(detailError.message)).not.toBeInTheDocument();
+      expect(context).toEqual(original);
+      expect(saved).toHaveBeenCalledTimes(1);
+
+      // One diagnostic for the single distinct refresh failure; the successful
+      // list refresh adds no second summary error.
+      const diagnostics = logs.mock.calls.map((call) => call[1] as FrontendLogEntry);
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0].metadata).toEqual(
+        expect.objectContaining({
+          taskId: METADATA_TASK_ID,
+          classId: context.classFull.classId,
+          confirmedPersistence: true,
+          errorCode: 'INTERNAL_ERROR',
+          requestId: detailError.requestId,
+        })
+      );
+      expect(diagnostics[0].metadata).not.toHaveProperty('classFull');
+      expect(diagnostics[0].metadata).not.toHaveProperty('submissions');
+      expect(diagnostics[0].metadata).not.toHaveProperty('metadata');
+      expect(diagnostics[0].metadata).not.toHaveProperty('averagingResult');
+    } finally {
+      // Resolve unused gates on RED, so absent invalidation cannot leak a rejection.
+      await act(async () => {
+        detailGate.resolve(context.classFull);
+        listGate.resolve([classPartial]);
+        owner.unmount();
+        detachDetail();
+        detachList();
+        queryClient.clear();
+      });
+    }
+  });
+
   it('marks inactive queries stale without fetching them or unrelated assignment/definition datasets', async () => {
     const context = createMetadataRefreshFixture('small');
     const queryClient = createAppQueryClient();
