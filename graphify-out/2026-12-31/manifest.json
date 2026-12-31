@@ -1962,9 +1962,9 @@
     "semantic_hash": "ae805e165f9f317a20e7d7a6a9544508"
   },
   "src/frontend/e2e-tests/helpers/classes-crud-modal-layout.ts": {
-    "mtime": 1798667821.542914,
-    "seen": 1798668410.8749218,
-    "ast_hash": "cdd2a356ead7b8216ae8adcfa61d1778",
+    "mtime": 1798699753.582574,
+    "seen": 1798700246.126888,
+    "ast_hash": "1c207ec8ec7df1fe32318b1e3ed5d295",
     "semantic_hash": ""
   },
   "src/frontend/e2e-tests/helpers/classes-page-end-to-end-helpers.ts": {
@@ -2141,22 +2141,10 @@
     "ast_hash": "a459cb901409ad041a80249879fa3588",
     "semantic_hash": ""
   },
-  "src/frontend/e2e-tests/settings-backend.spec.ts": {
-    "mtime": 1798667821.5439138,
-    "seen": 1798668410.8749716,
-    "ast_hash": "cc7cb4a95ae18f53780835e970e8e8a1",
-    "semantic_hash": ""
-  },
   "src/frontend/e2e-tests/settings-page.spec.ts": {
-    "mtime": 1798667740.5981565,
-    "seen": 1798668410.8749733,
-    "ast_hash": "a84ca1fe280a83d74b139b849ee615ee",
-    "semantic_hash": "a84ca1fe280a83d74b139b849ee615ee"
-  },
-  "src/frontend/e2e-tests/settings-topics-crud.spec.ts": {
-    "mtime": 1798667821.5449138,
-    "seen": 1798668410.8749747,
-    "ast_hash": "d408aa5d9d873a29a1b994216e9b9bcf",
+    "mtime": 1798699685.6328523,
+    "seen": 1798700246.1269424,
+    "ast_hash": "12bde3b4f119ef3ab983dd44a05b3dad",
     "semantic_hash": ""
   },
   "src/frontend/e2e-tests/shared/endToEndRuntimeMocks.ts": {
@@ -10437,12 +10425,6 @@
     "mtime": 1798667821.5419137,
     "seen": 1798668410.8749096,
     "ast_hash": "4808c719abc8f7a63d2ee87092362b26",
-    "semantic_hash": ""
-  },
-  "src/frontend/e2e-tests/recent-assignments-table.spec.ts": {
-    "mtime": 1798667821.5439138,
-    "seen": 1798668410.8749652,
-    "ast_hash": "4bcf08f5128f20a677129e5114a722d3",
     "semantic_hash": ""
   },
   "src/frontend/src/features/classPage/RecentAssignmentsSection.controls.spec.tsx": {
