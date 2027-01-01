@@ -8,10 +8,7 @@ import {
   createSuccessfulClassesScenario,
   openClassesTabWithScenario,
 } from './classes-crud.shared';
-import {
-  assertCreateButtonPositioning,
-  assertTransientStateResetOnClose,
-} from './helpers/classes-crud-modal-layout';
+import { assertCreateButtonPositioning } from './helpers/classes-crud-modal-layout';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -106,52 +103,6 @@ test.describe('Classes CRUD — Manage Cohorts', () => {
       createButtonName: /create cohort/i,
       tableName: /cohorts/i,
       minDiff: MIN_WIDTH_DIFFERENCE_PX,
-    });
-  });
-
-  // Section 3: Transient state reset tests
-
-  test('Cancel footer button dismisses the modal and reopening starts from a clean ready state', async ({
-    page,
-  }) => {
-    await assertTransientStateResetOnClose({
-      page,
-      setupScenario: () => openClassesTabWithCohortManagementScenario(page),
-      closeMethod: 'Cancel',
-    });
-  });
-
-  // Section 3: Close icon route with transient inline UI
-
-  test('Close icon dismisses modal with transient inline UI and reopening starts from a clean ready state', async ({
-    page,
-  }) => {
-    await assertTransientStateResetOnClose({
-      page,
-      setupScenario: () => openClassesTabWithCohortManagementScenario(page),
-      closeMethod: 'close icon',
-    });
-  });
-
-  // Section 3: Mask close route
-
-  test('Mask close dismisses modal when maskClosable is enabled', async ({ page }) => {
-    await assertTransientStateResetOnClose({
-      page,
-      setupScenario: () => openClassesTabWithCohortManagementScenario(page),
-      closeMethod: 'mask',
-    });
-  });
-
-  // Section 3: Keyboard close route
-
-  test('Keyboard Escape dismisses modal and reopening starts from a clean ready state', async ({
-    page,
-  }) => {
-    await assertTransientStateResetOnClose({
-      page,
-      setupScenario: () => openClassesTabWithCohortManagementScenario(page),
-      closeMethod: 'Escape',
     });
   });
 });

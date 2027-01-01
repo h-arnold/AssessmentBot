@@ -175,11 +175,11 @@ export async function assertTransientStateResetOnClose(options: {
       break;
     }
     case 'mask': {
-      // Use the scaffold wrapper to find the mask in the same modal root, click at corner
-      const mask = options.page.locator(
-        '.ant-modal-root:has(.reference-data-modal-scaffold-wrapper) .ant-modal-mask'
+      // Click the wrap near its edge so the installed dialog handles the close.
+      const wrap = options.page.locator(
+        '.ant-modal-root:has(.reference-data-modal-scaffold-wrapper) .ant-modal-wrap'
       );
-      await mask.click({ position: { x: 10, y: 10 }, force: true });
+      await wrap.click({ position: { x: 10, y: 10 } });
       break;
     }
     case 'Escape': {
