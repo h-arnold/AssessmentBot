@@ -126,11 +126,6 @@ type OnViewClass = (classId: string, className: string) => void;
 /**
  * Renders the year-group collapse with class cards.
  *
- * Uses Collapse.Panel children pattern instead of items prop to ensure proper
- * keyboard navigation support (Space/Enter to toggle, ArrowUp/ArrowDown to navigate).
- * This triggers a deprecation warning in Ant Design v6 but is the only way to
- * get proper keyboard support with custom header components.
- *
  * @param {ClassesPagePanelViewModel} viewModel The view model with panels and default expanded keys.
  * @param {OnAssessTask} onAssessTask Callback when the Assess Task button is clicked.
  * @param {OnViewClass} onViewClass Callback when the View button is clicked.
@@ -150,21 +145,21 @@ function renderYearGroupCollapse(
       aria-label="year group panels"
       style={{ minWidth: isMobile ? `${MIN_PANEL_WIDTH_PX}px` : 'auto' }}
     >
-      <Collapse defaultActiveKey={defaultExpandedPanelKeys}>
-        {panels.map((panel) => {
+      <Collapse
+        defaultActiveKey={defaultExpandedPanelKeys}
+        items={panels.map((panel) => {
           const headerId = `panel-header-${panel.yearGroupKey}`;
           const contentId = `panel-content-${panel.yearGroupKey}`;
 
-          return (
-            <Collapse.Panel
-              key={panel.yearGroupKey}
-              header={
-                <Typography.Title level={3} id={headerId}>
-                  {panel.yearGroupLabel}
-                </Typography.Title>
-              }
-              forceRender
-            >
+          return {
+            key: panel.yearGroupKey,
+            label: (
+              <Typography.Title level={3} id={headerId}>
+                {panel.yearGroupLabel}
+              </Typography.Title>
+            ),
+            forceRender: true,
+            children: (
               <section id={contentId} aria-label={panel.yearGroupLabel} aria-labelledby={headerId}>
                 {panel.classes.length > 0 ? (
                   <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -210,10 +205,10 @@ function renderYearGroupCollapse(
                   </Card>
                 )}
               </section>
-            </Collapse.Panel>
-          );
+            ),
+          };
         })}
-      </Collapse>
+      />
     </section>
   );
 }
