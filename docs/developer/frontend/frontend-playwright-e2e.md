@@ -123,7 +123,7 @@ Before `Enter`, assert that the exact-text filtered option has count 1 and is vi
 
 ### Select Popup Readiness Before Option Clicks
 
-At ready-sensitive seams, including the Select Add new, stale-recovery and Classes bulk-create journeys, call `waitForSelectPopupReady(option)` immediately before the ordinary option click. The helper is `e2e-tests/helpers/select-popup-readiness.ts`; its JSDoc owns the motion and placement checks for the body-portalled popup.
+At ready-sensitive seams, including the Select Add new and Classes bulk-create journeys, call `waitForSelectPopupReady(option)` immediately before the ordinary option click. The helper is `e2e-tests/helpers/select-popup-readiness.ts`; its JSDoc owns the motion and placement checks for the body-portalled popup.
 
 The helper only observes the browser. It does not click, scroll, select, sleep, force, retry or disable motion, and it adds no queue entries or mock changes. The caller retains the normal click and its actionability checks.
 
